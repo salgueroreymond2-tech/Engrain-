@@ -18,14 +18,14 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-semibold uppercase tracking-wider text-graphite-400"
+            className="block text-xs font-semibold uppercase tracking-wider text-secondary-400"
           >
             {label}
           </label>
         )}
         <div className="relative flex items-center">
           {leftIcon && (
-            <div className="absolute left-3.5 flex items-center pointer-events-none text-graphite-400">
+            <div className="absolute left-3.5 flex items-center pointer-events-none text-secondary-400">
               {leftIcon}
             </div>
           )}
@@ -33,25 +33,25 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             className={cn(
-              'w-full bg-graphite-800 text-platinum placeholder:text-graphite-400/70 border rounded-xl px-4 py-2.5 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-carbon disabled:opacity-50 disabled:cursor-not-allowed',
+              'w-full bg-secondary-800 text-platinum placeholder:text-secondary-400/70 border rounded-xl px-4 py-2.5 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-secondary disabled:opacity-50 disabled:cursor-not-allowed',
               leftIcon && 'pl-10',
               rightIcon && 'pr-10',
               error
-                ? 'border-red-500/80 focus:border-red-500 focus:ring-red-500/30'
-                : 'border-graphite-600/60 focus:border-brand focus:ring-brand/30',
+                ? 'border-accentError/80 focus:border-accentError focus:ring-accentError/30'
+                : 'border-secondary-600/60 focus:border-primary focus:ring-primary/30',
               className
             )}
             {...props}
           />
           {rightIcon && (
-            <div className="absolute right-3.5 flex items-center text-graphite-400">
+            <div className="absolute right-3.5 flex items-center text-secondary-400">
               {rightIcon}
             </div>
           )}
         </div>
-        {error && <p className="text-xs text-red-400 font-medium pl-1">{error}</p>}
+        {error && <p className="text-xs text-accentError font-medium pl-1">{error}</p>}
         {!error && helperText && (
-          <p className="text-xs text-graphite-400 pl-1">{helperText}</p>
+          <p className="text-xs text-secondary-400 pl-1">{helperText}</p>
         )}
       </div>
     );

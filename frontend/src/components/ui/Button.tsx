@@ -26,21 +26,15 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
+      'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-secondary disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
 
     const variants = {
-      primary:
-        'bg-brand text-white hover:bg-brand-600 focus:ring-brand shadow-orange-glow hover:shadow-none',
-      secondary:
-        'bg-graphite text-platinum hover:bg-graphite-600 focus:ring-graphite-400 border border-graphite-600/60',
-      outline:
-        'bg-transparent text-platinum border border-graphite-500 hover:bg-graphite-700/50 hover:border-graphite-400 focus:ring-brand',
-      ghost:
-        'bg-transparent text-graphite-400 hover:text-platinum hover:bg-graphite-700/40 focus:ring-graphite-500',
-      danger:
-        'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500 shadow-sm',
-      success:
-        'bg-trust text-white hover:bg-trust-700 focus:ring-trust shadow-sm',
+      primary: 'bg-primary text-white hover:bg-primary-600 focus:ring-primary shadow-subtle',
+      secondary: 'bg-secondary text-platinum hover:bg-secondary-600 focus:ring-secondary border border-secondary-600/60',
+      outline: 'bg-transparent text-platinum border border-secondary-500 hover:bg-secondary-700/50 hover:border-secondary-400 focus:ring-primary',
+      ghost: 'bg-transparent text-secondary-400 hover:text-platinum hover:bg-secondary-700/40 focus:ring-secondary',
+      danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500 shadow-sm',
+      success: 'bg-trust text-white hover:bg-trust-700 focus:ring-trust shadow-sm',
     };
 
     const sizes = {
@@ -59,10 +53,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {isLoading ? (
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
         ) : (
-          leftIcon && <span className="shrink-0">{leftIcon}</span>
+          leftIcon && <span className="shrink-0 mr-1.5">{leftIcon}</span>
         )}
         <span>{children}</span>
-        {!isLoading && rightIcon && <span className="shrink-0">{rightIcon}</span>}
+        {!isLoading && rightIcon && <span className="shrink-0 ml-1.5">{rightIcon}</span>}
       </button>
     );
   }
