@@ -3,7 +3,21 @@ import { Vehicle, CreateVehicleInput, UpdateVehicleInput } from '../types/vehicl
 import { MOCK_VEHICLES } from './mockAdapters';
 import { isExplicitDemoMode } from '../lib/demo-mode';
 
-let localVehicles = [...MOCK_VEHICLES];
+// In-memory store for interactive demo mutations
+// Load persisted demo vehicles from localStorage if available
+let localVehicles: Vehicle[] = (() => {
+  if (typeof window !== 'undefined') {
+    const stored = localStorage.getItem('engrain_demo_vehicles');
+    if (stored) {
+      try {
+        return JSON.parse(stored) as Vehicle[];
+      } catch {
+        // ignore parse errors and fall back to mock data
+      }
+    }
+  }
+  return [...MOCK_VEHICLES];
+})();
 
 export const vehicleService = {
   async getVehicles(): Promise<Vehicle[]> {
@@ -49,6 +63,8 @@ export const vehicleService = {
         updatedAt: new Date().toISOString(),
       };
       localVehicles = [newVeh, ...localVehicles];
+      // Persist demo vehicles to localStorage
+      localStorage.setItem('engrain_demo_vehicles', JSON.stringify(localVehicles));
       return newVeh;
     }
 
@@ -73,6 +89,8 @@ export const vehicleService = {
           ...input,
           updatedAt: new Date().toISOString(),
         };
+        // Persist demo vehicles after update
+        localStorage.setItem('engrain_demo_vehicles', JSON.stringify(localVehicles));
         return localVehicles[idx];
       }
       throw new Error('Vehículo no encontrado');
