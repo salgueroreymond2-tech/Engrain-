@@ -1,3 +1,13 @@
+# Engrain RAG
+
+La migracion `20261122010000_engrain_rag` agrega `KnowledgeDocument`, `DocumentChunk`, `DocumentEmbedding`, `AIConversation`, `AIMessage`, `AIQueryLog` y `AIResponseSource`. El índice GIN `document_chunks_content_fts_idx` usa `to_tsvector('simple', content)` para la recuperación inicial en PostgreSQL/Supabase.
+
+- `KnowledgeDocument` delimita scope (`PLATFORM`, `ORGANIZATION`, `VEHICLE`), autor, procedencia, hash de contenido, método de extracción y señales de inyección.
+- `DocumentChunk` es la unidad de búsqueda y cita; conserva orden, hash y estimación de tokens.
+- `DocumentEmbedding` permite vectores JSON futuros calculados localmente; el MVP lo mantiene vacío, sin motor vectorial separado.
+- `AIConversation`/`AIMessage` separan conversación de usuario y respuesta del asistente. `AIResponseSource` enlaza cada respuesta con chunks/documentos/registros que la respaldan.
+- `AIQueryLog` audita sin persistir la pregunta en claro: usa SHA-256, conteos, proveedor, latencia y estado.
+
 # Datos externos de vehiculos
 
 La migracion `20261121220000_external_vehicle_data` agrega `ExternalDataProvider`, `ExternalProviderCredential`, `VehicleExternalQuery`, `VehicleExternalRecord`, `VehicleTaxRecord`, `VehicleInsuranceRecord`, `VehicleInspectionRecord`, `VehicleTrafficRecord`, `VehicleRegistryRecord`, `VehicleLegalRecord` y `ExternalVerificationLog`.
@@ -75,6 +85,13 @@ User ──< OrganizationMember >── Organization ──1 Workshop
 | `vehicle_passports` | `VehiclePassport` | Snapshot y token de compartición externa. |
 | `audit_logs` | `AuditLog` | Registro de acciones sensibles y contexto. |
 | `notifications` | `Notification` | Eventos visibles por usuario. |
+| `decision_records` | `DecisionRecord` | Recomendación de decisión auditable, hash de entrada, proveedor/modelo/latencia y revisión humana. |
+| `ai_model_registry` | `AIModelRegistry` | Proveedor, identificador/versión declarada, finalidad, limitaciones, estado y categorías permitidas. |
+| `ai_decision_logs` | `AIDecisionLog` | Hashes y metadatos minimizados de ejecuciones RAG/Decision Engine; no prompts ni respuestas completas. |
+| `ai_human_reviews` | `AIHumanReview` | Revisión de gobernanza independiente sobre un log de IA. |
+| `risk_registry` | `RiskRegistry` | Riesgos de IA, datos, acceso y terceros con mitigación y riesgo residual. |
+| `data_inventory` | `DataInventory` | Inventario de activos, clasificación, almacenamiento, acceso, receptores y salvaguardas. |
+| `governance_policies` | `GovernancePolicy` | Políticas internas versionadas de acceso, inyección, supervisión y minimización. |
 
 ## Integridad y operación
 
@@ -83,3 +100,5 @@ User ──< OrganizationMember >── Organization ──1 Workshop
 - Prisma/PostgreSQL no puede expresar por sí solo todas las reglas de dominio, como un solo `VehicleOwnership.isCurrent` o la regla XOR del grant. Ambas se validan en servicios transaccionales y deben mantenerse cubiertas por pruebas.
 - `ServiceEvidence.storageKey` referencia almacenamiento privado futuro; no almacenar archivos ni secretos dentro de PostgreSQL.
 - Antes de cambiar el esquema: editar `schema.prisma`, generar/revisar una nueva migración, ejecutar `prisma validate`, regenerar el cliente, actualizar este documento y el contrato.
+- `DecisionRecord` no representa una certificación. Conserva una salida de apoyo, la versión de política, el estado de revisión humana y sólo permite la transición terminal `PENDING_REVIEW` a `ACCEPTED` o `REJECTED` mediante servicio autorizado; no hay borrado ordinario.
+- Trust Center usa `AIDecisionLog` como metadato de auditoría, no como copia de historial: guarda hashes de entrada/salida, flags y latencia. La FK a `AIQueryLog` o `DecisionRecord` no permite a IA cambiar esas filas. Las revisiones son aditivas y las rutas administrativas se restringen a `SUPER_ADMIN`.
