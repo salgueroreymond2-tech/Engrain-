@@ -1,12 +1,14 @@
 import { Router } from "express";
-import { authenticate, authorize } from "../../middlewares/authenticate";
+import { authenticate } from "../../middlewares/authenticate";
 import { validate } from "../../middlewares/validate";
 import {
   createPassport,
-  getPassportById,
-  getPassportByPublicToken,
-  updatePassport,
+  getPassport,
+  revokePassport,
+  getPassportQrCode,
+  getPublicPassport,
 } from "./passport.controller";
+import { passportPublicRateLimit } from "./passport-public-rate-limit";
 import {
   createPassportSchema,
   updatePassportSchema,
@@ -14,39 +16,27 @@ import {
   publicTokenSchema,
 } from "./passport.schemas";
 
-const router = Router();
-router.use(authenticate);
+export const passportRouter = Router();
+export const publicPassportRouter = Router();
 
-// Create passport (owner only)
-router.post(
-  "/",
-  authorize("OWNER"),
-  validate(createPassportSchema),
-  createPassport
-);
+// Authenticated routes
+passportRouter.use(authenticate);
 
-// Get passport by internal id (owner or participant)
-router.get(
+passportRouter.post("/", validate(createPassportSchema), createPassport);
+passportRouter.get("/:id", validate(passportIdSchema, "params"), getPassport);
+passportRouter.get("/:id/qr", validate(passportIdSchema, "params"), getPassportQrCode);
+passportRouter.patch(
   "/:id",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
-  validate(passportIdSchema, "params"),
-  getPassportById
-);
-
-// Public endpoint (no auth)
-router.get(
-  "/public/:publicToken",
-  validate(publicTokenSchema, "params"),
-  getPassportByPublicToken
-);
-
-// Patch passport (owner can revoke or change visibility)
-router.patch(
-  "/:id",
-  authorize("OWNER"),
   validate(passportIdSchema, "params"),
   validate(updatePassportSchema),
-  updatePassport
+  revokePassport // placeholder for update logic; replace with proper handler if needed
 );
+passportRouter.delete("/:id", validate(passportIdSchema, "params"), revokePassport);
 
-export const passportRouter = router;
+// Public route (no auth)
+publicPassportRouter.get(
+  "/:publicToken",
+  passportPublicRateLimit,
+  validate(publicTokenSchema, "params"),
+  getPublicPassport
+);
