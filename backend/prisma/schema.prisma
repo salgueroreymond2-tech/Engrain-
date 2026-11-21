@@ -204,6 +204,17 @@ enum AuditAction {
   TRANSFER_INITIATED
   TRANSFER_COMPLETED
   AI_ANALYSIS_REQUESTED
+  KNOWLEDGE_INGESTED
+  RAG_QUERY_REQUESTED
+  DECISION_REQUESTED
+  DECISION_REVIEWED
+  GOVERNANCE_MODEL_REGISTERED
+  GOVERNANCE_POLICY_VIEWED
+  GOVERNANCE_RISK_VIEWED
+  GOVERNANCE_AI_LOG_VIEWED
+  GOVERNANCE_DATA_INVENTORY_VIEWED
+  GOVERNANCE_AUDIT_LOG_VIEWED
+  GOVERNANCE_HUMAN_REVIEWED
 }
 
 enum NotificationType {
@@ -260,6 +271,145 @@ enum ExternalRecordType {
   DOCUMENT
 }
 
+enum KnowledgeDocumentSource {
+  AUTOMOTIVE_MANUAL
+  PDF
+  DTC_CATALOG
+  MAINTENANCE_RECORD
+  WORK_ORDER
+  DIAGNOSTIC_SCAN
+  INVOICE
+  EVIDENCE
+  TEXTUAL_EVIDENCE
+  DEMO
+}
+
+enum KnowledgeDocumentScope {
+  PLATFORM
+  ORGANIZATION
+  VEHICLE
+}
+
+enum KnowledgeDocumentStatus {
+  PROCESSING
+  READY
+  FAILED
+  ARCHIVED
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum AIProviderKind {
+  DEEPSEEK
+  LOCAL_EVIDENCE
+}
+
+enum DecisionCategory {
+  MECHANICAL
+  ELECTRICAL
+  DOCUMENT
+  HISTORY_INCONSISTENCY
+  INSUFFICIENT_INFORMATION
+  GENERAL
+}
+
+enum DecisionPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DecisionProviderType {
+  CLEF
+  RULE_BASED
+}
+
+enum DecisionReviewStatus {
+  PENDING_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+enum DecisionSubjectType {
+  VEHICLE_INCIDENT
+  DOCUMENT
+  HISTORY
+}
+
+enum DecisionDepartment {
+  WORKSHOP_MECHANICAL
+  WORKSHOP_ELECTRICAL
+  DOCUMENT_REVIEW
+  OWNER_AND_SUPERVISOR
+  HUMAN_REVIEW
+}
+
+enum AIProviderType {
+  LOCAL_RULES
+  LOCAL_EVIDENCE
+  DEEPSEEK
+  CLOUDFLARE_WORKERS_AI
+}
+
+enum AIModelRegistryStatus {
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+  RETIRED
+}
+
+enum AIDecisionLogType {
+  VEHICLE_DECISION
+  RAG_RESPONSE
+  DIAGNOSTIC_ANALYSIS
+  DOCUMENT_CLASSIFICATION
+}
+
+enum AIExecutionStatus {
+  COMPLETED
+  FAILED
+  BLOCKED
+}
+
+enum AIHumanReviewOutcome {
+  ACCEPTED
+  REJECTED
+  ESCALATED
+}
+
+enum RiskSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RiskStatus {
+  OPEN
+  MITIGATING
+  ACCEPTED
+  CLOSED
+}
+
+enum DataClassification {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  SENSITIVE
+  RESTRICTED
+}
+
+enum GovernancePolicyStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
 model User {
   id                      String                @id @default(cuid())
   name                    String                @db.VarChar(120)
@@ -292,6 +442,16 @@ model User {
   notifications           Notification[]
   externalQueries         VehicleExternalQuery[] @relation("ExternalQueryRequestedBy")
   externalVerificationLogs ExternalVerificationLog[] @relation("ExternalVerificationActor")
+  knowledgeDocuments      KnowledgeDocument[]    @relation("KnowledgeDocumentUploadedBy")
+  aiConversations         AIConversation[]       @relation("AIConversationOwner")
+  aiQueryLogs             AIQueryLog[]           @relation("AIQueryRequestedBy")
+  decisionsRequested      DecisionRecord[]       @relation("DecisionRequestedBy")
+  decisionsReviewed       DecisionRecord[]       @relation("DecisionReviewedBy")
+  governanceModelsApproved AIModelRegistry[]     @relation("GovernanceModelApprovedBy")
+  governancePoliciesApproved GovernancePolicy[]  @relation("GovernancePolicyApprovedBy")
+  aiDecisionLogsRequested AIDecisionLog[]        @relation("AIDecisionRequestedBy")
+  aiHumanReviews          AIHumanReview[]        @relation("AIHumanReviewReviewer")
+  governanceRisksOwned    RiskRegistry[]         @relation("GovernanceRiskOwner")
 
   @@map("users")
 }
@@ -336,6 +496,11 @@ model Organization {
   vehicleEvents        VehicleEvent[]
   auditLogs            AuditLog[]
   notifications        Notification[]
+  knowledgeDocuments   KnowledgeDocument[]
+  aiConversations      AIConversation[]
+  aiQueryLogs          AIQueryLog[]
+  decisionRecords      DecisionRecord[]
+  aiDecisionLogs       AIDecisionLog[]
 
   @@index([type, isActive])
   @@map("organizations")
@@ -393,6 +558,11 @@ model Vehicle {
   inspectionRecords      VehicleInspectionRecord[]
   trafficRecords         VehicleTrafficRecord[]
   registryRecords        VehicleRegistryRecord[]
+  knowledgeDocuments     KnowledgeDocument[]
+  aiConversations        AIConversation[]
+  aiQueryLogs            AIQueryLog[]
+  decisionRecords        DecisionRecord[]
+  aiDecisionLogs         AIDecisionLog[]
 
   @@index([plate])
   @@index([registeredOrganizationId, status])
@@ -1080,4 +1250,334 @@ model Notification {
   @@index([userId, readAt, createdAt])
   @@index([organizationId, createdAt])
   @@map("notifications")
+}
+
+model KnowledgeDocument {
+  id                   String                  @id @default(cuid())
+  scope                KnowledgeDocumentScope
+  sourceType           KnowledgeDocumentSource
+  status               KnowledgeDocumentStatus @default(PROCESSING)
+  title                String                  @db.VarChar(255)
+  originalFileName     String?                 @db.VarChar(255)
+  mimeType             String                  @default("text/plain") @db.VarChar(127)
+  sourceEntityType     String?                 @db.VarChar(80)
+  sourceEntityId       String?                 @db.VarChar(64)
+  organizationId       String?
+  vehicleId            String?
+  uploadedByUserId     String
+  contentHash          String                  @db.VarChar(64)
+  textLength           Int
+  extractionMethod     String                  @db.VarChar(80)
+  injectionRisk        Boolean                 @default(false)
+  injectionSignals     Json?
+  metadata             Json?
+  processedAt          DateTime?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+  organization         Organization?           @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  vehicle              Vehicle?                @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  uploadedBy           User                    @relation("KnowledgeDocumentUploadedBy", fields: [uploadedByUserId], references: [id])
+  chunks               DocumentChunk[]
+  responseSources      AIResponseSource[]
+
+  @@index([scope, status, createdAt])
+  @@index([organizationId, status])
+  @@index([vehicleId, status])
+  @@index([sourceEntityType, sourceEntityId])
+  @@map("knowledge_documents")
+}
+
+model DocumentChunk {
+  id                   String             @id @default(cuid())
+  documentId           String
+  sequence             Int
+  content              String             @db.Text
+  contentHash          String             @db.VarChar(64)
+  tokenEstimate        Int
+  metadata             Json?
+  createdAt            DateTime           @default(now())
+  document             KnowledgeDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  embedding            DocumentEmbedding?
+  responseSources      AIResponseSource[]
+
+  @@unique([documentId, sequence])
+  @@index([documentId, sequence])
+  @@map("document_chunks")
+}
+
+model DocumentEmbedding {
+  id                   String        @id @default(cuid())
+  chunkId              String        @unique
+  model                String        @db.VarChar(160)
+  dimensions           Int
+  vector               Json
+  vectorNorm           Float?
+  createdAt            DateTime      @default(now())
+  chunk                DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+
+  @@index([model, dimensions])
+  @@map("document_embeddings")
+}
+
+model AIConversation {
+  id                   String        @id @default(cuid())
+  userId               String
+  organizationId       String?
+  vehicleId            String?
+  title                String?       @db.VarChar(160)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  user                 User          @relation("AIConversationOwner", fields: [userId], references: [id], onDelete: Cascade)
+  organization         Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  vehicle              Vehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  messages             AIMessage[]
+  queryLogs            AIQueryLog[]
+
+  @@index([userId, updatedAt])
+  @@index([vehicleId, updatedAt])
+  @@index([organizationId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id                   String        @id @default(cuid())
+  conversationId       String
+  role                 AIMessageRole
+  content              String        @db.Text
+  provider             AIProviderKind?
+  model                String?       @db.VarChar(160)
+  createdAt            DateTime      @default(now())
+  conversation         AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  responseSources      AIResponseSource[]
+  responseQueryLogs    AIQueryLog[]  @relation("AIQueryResponseMessage")
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+model AIQueryLog {
+  id                   String        @id @default(cuid())
+  conversationId       String?
+  userId               String
+  organizationId       String?
+  vehicleId            String?
+  responseMessageId    String?
+  provider             AIProviderKind
+  model                String?       @db.VarChar(160)
+  questionHash         String        @db.VarChar(64)
+  retrievalCount       Int           @default(0)
+  filteredChunkCount   Int           @default(0)
+  latencyMs            Int?
+  status               String        @db.VarChar(32)
+  errorCode            String?       @db.VarChar(80)
+  metadata             Json?
+  createdAt            DateTime      @default(now())
+  conversation         AIConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  user                 User          @relation("AIQueryRequestedBy", fields: [userId], references: [id], onDelete: Cascade)
+  organization         Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  vehicle              Vehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  responseMessage      AIMessage?    @relation("AIQueryResponseMessage", fields: [responseMessageId], references: [id], onDelete: SetNull)
+  governanceLog        AIDecisionLog?
+
+  @@index([userId, createdAt])
+  @@index([vehicleId, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("ai_query_logs")
+}
+
+model AIResponseSource {
+  id                   String             @id @default(cuid())
+  assistantMessageId   String
+  documentId           String?
+  chunkId              String?
+  sourceEntityType     String?            @db.VarChar(80)
+  sourceEntityId       String?            @db.VarChar(64)
+  citationKey          String             @db.VarChar(24)
+  rank                 Int
+  score                Decimal?           @db.Decimal(10, 6)
+  quote                String?            @db.Text
+  metadata             Json?
+  createdAt            DateTime           @default(now())
+  assistantMessage     AIMessage          @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  document             KnowledgeDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  chunk                DocumentChunk?     @relation(fields: [chunkId], references: [id], onDelete: SetNull)
+
+  @@index([assistantMessageId, rank])
+  @@index([documentId])
+  @@index([chunkId])
+  @@map("ai_response_sources")
+}
+
+model DecisionRecord {
+  id                   String               @id @default(cuid())
+  vehicleId            String?
+  organizationId       String?
+  requestedByUserId    String
+  subjectType          DecisionSubjectType
+  subjectId            String?              @db.VarChar(64)
+  inputHash            String               @db.VarChar(64)
+  category             DecisionCategory
+  priority             DecisionPriority
+  responsibleDepartment DecisionDepartment
+  recommendedAction    String               @db.Text
+  confidence           Float?
+  requiresHumanReview  Boolean              @default(true)
+  provider             DecisionProviderType
+  model                String               @db.VarChar(160)
+  providerResponse     Json?
+  policyVersion        String               @db.VarChar(64)
+  fallbackUsed         Boolean              @default(false)
+  latencyMs            Int?
+  reviewStatus         DecisionReviewStatus @default(PENDING_REVIEW)
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  reviewNote           String?              @db.Text
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  vehicle              Vehicle?             @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  organization         Organization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  requestedBy          User                 @relation("DecisionRequestedBy", fields: [requestedByUserId], references: [id])
+  reviewedBy           User?                @relation("DecisionReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  governanceLog        AIDecisionLog?
+
+  @@index([vehicleId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([requestedByUserId, createdAt])
+  @@index([reviewStatus, createdAt])
+  @@map("decision_records")
+}
+
+model AIModelRegistry {
+  id                       String                @id @default(cuid())
+  provider                 AIProviderType
+  modelIdentifier          String                @db.VarChar(160)
+  version                  String                @db.VarChar(160)
+  purpose                  String                @db.Text
+  limitations              String                @db.Text
+  permittedDataCategories  Json
+  externalProcessing       Boolean               @default(false)
+  status                   AIModelRegistryStatus @default(PENDING_REVIEW)
+  approvedByUserId         String?
+  approvedAt               DateTime?
+  metadata                 Json?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  approvedBy               User?                 @relation("GovernanceModelApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  decisionLogs             AIDecisionLog[]
+
+  @@unique([provider, modelIdentifier, version])
+  @@index([status, provider])
+  @@map("ai_model_registry")
+}
+
+model AIDecisionLog {
+  id                       String                @id @default(cuid())
+  modelRegistryId          String
+  aiQueryLogId             String?               @unique
+  decisionRecordId         String?               @unique
+  requestedByUserId        String?
+  organizationId           String?
+  vehicleId                String?
+  type                     AIDecisionLogType
+  executionStatus          AIExecutionStatus
+  inputHash                String                @db.VarChar(64)
+  outputHash               String?               @db.VarChar(64)
+  outcomeCode              String?               @db.VarChar(160)
+  authorizedContextOnly    Boolean               @default(true)
+  personalDataMinimized    Boolean               @default(true)
+  promptInjectionDetected  Boolean               @default(false)
+  toolAccessScope          String                @default("READ_ONLY_AUTHORIZED_CONTEXT") @db.VarChar(80)
+  fallbackUsed             Boolean               @default(false)
+  latencyMs                Int?
+  riskFlags                Json?
+  createdAt                DateTime              @default(now())
+  modelRegistry            AIModelRegistry       @relation(fields: [modelRegistryId], references: [id], onDelete: Restrict)
+  aiQueryLog               AIQueryLog?           @relation(fields: [aiQueryLogId], references: [id], onDelete: SetNull)
+  decisionRecord           DecisionRecord?       @relation(fields: [decisionRecordId], references: [id], onDelete: SetNull)
+  requestedBy              User?                 @relation("AIDecisionRequestedBy", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  organization             Organization?         @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  vehicle                  Vehicle?              @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  humanReviews             AIHumanReview[]
+
+  @@index([modelRegistryId, createdAt])
+  @@index([requestedByUserId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([vehicleId, createdAt])
+  @@index([type, executionStatus, createdAt])
+  @@map("ai_decision_logs")
+}
+
+model AIHumanReview {
+  id                  String               @id @default(cuid())
+  decisionLogId       String
+  reviewerUserId      String
+  outcome             AIHumanReviewOutcome
+  rationale           String               @db.Text
+  createdAt           DateTime             @default(now())
+  decisionLog         AIDecisionLog        @relation(fields: [decisionLogId], references: [id], onDelete: Restrict)
+  reviewer            User                 @relation("AIHumanReviewReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+
+  @@index([decisionLogId, createdAt])
+  @@index([reviewerUserId, createdAt])
+  @@map("ai_human_reviews")
+}
+
+model RiskRegistry {
+  id                  String       @id @default(cuid())
+  code                String       @unique @db.VarChar(80)
+  title               String       @db.VarChar(180)
+  description         String       @db.Text
+  category            String       @db.VarChar(80)
+  severity            RiskSeverity
+  status              RiskStatus   @default(OPEN)
+  mitigationPlan      String       @db.Text
+  residualRisk        String?      @db.Text
+  ownerUserId         String?
+  reviewDueAt         DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  owner               User?        @relation("GovernanceRiskOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, severity])
+  @@index([reviewDueAt])
+  @@map("risk_registry")
+}
+
+model DataInventory {
+  id                       String             @id @default(cuid())
+  assetKey                 String             @unique @db.VarChar(120)
+  name                     String             @db.VarChar(180)
+  purpose                  String             @db.Text
+  dataCategories           Json
+  classification           DataClassification
+  storageLocation          String             @db.VarChar(180)
+  residencyNote            String             @db.Text
+  accessRoles              Json
+  externalRecipients       Json?
+  retentionNote            String             @db.Text
+  safeguards               Json
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+
+  @@index([classification])
+  @@map("data_inventory")
+}
+
+model GovernancePolicy {
+  id                  String                 @id @default(cuid())
+  policyKey           String                 @db.VarChar(120)
+  version             String                 @db.VarChar(80)
+  title               String                 @db.VarChar(180)
+  scope               String                 @db.VarChar(120)
+  content             String                 @db.Text
+  status              GovernancePolicyStatus @default(DRAFT)
+  effectiveAt         DateTime?
+  approvedByUserId    String?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  approvedBy          User?                  @relation("GovernancePolicyApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([policyKey, version])
+  @@index([status, effectiveAt])
+  @@map("governance_policies")
 }

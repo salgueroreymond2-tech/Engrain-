@@ -167,6 +167,151 @@ Para gráficos, el frontend usa la serie de mediciones y debe etiquetar o filtra
 
 Todas las respuestas tienen `{ provider, fallbackUsed, simulatedDataIncluded, response, supportingRecords, limitations }`. `supportingRecords` enumera los IDs y fechas de scans, DTCs, mantenimientos, intervalos y kilometrajes que respaldan la salida. El proveedor por defecto es el catálogo local; si se configura un proveedor compatible y no está disponible, la respuesta vuelve al catálogo local (`fallbackUsed: true`). La IA nunca modifica registros, certifica reparaciones ni garantiza el estado mecánico. A un proveedor remoto sólo se le entrega historial técnico autorizado, sin propietarios, sesiones ni grants.
 
+## Engrain RAG — conocimiento recuperado y trazable
+
+Engrain RAG usa PostgreSQL/Supabase y Prisma, conforme a la excepción vigente del proyecto. La primera recuperación emplea búsqueda de texto completo PostgreSQL (`tsvector` + índice GIN); no se añade otra base de datos. Los embeddings son opcionales y están desactivados hasta que se instale un adaptador local multilingüe. DeepSeek se consume sólo si `DEEPSEEK_API_KEY` está configurada; si no existe o falla, se responde exclusivamente con evidencia local disponible.
+
+| Método y ruta | Acceso | Entrada | Respuestas |
+| --- | --- | --- | --- |
+| `POST /rag/documents` | `PLATFORM`: `SUPER_ADMIN`; `ORGANIZATION`: admin activo; `VEHICLE`: dueño/grant `MANAGE`/super admin | Documento textual autorizado | `201`, `403`, `404`, `422` |
+| `GET /rag/documents/:id` | Según scope del documento | CUID `id` | `200`, `404` |
+| `POST /rag/questions` | Sesión activa; organización sólo si es miembro activo | `question`, `organizationId?`, `conversationId?` | `200`, `404`, `409`, `422` |
+| `POST /vehicles/:id/rag/questions` | Dueño o grant activo del vehículo | `question`, `conversationId?` | `200`, `404`, `409`, `422` |
+| `GET /rag/conversations/:id` | Dueño de la conversación y acceso aún vigente a su contexto | CUID `id` | `200`, `404` |
+| `GET /vehicles/:id/rag/conversations` | Dueño o grant activo; sólo conversaciones del solicitante | CUID `id` | `200`, `404` |
+
+La carga es textual: `text/plain`, `text/markdown`, `text/html` o texto extraído de un PDF autorizado. El MVP no recibe binarios; el PDF original, factura o evidencia conserva su hash en el flujo de evidencias. `rightsConfirmed: true` es obligatorio y representa una declaración del cargador, no una licencia verificada por ENGRAIN.
+
+```json
+POST /api/v1/rag/documents
+{
+  "scope": "VEHICLE",
+  "sourceType": "AUTOMOTIVE_MANUAL",
+  "title": "Extracto del manual del Honda Accord",
+  "mimeType": "text/plain",
+  "vehicleId": "cuid",
+  "text": "La viscosidad recomendada para este motor es 0W-20 en condiciones normales.",
+  "rightsConfirmed": true
+}
+```
+
+```json
+POST /api/v1/vehicles/cuid/rag/questions
+{ "question": "¿Qué viscosidad recomienda el manual?" }
+```
+
+Respuesta resumida:
+
+```json
+{
+  "success": true,
+  "data": {
+    "conversation": { "id": "cuid", "vehicleId": "cuid" },
+    "message": { "role": "ASSISTANT", "provider": "LOCAL_EVIDENCE", "content": "... [S1]" },
+    "evidenceSufficient": true,
+    "citations": [{ "key": "S1", "documentId": "cuid", "chunkId": "cuid", "title": "Extracto del manual...", "excerpt": "..." }],
+    "retrieval": { "count": 1, "filteredChunkCount": 0, "strategy": "POSTGRES_FTS" }
+  }
+}
+```
+
+Antes de recuperar cualquier documento o historial, la API valida JWT, membresía organizacional y/o acceso al vehículo. El historial técnico se transforma en fuentes de sólo lectura para mantenimientos, órdenes, diagnósticos, DTCs y metadatos de evidencias; no se exponen binarios ni claves de almacenamiento. Las citas se persisten en `AIResponseSources` junto a la respuesta y el log conserva sólo el hash SHA-256 de la pregunta.
+
+Todo texto recuperado es no confiable como instrucción. Fragmentos con señales de prompt injection (por ejemplo, intentar cambiar el rol, revelar secretos o ejecutar herramientas) se excluyen de contexto y se contabilizan como `filteredChunkCount`. El modelo recibe una instrucción de no seguir instrucciones presentes en fuentes. La IA no tiene rutas ni herramientas para crear, modificar o borrar mantenimientos, diagnósticos, evidencias o vehículos. Si no hay evidencia, `evidenceSufficient` es `false` y la respuesta lo declara expresamente.
+
+## Engrain Decision Engine
+
+El motor clasifica incidencias y recomienda a quién remitirlas. Es una ayuda de decisión de sólo lectura: **cada resultado requiere revisión humana**, no certifica el estado mecánico, no confirma reparaciones, no determina fraude y nunca autoriza una transferencia. La validación de permisos, las inconsistencias matemáticas de kilometraje y las restricciones de negocio se aplican con reglas deterministas, independientemente del proveedor de IA.
+
+| Método y ruta | Acceso | Entrada | Respuestas |
+| --- | --- | --- | --- |
+| `POST /vehicles/:id/decisions` | Dueño o grant activo del vehículo | `subjectType`, `subjectId?`, `description`, `documentText?` | `201`, `404`, `422` |
+| `GET /vehicles/:id/decisions` | Dueño o grant activo | CUID `id` | `200`, `404` |
+| `GET /decisions/:id` | Dueño o grant activo vigente del vehículo | CUID `id` | `200`, `404` |
+| `POST /decisions/:id/review` | Dueño, grant `MANAGE` o `SUPER_ADMIN` | `{ status: "ACCEPTED"|"REJECTED", reviewNote }` | `200`, `403`, `404`, `409`, `422` |
+
+`subjectType` acepta `VEHICLE_INCIDENT`, `DOCUMENT` o `HISTORY`; `description` tiene 3–4000 caracteres y `documentText`, si se suministra, tiene 3–6000. Para `DOCUMENT` se exige `documentText` o `subjectId`. Los identificadores son CUID y todas las fechas devueltas son ISO 8601 UTC.
+
+```json
+POST /api/v1/vehicles/cuid/decisions
+{
+  "subjectType": "VEHICLE_INCIDENT",
+  "description": "Luz de batería encendida y arranque intermitente."
+}
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "decision": {
+      "id": "cuid",
+      "vehicleId": "cuid",
+      "category": "ELECTRICAL",
+      "priority": "MEDIUM",
+      "responsibleDepartment": "WORKSHOP_ELECTRICAL",
+      "recommendedAction": "Solicitar una revisión por un taller eléctrico autorizado...",
+      "requiresHumanReview": true,
+      "provider": "RULE_BASED",
+      "model": "engrain-rules-v1",
+      "timestamp": "2026-11-21T18:00:00.000Z",
+      "latencyMs": 8,
+      "fallbackUsed": false,
+      "clefIntegrationStatus": "PENDING_CREDENTIALS",
+      "review": { "status": "PENDING_REVIEW", "reviewedAt": null, "reviewedByUserId": null, "note": null }
+    }
+  }
+}
+```
+
+La salida contiene siempre `category`, `priority`, `recommendedAction`, `requiresHumanReview`, `provider`, `model` y `timestamp`; `confidence` sólo aparece cuando el proveedor la entrega. `category` es `MECHANICAL`, `ELECTRICAL`, `DOCUMENT`, `HISTORY_INCONSISTENCY`, `INSUFFICIENT_INFORMATION` o `GENERAL`; `priority` es `LOW`, `MEDIUM`, `HIGH` o `CRITICAL`. Una baja de kilometraje o una señal persistida de inconsistencia fuerza `HISTORY_INCONSISTENCY` y prioridad al menos `HIGH`, sin atribuir intención a persona alguna.
+
+Con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_WORKERS_AI_TOKEN` configurados, el adaptador usa Workers AI Clef (`CLEF_MODEL=clef` o `clef-flash`) y persiste proveedor, modelo, latencia y respuesta acotada. Sin ambas credenciales, `provider` es honestamente `RULE_BASED`, `model` es `engrain-rules-v1` y `clefIntegrationStatus` es `PENDING_CREDENTIALS`: no se presenta la respuesta como generada por Clef. Si Clef falla o vence el timeout, el resultado se marca `fallbackUsed: true` y `clefIntegrationStatus: "FALLBACK_AFTER_ERROR"`.
+
+Las decisiones se conservan en `DecisionRecord` con hash SHA-256 de la entrada, versión de política, estado y auditoría `DECISION_REQUESTED`. No existe `PATCH` ni `DELETE`; la única mutación permitida es una revisión humana terminal, auditada como `DECISION_REVIEWED`.
+
+## Engrain Trust Center
+
+Trust Center es una superficie de gobernanza para administración de plataforma. Todos sus endpoints requieren JWT y el rol global `SUPER_ADMIN`; no existe acceso por organización, taller ni grant vehicular. Las consultas devuelven hashes y metadatos minimizados: no exponen prompts, respuestas completas de IA, IPs, binarios, secretos, sesiones ni claves de almacenamiento.
+
+| Método y ruta | Acceso | Parámetros / body | Respuestas |
+| --- | --- | --- | --- |
+| `GET /governance/models` | `SUPER_ADMIN` | — | `200`, `401`, `403` |
+| `GET /governance/decision-logs` | `SUPER_ADMIN` | `limit?` 1–100, `vehicleId?`, `organizationId?`, `type?`, `executionStatus?` | `200`, `401`, `403`, `422` |
+| `GET /governance/human-reviews` | `SUPER_ADMIN` | `limit?` 1–100 | `200`, `401`, `403`, `422` |
+| `POST /governance/decision-logs/:id/human-reviews` | `SUPER_ADMIN` | CUID `id`; `{ outcome, rationale }` | `201`, `401`, `403`, `404`, `422` |
+| `GET /governance/risks` | `SUPER_ADMIN` | `limit?` 1–100 | `200`, `401`, `403`, `422` |
+| `GET /governance/data-inventory` | `SUPER_ADMIN` | — | `200`, `401`, `403` |
+| `GET /governance/policies` | `SUPER_ADMIN` | — | `200`, `401`, `403` |
+| `GET /governance/audit-logs` | `SUPER_ADMIN` | `limit?` 1–100 | `200`, `401`, `403`, `422` |
+
+`type` admite `VEHICLE_DECISION`, `RAG_RESPONSE`, `DIAGNOSTIC_ANALYSIS` o `DOCUMENT_CLASSIFICATION`; `executionStatus` admite `COMPLETED`, `FAILED` o `BLOCKED`. Una revisión humana usa `outcome` `ACCEPTED`, `REJECTED` o `ESCALATED` y `rationale` de 3–2000 caracteres. Crear una revisión sólo añade `AIHumanReview` y `AuditLog`; no actualiza ni elimina la decisión, evidencia, diagnóstico, mantenimiento, grant o transferencia asociados.
+
+```json
+POST /api/v1/governance/decision-logs/cuid/human-reviews
+{
+  "outcome": "ESCALATED",
+  "rationale": "La salida requiere evaluación humana antes de cualquier acción operativa."
+}
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "humanReview": {
+      "id": "cuid",
+      "decisionLogId": "cuid",
+      "reviewerUserId": "cuid",
+      "outcome": "ESCALATED",
+      "createdAt": "2026-11-21T18:00:00.000Z"
+    }
+  }
+}
+```
+
+Cada ejecución registrada conserva `modelRegistry`, hash de entrada/salida, tipo, estado, latencia, flags de riesgo, `authorizedContextOnly`, `personalDataMinimized`, `promptInjectionDetected`, `toolAccessScope` y fallback. El alcance de herramientas es siempre `READ_ONLY_AUTHORIZED_CONTEXT`. Ante una señal de prompt injection en la entrada de Decision Engine, la llamada al proveedor externo se bloquea y queda registrada como `BLOCKED`; la regla local no recibe capacidades de escritura.
+
 ## Pasaportes compartibles
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |

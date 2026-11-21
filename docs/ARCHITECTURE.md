@@ -1,5 +1,9 @@
 # Arquitectura
 
+## Engrain RAG
+
+El módulo `rag` añade ingesta textual, extracción/fragmentación, búsqueda FTS PostgreSQL, recuperación de historial de sólo lectura, citas, conversaciones y una frontera opcional hacia DeepSeek. Todos sus datos permanecen en Prisma/PostgreSQL/Supabase; no existe una base vectorial ni microservicio adicional.
+
 ENGRAIN usa un monolito modular. Express resuelve HTTP, cada módulo concentra su enrutador, esquemas, controlador y reglas de dominio, y Prisma aísla el acceso a PostgreSQL administrado por Supabase.
 
 ```text
@@ -17,6 +21,32 @@ Express (app.ts)
 ```
 
 ## Decisiones
+
+`decisions` es un módulo backend aislado: el controlador valida Zod, `DecisionService` comprueba acceso vigente al vehículo, `DecisionPolicyService` aplica las reglas no delegables y `DecisionAuditService` persiste tanto el registro como el `AuditLog`. `ClefProvider` adapta Workers AI de Cloudflare cuando hay credenciales; `RuleBasedDecisionProvider` es la alternativa local y determinista. Ningún proveedor tiene acceso de escritura a recursos técnicos ni se usa para conceder permisos.
+
+```text
+Solicitud autorizada
+  -> DecisionService (contexto técnico limitado)
+  -> reglas deterministas + Clef opcional / RuleBased
+  -> DecisionPolicyService (límites, inconsistencia, revisión obligatoria)
+  -> DecisionRecord + AuditLog
+  -> revisión humana MANAGE / dueño / SUPER_ADMIN
+```
+
+## Trust Center
+
+`governance` centraliza metadatos de IA sin convertirse en una ruta de modificación del dominio. `AIModelRegistry` declara proveedor, modelo, versión, finalidad y limitaciones; `AIDecisionLog` conserva sólo hashes y metadatos de ejecución; `AIHumanReview` añade supervisión independiente. `RiskRegistry`, `DataInventory` y `GovernancePolicy` se inicializan como registros base idempotentes en Supabase.
+
+```text
+RAG / Decision Engine autorizados
+  -> contexto mínimo de sólo lectura
+  -> proveedor local o externo opcional
+  -> AIDecisionLog (hashes, latencia, flags)
+  -> Trust Center SUPER_ADMIN
+       -> consulta minimizada / AIHumanReview / AuditLog
+```
+
+Trust Center no obtiene acceso transitivo a vehículos: las rutas administrativas sólo consultan sus metadatos. Sus únicas mutaciones HTTP son revisiones humanas de logs de IA; no existen herramientas de IA ni endpoints para eliminar evidencia, alterar historial, grants o transferencias.
 
 - **Identificadores:** CUID para todos los recursos persistidos.
 - **Fechas:** ISO 8601 en UTC, serializadas por JSON como cadenas.

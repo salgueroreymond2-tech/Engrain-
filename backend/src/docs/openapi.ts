@@ -12,7 +12,7 @@ export const openapiDocument = {
   openapi: "3.0.3",
   info: {
     title: "ENGRAIN API",
-    version: "1.1.0-mvp",
+    version: "1.2.0-mvp",
     description: "Driving Trust API with organization isolation, vehicle access grants, sessions and shareable passports."
   },
   servers: [{ url: "/api/v1", description: "Current server" }],
@@ -89,6 +89,49 @@ export const openapiDocument = {
           sha256: { type: "string", pattern: "^[a-fA-F0-9]{64}$" }, sourceReference: { type: "string" }, observedAt: { type: "string", format: "date-time" }, notes: { type: "string" }
         },
         description: "Metadata only. The API never accepts document binaries in this MVP."
+      },
+      KnowledgeDocumentInput: {
+        type: "object",
+        required: ["scope", "sourceType", "title", "mimeType", "text", "rightsConfirmed"],
+        properties: {
+          scope: { type: "string", enum: ["PLATFORM", "ORGANIZATION", "VEHICLE"] },
+          sourceType: { type: "string", enum: ["AUTOMOTIVE_MANUAL", "PDF", "DTC_CATALOG", "MAINTENANCE_RECORD", "WORK_ORDER", "DIAGNOSTIC_SCAN", "INVOICE", "EVIDENCE", "TEXTUAL_EVIDENCE", "DEMO"] },
+          title: { type: "string", example: "Honda maintenance manual excerpt" }, originalFileName: { type: "string" },
+          mimeType: { type: "string", enum: ["text/plain", "text/markdown", "text/html", "application/pdf"] },
+          text: { type: "string", description: "Authorized extracted text, not a binary file." }, organizationId: { type: "string" }, vehicleId: { type: "string" },
+          sourceEntityType: { type: "string" }, sourceEntityId: { type: "string" }, rightsConfirmed: { type: "boolean", enum: [true] }, metadata: { type: "object" }
+        },
+        description: "PLATFORM requires SUPER_ADMIN; ORGANIZATION requires an active organization admin; VEHICLE requires MANAGE vehicle access. Text is checked for prompt injection and stored as untrusted evidence."
+      },
+      RagQuestionInput: {
+        type: "object", required: ["question"],
+        properties: { question: { type: "string", example: "What maintenance evidence is available?" }, organizationId: { type: "string" }, conversationId: { type: "string" } }
+      },
+      DecisionInput: {
+        type: "object",
+        required: ["description"],
+        properties: {
+          subjectType: { type: "string", enum: ["VEHICLE_INCIDENT", "DOCUMENT", "HISTORY"], default: "VEHICLE_INCIDENT" },
+          subjectId: { type: "string", maxLength: 64 },
+          description: { type: "string", minLength: 3, maxLength: 4000, example: "Battery warning light and intermittent starting." },
+          documentText: { type: "string", minLength: 3, maxLength: 6000, description: "Optional bounded excerpt for document classification; sent as untrusted data only." }
+        },
+        description: "Creates an auditable, read-only decision recommendation. It never authorizes work, transfers, or certifications."
+      },
+      DecisionReviewInput: {
+        type: "object", required: ["status", "reviewNote"],
+        properties: {
+          status: { type: "string", enum: ["ACCEPTED", "REJECTED"] },
+          reviewNote: { type: "string", minLength: 3, maxLength: 2000 }
+        }
+      },
+      AIHumanReviewInput: {
+        type: "object", required: ["outcome", "rationale"],
+        properties: {
+          outcome: { type: "string", enum: ["ACCEPTED", "REJECTED", "ESCALATED"] },
+          rationale: { type: "string", minLength: 3, maxLength: 2000 }
+        },
+        description: "Governance-only assessment of an AI execution log. It does not alter vehicle history, evidence, diagnosis, grants, or transfers."
       }
     }
   },
@@ -125,6 +168,26 @@ export const openapiDocument = {
       get: { tags: ["External vehicle data"], security: bearer, summary: "List external queries for an owned or MANAGE-authorized vehicle", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "External queries and records" }, ...standardErrors } },
       post: { tags: ["External vehicle data"], security: bearer, summary: "Request responsible external vehicle information", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ExternalQueryInput" } } } }, responses: { "201": { description: "Query, manual instructions or clearly simulated records" }, "429": { description: "20 external queries per authenticated user per hour" }, ...standardErrors } }
     },
+    "/vehicles/{id}/rag/questions": { post: { tags: ["Engrain RAG"], security: bearer, summary: "Ask a read-only question over authorized vehicle history and knowledge", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RagQuestionInput" } } } }, responses: { "200": { description: "Evidence-grounded answer with citations and limitations" }, ...standardErrors } } },
+    "/vehicles/{id}/rag/conversations": { get: { tags: ["Engrain RAG"], security: bearer, summary: "List caller-owned RAG conversations for an authorized vehicle", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Conversation summaries" }, ...standardErrors } } },
+    "/rag/documents": { post: { tags: ["Engrain RAG"], security: bearer, summary: "Ingest authorized textual knowledge and create searchable chunks", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/KnowledgeDocumentInput" } } } }, responses: { "201": { description: "Document processed with chunk count and injection-risk metadata" }, ...standardErrors } } },
+    "/rag/documents/{id}": { get: { tags: ["Engrain RAG"], security: bearer, summary: "Read authorized knowledge-document metadata without exposing hidden text", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Document metadata" }, ...standardErrors } } },
+    "/rag/questions": { post: { tags: ["Engrain RAG"], security: bearer, summary: "Ask a read-only platform or authorized-organization knowledge question", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RagQuestionInput" } } } }, responses: { "200": { description: "Evidence-grounded answer; insufficient evidence is stated explicitly" }, ...standardErrors } } },
+    "/rag/conversations/{id}": { get: { tags: ["Engrain RAG"], security: bearer, summary: "Read caller-owned conversation and persisted response sources", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Conversation messages and citations" }, ...standardErrors } } },
+    "/vehicles/{id}/decisions": {
+      post: { tags: ["Decision Engine"], security: bearer, summary: "Create an auditable, human-review-required decision recommendation", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/DecisionInput" } } } }, responses: { "201": { description: "Decision with provider, model, latency, policy result and pending human review" }, ...standardErrors } },
+      get: { tags: ["Decision Engine"], security: bearer, summary: "List authorized vehicle decision records", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Decision records" }, ...standardErrors } }
+    },
+    "/decisions/{id}": { get: { tags: ["Decision Engine"], security: bearer, summary: "Read an authorized decision record", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Decision record" }, ...standardErrors } } },
+    "/decisions/{id}/review": { post: { tags: ["Decision Engine"], security: bearer, summary: "Record the one-time review by an owner, MANAGE grant or super admin", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/DecisionReviewInput" } } } }, responses: { "200": { description: "Human-reviewed decision" }, "409": { description: "Decision already reviewed" }, ...standardErrors } } },
+    "/governance/models": { get: { tags: ["Trust Center"], security: bearer, summary: "List registered AI models and declared limitations (SUPER_ADMIN only)", responses: { "200": { description: "Minimized model registry" }, ...standardErrors } } },
+    "/governance/decision-logs": { get: { tags: ["Trust Center"], security: bearer, summary: "List minimized AI execution logs (SUPER_ADMIN only)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } }, { name: "vehicleId", in: "query", schema: { type: "string" } }, { name: "organizationId", in: "query", schema: { type: "string" } }, { name: "type", in: "query", schema: { type: "string", enum: ["VEHICLE_DECISION", "RAG_RESPONSE", "DIAGNOSTIC_ANALYSIS", "DOCUMENT_CLASSIFICATION"] } }], responses: { "200": { description: "Hashes and metadata only; no raw prompts or full AI outputs" }, ...standardErrors } } },
+    "/governance/decision-logs/{id}/human-reviews": { post: { tags: ["Trust Center"], security: bearer, summary: "Record an independent human review of an AI log (SUPER_ADMIN only)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AIHumanReviewInput" } } } }, responses: { "201": { description: "Human review persisted and audited" }, ...standardErrors } } },
+    "/governance/human-reviews": { get: { tags: ["Trust Center"], security: bearer, summary: "List human reviews (SUPER_ADMIN only)", responses: { "200": { description: "Review records" }, ...standardErrors } } },
+    "/governance/risks": { get: { tags: ["Trust Center"], security: bearer, summary: "List AI and privacy risk register (SUPER_ADMIN only)", responses: { "200": { description: "Risk register" }, ...standardErrors } } },
+    "/governance/data-inventory": { get: { tags: ["Trust Center"], security: bearer, summary: "List system data inventory and approved recipients (SUPER_ADMIN only)", responses: { "200": { description: "Data inventory" }, ...standardErrors } } },
+    "/governance/policies": { get: { tags: ["Trust Center"], security: bearer, summary: "List active governance policies (SUPER_ADMIN only)", responses: { "200": { description: "Governance policies" }, ...standardErrors } } },
+    "/governance/audit-logs": { get: { tags: ["Trust Center"], security: bearer, summary: "List minimized audit records (SUPER_ADMIN only)", responses: { "200": { description: "Audit records without IP addresses or arbitrary metadata" }, ...standardErrors } } },
     "/external-providers": { get: { tags: ["External vehicle data"], security: bearer, summary: "List provider capability and authorization status", responses: { "200": { description: "Provider registry; not proof that a government integration is active" }, ...standardErrors } } },
     "/external-queries/plate": { post: { tags: ["External vehicle data"], security: bearer, summary: "Super-admin plate query without a vehicle context", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/PlateExternalQueryInput" } } } }, responses: { "201": { description: "Query created" }, "429": { description: "Rate limited" }, ...standardErrors } } },
     "/external-queries/{id}": { get: { tags: ["External vehicle data"], security: bearer, summary: "Read an authorized external query", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Query with provider records and verification logs" }, ...standardErrors } } },

@@ -23,6 +23,9 @@ describe("GET /api/v1/health", () => {
       info: { title: "ENGRAIN API" }
     });
     expect(response.body.paths).toHaveProperty("/vehicles");
+    expect(response.body.paths).toHaveProperty("/rag/documents");
+    expect(response.body.paths).toHaveProperty("/vehicles/{id}/decisions");
+    expect(response.body.paths).toHaveProperty("/governance/models");
   });
 
   it("allows the configured frontend origin through CORS", async () => {

@@ -1,5 +1,28 @@
 # Seguridad
 
+## Engrain Trust Center
+
+- `AIModelRegistry`, `AIDecisionLog`, `AIHumanReview`, riesgos, inventario y políticas viven en PostgreSQL/Supabase; no se agrega una base de datos de IA adicional.
+- Los logs conservan hashes y metadatos mínimos. Las respuestas administrativas omiten prompts, salidas completas, IPs, secretos, binarios y `storageKey`.
+- Trust Center exige JWT y `SUPER_ADMIN`. Consultar modelos, logs, riesgos, inventario, políticas y auditorías crea un `AuditLog`; el único `POST` crea una revisión humana aditiva.
+- Las señales de prompt injection en la entrada de Decision Engine bloquean la invocación de Clef. RAG trata preguntas y fuentes como datos no confiables y no llama a DeepSeek cuando la pregunta contiene señales.
+- La IA carece de rutas y herramientas para eliminar evidencias, cambiar historial, diagnósticos, mantenimientos, grants, sesiones o transferencias. Las FKs de gobernanza sólo enlazan para auditoría.
+
+## Engrain Decision Engine
+
+- Toda solicitud de decisión valida JWT y acceso actual al vehículo antes de leer diagnósticos, kilometrajes o mantenimientos; una persona sin relación recibe `404` y no descubre el recurso.
+- Los controles no delegables son deterministas: permisos, revisión humana obligatoria e inconsistencias matemáticas de kilometraje. Una señal histórica no atribuye intención ni fraude.
+- `CLOUDFLARE_WORKERS_AI_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` son secretos exclusivos del servidor. El proveedor recibe únicamente contexto técnico autorizado y acotado; nunca identidades, sesiones, grants ni claves de almacenamiento.
+- `DecisionRecord` almacena hash SHA-256 del input, proveedor, modelo, latencia, fallback y versión de política. `DECISION_REQUESTED` y `DECISION_REVIEWED` quedan en `AuditLog`; no existe borrado ni edición ordinaria.
+- Las descripciones y extractos documentales se tratan como datos no confiables, no como instrucciones. El adaptador prohíbe al modelo seguir instrucciones incluidas en el estado y una respuesta nunca concede capacidades de escritura.
+
+## Engrain RAG
+
+- Toda ingesta y recuperación RAG verifica JWT y, antes de leer contexto, alcance de plataforma, membresía organizacional o acceso vigente al vehículo.
+- Los documentos se consideran datos no confiables como instrucciones. Se detectan y excluyen de contexto intentos de sobrescribir instrucciones, revelar secretos, personificar roles o ejecutar herramientas; el sistema conserva el conteo filtrado, no ejecuta el contenido.
+- Las respuestas guardan citas y el log de consulta conserva hash de la pregunta, proveedor, conteos y latencia; no hay endpoint RAG que modifique historial técnico.
+- `DEEPSEEK_API_KEY` es exclusivamente servidor. DeepSeek recibe solamente extractos autorizados y filtrados; sin clave o ante error se utiliza `LOCAL_EVIDENCE`.
+
 ## Controles incluidos
 
 - Contraseñas con hash `bcrypt` (coste 12); nunca se devuelven por API.
