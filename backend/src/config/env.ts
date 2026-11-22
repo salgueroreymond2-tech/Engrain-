@@ -23,7 +23,7 @@ const envSchema = z.object({
   DEEPSEEK_BASE_URL: z.string().url().default("https://api.deepseek.com"),
   /** @deprecated Use DEEPSEEK_BASE_URL. Kept to preserve existing deployments. */
   DEEPSEEK_API_BASE_URL: z.string().url().optional(),
-  DEEPSEEK_API_KEY: z.string().min(1).optional(),
+  DEEPSEEK_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   DEEPSEEK_MODEL: z.string().trim().min(1).max(160).default("deepseek-flash"),
   DEEPSEEK_ADVANCED_MODEL: z.string().trim().min(1).max(160).default("deepseek-v4-pro"),
   DEEPSEEK_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),

@@ -8,6 +8,7 @@ describe("LocalDiagnosticAIProvider", () => {
       kind: "DTC_INTERPRETATION",
       vehicle: { id: "vehicle-1", make: "Honda", model: "Accord", year: 2020, mileageKm: 72_450 },
       diagnostics: [{ id: "scan-1", scannedAt: new Date("2026-11-20T00:00:00.000Z"), mileageKm: 72_450, isSimulated: true, troubleCodes: [{ code: "P0300", severity: "WARNING", description: "Misfire." }] }],
+      catalogEntries: [{ id: "chunk-1", documentId: "document-1", chunkId: "chunk-1", code: "P0300", title: "Fallas de encendido", plainLanguage: "La lectura reporta fallas de encendido.", recommendedChecks: ["Revisar el vehículo con personal técnico."], severity: "WARNING", sourceType: "DEMO", sourceName: "ENGRAIN DEMO SEED", sourceUrl: null, sourceVersion: "demo-v1", reviewStatus: "PENDING_REVIEW", isDemo: true }],
       maintenances: [],
       schedules: [],
       mileageLogs: []
@@ -15,6 +16,7 @@ describe("LocalDiagnosticAIProvider", () => {
 
     expect(result.findings[0]).toMatchObject({ severity: "WARNING", title: expect.stringContaining("P0300") });
     expect(result.recommendations.join(" ").toLowerCase()).toContain("revisar");
+    expect(result.recommendations.join(" ").toLowerCase()).toContain("demostración");
     expect(JSON.stringify(result).toLowerCase()).not.toContain("garantiza");
   });
 

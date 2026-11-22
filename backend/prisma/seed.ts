@@ -1,6 +1,8 @@
 import { hash } from "bcryptjs";
 import { createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { PrismaClient } from "@prisma/client";
 
@@ -11,6 +13,9 @@ const demoPassword = "EngrainDemo!2026";
 const sha256 = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const normalizeCatalogName = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 const catalogSlug = (value: string) => normalizeCatalogName(value).replace(/\s+/g, "-");
+const diagnosticCatalogSeed = JSON.parse(readFileSync(resolve(__dirname, "seed-data/diagnostic-catalog.json"), "utf8")) as Array<{
+  code: string; title: string; plainLanguage: string; recommendedChecks: string[]; severity: "INFO" | "WARNING" | "CRITICAL";
+}>;
 
 const ensureCurrentUserOwnership = async (vehicleId: string, userId: string) => {
   const current = await prisma.vehicleOwnership.findFirst({ where: { vehicleId, userId, isCurrent: true } });
@@ -20,6 +25,13 @@ const ensureCurrentUserOwnership = async (vehicleId: string, userId: string) => 
 };
 
 async function main() {
+  if (process.argv.includes("--dtc-catalog-only")) {
+    const admin = await prisma.user.findFirst({ where: { role: "SUPER_ADMIN", isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (!admin) throw new Error("An active SUPER_ADMIN account is required to seed the platform DTC knowledge document.");
+    await seedDiagnosticCodeCatalog(admin.id);
+    console.info("DTC demo knowledge document and chunks were written to PostgreSQL through Prisma.");
+    return;
+  }
   const passwordHash = await hash(demoPassword, 12);
   await Promise.all(vehicleInformationProviders().map(({ definition }) => prisma.externalDataProvider.upsert({
     where: { code: definition.code },
@@ -72,6 +84,7 @@ async function main() {
   ]);
 
   await seedVehicleCatalog(superAdmin.id);
+  await seedDiagnosticCodeCatalog(superAdmin.id);
 
   const workshopOrganization = await prisma.organization.upsert({
     where: { taxId: "DEMO-WS-001" },
@@ -191,6 +204,44 @@ async function main() {
   await prisma.auditLog.create({ data: { actorUserId: superAdmin.id, vehicleId: vehicle.id, action: "CREATE", entityType: "Seed", entityId: vehicle.id, metadata: { fictional: true } } });
 
   console.info("ENGRAIN seed completed. Demo password for all fictional users: EngrainDemo!2026");
+}
+
+async function seedDiagnosticCodeCatalog(uploadedByUserId: string) {
+  const sourceEntityType = "DiagnosticCodeCatalog";
+  const sourceEntityId = "engrain-demo-dtc-v1";
+  const documentContent = diagnosticCatalogSeed.map((entry) => `${entry.code}: ${entry.title}\nDescripción: ${entry.plainLanguage}\nRevisiones sugeridas: ${entry.recommendedChecks.join("; ")}`).join("\n\n");
+  const metadata = { sourceName: "ENGRAIN DEMO SEED", sourceVersion: "demo-v1", isDemo: true, reviewStatus: "PENDING_REVIEW" };
+  const documentData = {
+    scope: "PLATFORM" as const,
+    sourceType: "DTC_CATALOG" as const,
+    status: "READY" as const,
+    title: "Catálogo DTC de demostración Engrain",
+    originalFileName: "diagnostic-catalog.json",
+    mimeType: "application/json",
+    sourceEntityType,
+    sourceEntityId,
+    uploadedByUserId,
+    contentHash: sha256(documentContent),
+    textLength: documentContent.length,
+    extractionMethod: "SEED_DATA",
+    injectionRisk: false,
+    injectionSignals: [],
+    metadata,
+    processedAt: new Date()
+  };
+  const existing = await prisma.knowledgeDocument.findFirst({ where: { scope: "PLATFORM", sourceType: "DTC_CATALOG", title: "Catálogo DTC de demostración Engrain", sourceEntityType, sourceEntityId, uploadedByUserId }, select: { id: true } });
+  const document = existing
+    ? await prisma.knowledgeDocument.update({ where: { id: existing.id }, data: documentData })
+    : await prisma.knowledgeDocument.create({ data: documentData });
+
+  await prisma.documentChunk.deleteMany({ where: { documentId: document.id } });
+  await prisma.documentChunk.createMany({ data: diagnosticCatalogSeed.map((entry, sequence) => {
+    const content = `${entry.code}: ${entry.title}\nDescripción: ${entry.plainLanguage}\nRevisiones sugeridas: ${entry.recommendedChecks.join("; ")}`;
+    return {
+      documentId: document.id, sequence, content, contentHash: sha256(content), tokenEstimate: Math.ceil(content.split(/\s+/).length * 1.3),
+      metadata: { ...metadata, code: entry.code, title: entry.title, plainLanguage: entry.plainLanguage, recommendedChecks: entry.recommendedChecks, severity: entry.severity, sourceType: "DEMO", sourceUrl: null }
+    };
+  }) });
 }
 
 async function seedVehicleCatalog(superAdminId: string) {

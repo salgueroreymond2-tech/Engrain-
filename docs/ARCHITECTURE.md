@@ -24,6 +24,8 @@ Express (app.ts)
 
 `agents` es un módulo del monolito que reutiliza `DeepSeekProvider`, `RetrievalService`, `CitationService`, `AIConversation`, `AIMessage`, `AIQueryLog`, `AIResponseSource` y `AIDecisionLog`. `AgentOrchestratorService` selecciona especialistas con reglas deterministas, limita sus herramientas y valida los argumentos/JSON con Zod. Las herramientas hacen lecturas Prisma después de repetir autorización; no hay acceso genérico a Prisma ni herramientas de escritura.
 
+La información del catálogo DTC se almacena como `KnowledgeDocument`/`DocumentChunk` (`DTC_CATALOG`) y se recupera con Prisma. El archivo JSON de seed sólo carga filas de demostración iniciales; el runtime no usa un diccionario local como fuente de hechos. Si no existe una ficha persistida, la consulta lo comunica sin inventar una explicación.
+
 ```text
 JWT + pregunta + contexto autorizado
   -> selector de intención / política de rol

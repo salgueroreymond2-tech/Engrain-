@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { env } from "../../config/env";
-import { catalogEntryFor } from "./diagnostic-catalog";
+import type { DiagnosticCatalogEntry } from "./diagnostic-catalog";
 
 export type AiAnalysisKind = "DTC_INTERPRETATION" | "DIAGNOSTIC_EXPLANATION" | "MAINTENANCE_ANALYSIS" | "RECOMMENDATIONS" | "INCONSISTENCIES" | "HISTORY_QUESTION";
 
@@ -18,6 +18,7 @@ export type AiAnalysisContext = {
   question?: string;
   vehicle: { id: string; make: string; model: string; year: number; mileageKm: number };
   diagnostics: AiDiagnosticContext[];
+  catalogEntries?: DiagnosticCatalogEntry[];
   maintenances: Array<{ id: string; title: string; performedAt: Date | null; mileageKm: number | null; status: string }>;
   schedules: Array<{ id: string; title: string; intervalKm: number | null; intervalDays: number | null; nextDueMileageKm: number | null; nextDueAt: Date | null }>;
   mileageLogs: Array<{ id: string; mileageKm: number; recordedAt: Date; inconsistencyDetected: boolean; inconsistencyReason: string | null }>;
@@ -57,18 +58,20 @@ export class LocalDiagnosticAIProvider implements AIProvider {
 
   async analyze(context: AiAnalysisContext): Promise<AiNarrative> {
     const dtcs = context.diagnostics.flatMap((scan) => scan.troubleCodes.map((code) => ({ ...code, scanId: scan.id, scannedAt: scan.scannedAt })));
+    const catalogByCode = new Map((context.catalogEntries ?? []).map((entry) => [entry.code.toUpperCase(), entry]));
     const findings: AiFinding[] = [];
     const recommendations = new Set<string>();
 
     if (context.kind === "DTC_INTERPRETATION" || context.kind === "DIAGNOSTIC_EXPLANATION" || context.kind === "HISTORY_QUESTION") {
       for (const dtc of dtcs) {
-        const catalog = catalogEntryFor(dtc.code);
+        const catalog = catalogByCode.get(dtc.code.toUpperCase());
         findings.push({
           severity: catalog?.severity ?? dtc.severity,
-          title: catalog ? `${dtc.code} — ${catalog.title}` : `${dtc.code} — Código sin catálogo local`,
-          message: catalog?.plainLanguage ?? dtc.description ?? "El código fue registrado por el escáner y requiere interpretación técnica adicional."
+          title: catalog ? `${dtc.code} — ${catalog.title}` : `${dtc.code} — Sin ficha autorizada en el catálogo`,
+          message: catalog?.plainLanguage ?? dtc.description ?? "El código está registrado en la lectura OBD2, pero no hay una ficha de interpretación disponible en la base de datos."
         });
-        for (const recommendation of catalog?.recommendedChecks ?? ["Confirmar el código con una nueva lectura y un diagnóstico técnico."]) recommendations.add(recommendation);
+        for (const recommendation of catalog?.recommendedChecks ?? []) recommendations.add(recommendation);
+        if (catalog?.isDemo) recommendations.add("La ficha de referencia está marcada como dato de demostración y requiere validación documental.");
       }
     }
 
@@ -115,7 +118,7 @@ export class LocalDiagnosticAIProvider implements AIProvider {
     }
 
     const summaryByKind: Record<AiAnalysisKind, string> = {
-      DTC_INTERPRETATION: `Se interpretaron ${dtcs.length} código(s) DTC con el catálogo local.`,
+      DTC_INTERPRETATION: `Se revisaron ${dtcs.length} código(s) DTC y ${context.catalogEntries?.length ?? 0} ficha(s) cargadas desde la base de datos.`,
       DIAGNOSTIC_EXPLANATION: `Se resumieron ${context.diagnostics.length} diagnóstico(s) autorizados.`,
       MAINTENANCE_ANALYSIS: "Se analizó el historial de mantenimiento autorizado disponible.",
       RECOMMENDATIONS: "Las recomendaciones se basan únicamente en los intervalos registrados disponibles.",

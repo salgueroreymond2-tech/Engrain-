@@ -4,7 +4,7 @@ import { z } from "zod";
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
-import { diagnosticCatalog, catalogEntryFor } from "../ai/diagnostic-catalog";
+import { diagnosticCatalogService } from "../ai/diagnostic-catalog.service";
 import { promptInjectionSignals } from "../rag/text-extraction.service";
 import { retrievalService } from "../rag/retrieval.service";
 import type { RetrievedSource } from "../rag/citation.service";
@@ -105,28 +105,39 @@ const diagnosticScans: AgentTool["run"] = async (_args, context) => {
     where: { vehicleId }, select: { id: true, scannedAt: true, status: true, mileageKm: true, providerKey: true, isSimulated: true, physicalConnectionVerified: true, troubleCodes: { select: { code: true, severity: true, status: true, description: true }, orderBy: { code: "asc" } } },
     orderBy: { scannedAt: "desc" }, take: 25
   });
-  const results = scans.map((scan) => ({ ...scan, scannedAt: scan.scannedAt.toISOString(), troubleCodes: scan.troubleCodes.map((code) => ({ ...code, catalog: catalogEntryFor(code.code) ?? null })) }));
+  const codeList = [...new Set(scans.flatMap((scan) => scan.troubleCodes.map((code) => code.code)))];
+  const catalogEntries = await diagnosticCatalogService.findByCodes(codeList);
+  const catalogByCode = new Map(catalogEntries.map((entry) => [entry.code, entry]));
+  const results = scans.map((scan) => ({ ...scan, scannedAt: scan.scannedAt.toISOString(), troubleCodes: scan.troubleCodes.map((code) => ({ ...code, catalog: catalogByCode.get(code.code) ?? null })) }));
+  const catalogSources = [...catalogByCode.values()].map((entry) => diagnosticCatalogService.citation(entry));
   const sources = results.length
-    ? results.map((scan) => source("DiagnosticScan", scan.id, `Diagnóstico ${scan.scannedAt.slice(0, 10)}`, `Diagnóstico ${scan.status}, fuente ${scan.providerKey}, kilometraje ${scan.mileageKm ?? "no indicado"}; códigos: ${scan.troubleCodes.map((code) => `${code.code} (${code.severity})`).join(", ") || "ninguno registrado"}${scan.isSimulated ? "; SIMULADO" : ""}.`, { providerKey: scan.providerKey, isSimulated: scan.isSimulated, physicalConnectionVerified: scan.physicalConnectionVerified }))
+    ? [...results.map((scan) => source("DiagnosticScan", scan.id, `Diagnóstico ${scan.scannedAt.slice(0, 10)}`, `Diagnóstico ${scan.status}, fuente ${scan.providerKey}, kilometraje ${scan.mileageKm ?? "no indicado"}; códigos: ${scan.troubleCodes.map((code) => `${code.code} (${code.severity})${code.catalog ? ` — ${code.catalog.title}` : " (sin ficha de catálogo en la base de datos)"}`).join(", ") || "ninguno registrado"}${scan.isSimulated ? "; SIMULADO" : ""}.`, { providerKey: scan.providerKey, isSimulated: scan.isSimulated, physicalConnectionVerified: scan.physicalConnectionVerified })), ...catalogSources]
     : [source("DiagnosticScanQuery", vehicleId, "Consulta de diagnósticos Engrain", "La consulta autorizada no encontró escaneos OBD2 Engrain para este vehículo.")];
   return { result: { scans: results, count: results.length, isSimulated: scans.some((scan) => scan.isSimulated) }, sources };
 };
 
 const diagnosticCodes: AgentTool["run"] = async (raw, context) => {
   const { code } = diagnosticCodeArgs.parse(raw);
-  if (context.vehicleId) await vehicleIdFor(context);
-  let codes: string[];
-  if (code) codes = [code.toUpperCase()];
-  else if (context.vehicleId) {
-    const scanResult = await diagnosticScans({}, context);
-    const scanData = scanResult.result as { scans: Array<{ troubleCodes: Array<{ code: string }> }> };
-    codes = scanData.scans.flatMap((scan) => scan.troubleCodes.map((item) => item.code)).filter((item, index, all) => all.indexOf(item) === index);
-  } else codes = [];
-  const entries = codes.map((item) => catalogEntryFor(item)).filter((item): item is NonNullable<ReturnType<typeof catalogEntryFor>> => Boolean(item));
-  const sources = entries.map((entry) => source("DiagnosticCatalog", entry.code, `${entry.code}: ${entry.title}`, `${entry.plainLanguage} Revisiones sugeridas: ${entry.recommendedChecks.join("; ")}. El código no confirma por sí solo una causa ni una reparación.`, { severity: entry.severity }));
+  let codes: string[] = [];
+  if (context.vehicleId) {
+    await vehicleIdFor(context);
+    if (code) codes = [code.toUpperCase()];
+    else {
+      const scanResult = await diagnosticScans({}, context);
+      const scanData = scanResult.result as { scans: Array<{ troubleCodes: Array<{ code: string }> }> };
+      codes = scanData.scans.flatMap((scan) => scan.troubleCodes.map((item) => item.code)).filter((item, index, all) => all.indexOf(item) === index);
+    }
+  }
+  const entries = await diagnosticCatalogService.findByCodes(codes);
+  const foundCodes = new Set(entries.map((entry) => entry.code));
+  const unavailableCodes = codes.filter((item) => !foundCodes.has(item));
+  const sources = entries.map((entry) => diagnosticCatalogService.citation(entry));
+  if (!sources.length) sources.push(source("DiagnosticCodeCatalogQuery", codes.join(",") || "authorized-vehicle", "Consulta del catálogo DTC en base de datos", codes.length
+    ? `No hay fichas activas para ${unavailableCodes.join(", ")} en el catálogo consultado mediante Prisma. No se generó una interpretación desde constantes locales.`
+    : "No hay códigos DTC registrados para este vehículo autorizado y no se especificó otro código para buscar."));
   return {
-    result: { codes: entries, unavailableCodes: codes.filter((item) => !catalogEntryFor(item)), source: "LOCAL_DEMO_CATALOG" },
-    sources: sources.length ? sources : [source("DiagnosticCatalogQuery", code ?? "catalog", "Catálogo DTC local", "No hay una entrada para el código consultado en el catálogo local disponible; se requiere documentación del fabricante o revisión profesional.")]
+    result: { codes: entries, unavailableCodes, source: "PRISMA_DATABASE_CATALOG" },
+    sources
   };
 };
 
@@ -224,7 +235,7 @@ const toolMap: Record<string, AgentTool> = {
   getVehicleHistory: tool("getVehicleHistory", "Returns authorized chronological vehicle events and their provenance.", vehicleHistory),
   getMaintenanceRecords: tool("getMaintenanceRecords", "Returns authorized maintenance and repair entries, keeping their source and simulation flags.", maintenanceRecords),
   getDiagnosticScans: tool("getDiagnosticScans", "Returns authorized OBD2 readings and DTCs; simulation and physical verification are explicit.", diagnosticScans),
-  getDiagnosticCodes: tool("getDiagnosticCodes", "Looks up DTCs in Engrain's local demonstration catalog; it does not diagnose a vehicle by itself.", diagnosticCodes,
+  getDiagnosticCodes: tool("getDiagnosticCodes", "Looks up DTC entries stored in Engrain's authorized database knowledge catalog; it does not diagnose a vehicle by itself.", diagnosticCodes,
     { type: "object", properties: { code: { type: "string", description: "Optional OBD-II trouble code such as P0420" } }, additionalProperties: false }, diagnosticCodeArgs),
   getWorkshopOrders: tool("getWorkshopOrders", "Returns work orders for the caller's active workshop organization only.", workshopOrders),
   getVehicleMileage: tool("getVehicleMileage", "Returns authorized mileage readings and neutral inconsistency flags.", vehicleMileage),
