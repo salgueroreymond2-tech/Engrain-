@@ -4,16 +4,16 @@
 
 @layer base {
   :root {
-    --color-carbon: #111318;
-    --color-graphite: #242830;
-    --color-brand: #F97316;
-    --color-platinum: #F4F5F7;
+    --color-carbon: #222A2E;
+    --color-graphite: #E5E9EA;
+    --color-brand: #08BFAE;
+    --color-platinum: #FFFFFF;
     --color-trust: #16A34A;
   }
 
   body {
-    background-color: #111318;
-    color: #F4F5F7;
+    background-color: #FFFFFF;
+    color: #222A2E;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 
@@ -21,6 +21,19 @@
     font-family: 'Manrope', 'Inter', system-ui, sans-serif;
     letter-spacing: -0.02em;
   }
+}
+
+@layer components {
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[.2em] text-primary; }
+  .section-title { @apply max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl; }
+  .text-ink { color: #222A2E; }
+  .text-muted { color: #667277; }
+  .bg-soft { background: #F7F9F9; }
+  .border-line { border-color: #E5E9EA; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parallax-section { background-attachment: scroll !important; }
 }
 
 /* Custom scrollbars for sleek automotive dark surfaces */

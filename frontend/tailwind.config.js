@@ -7,6 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
+        ink: '#222A2E',
         carbon: {
           DEFAULT: '#111318',
           950: '#0B0C10',
