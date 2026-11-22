@@ -73,6 +73,12 @@ Trust Center no obtiene acceso transitivo a vehículos: las rutas administrativa
 - **Manejo de fallos:** errores públicos homogéneos y no exposición de trazas ni detalles internos.
 - **Tiempo real:** Socket.IO se reserva para notificaciones; la fuente de verdad sigue siendo la API REST/PostgreSQL.
 
+## Vehicle Triage y Jev
+
+`VehicleTriageService` verifica identidad y autorización, bloquea señales de prompt injection, minimiza el texto y comprueba la aprobación `TYPESAFE/jev-latest` en gobernanza. `TypeSafeJevProvider` ejecuta las cuatro preguntas tipadas del SDK oficial en una llamada. Sin credenciales/aprobación o ante fallo, usa `RULE_BASED` con motivo explícito. `VehicleTriagePolicyService` aplica umbrales, suficiencia y señales críticas después del modelo; sus alertas no se pueden rebajar por una urgencia baja de Jev.
+
+`VehicleTriageEvaluation` enlaza el `AIDecisionLog` existente; correcciones/revisiones usan `AIHumanReview` existente y `AuditLog`. El reporte y las distribuciones se almacenan en Supabase/PostgreSQL. Los agentes de diagnóstico, mantenimiento, historial y taller leen proyecciones mediante `getVehicleTriageEvaluations`, que vuelve a comprobar permisos y no escribe datos.
+
 ## Estado del MVP
 
 Autenticación, vehículos, grants, trazabilidad, Connect OBD2 simulado, AI, pasaporte compartible, QR y transferencia digital de demostración están implementados en el monolito. Órdenes de trabajo, carga/descarga de binarios de evidencia y notificaciones completas conservan rutas de reserva (`501`) hasta su siguiente iteración. El contrato versionado permite que el frontend integre los módulos activos sin acoplarse a Prisma.

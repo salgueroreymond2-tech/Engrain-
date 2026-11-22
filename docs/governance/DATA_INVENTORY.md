@@ -11,6 +11,12 @@ Este inventario es operativo y debe revisarse antes de activar un proveedor exte
 | Decision Engine | Descripción acotada, contexto técnico autorizado, resultado y hash | Confidencial | PostgreSQL de Supabase | Solicitante con acceso vehicular; Trust Center para `SUPER_ADMIN` | Cloudflare Workers AI Clef sólo recibe contexto técnico mínimo, si se configura y aprueba |
 | Trust Center | Registro de modelos, hashes de entrada/salida, flags, revisiones, riesgos y políticas | Confidencial | PostgreSQL de Supabase | Sólo `SUPER_ADMIN` | Ninguno |
 
+## Vehicle Triage
+
+Reporte técnico, kilometraje declarado, DTC, síntomas, origen, clasificación/probabilidades, alertas, hash y revisiones se almacenan en Supabase PostgreSQL (`VehicleTriageEvaluation`, `AIDecisionLog`, `AIHumanReview`). Acceden el reportante, titular/grant autorizado, organización de taller vinculada y servicio según permisos. Trust Center muestra sólo metadatos minimizados a `SUPER_ADMIN`.
+
+TypeSafe/Jev sólo recibe texto minimizado cuando el modelo está `ACTIVE`, existe credencial y `TYPESAFE_ENABLED=true`; el estado inicial es pendiente. No se envían IDs, VIN, placa, identidad, organización, archivos, evidencia o historial completo. Se redactan patrones conocidos de nombre, correo, teléfono, VIN y placa; texto libre podría contener datos personales no detectados, por lo que requiere evaluación antes de habilitar el proveedor.
+
 ## Datos que no salen del sistema
 
 - Contraseñas, JWT, refresh tokens, sesiones, secretos, credenciales de proveedor y llaves de cifrado.

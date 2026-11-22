@@ -26,21 +26,21 @@ export const agentCatalog: AgentDefinition[] = [
     name: "Vehicle Diagnostic Agent",
     description: "Interpreta códigos OBD2 y resume diagnósticos autorizados con referencias.",
     capabilities: ["Códigos DTC", "Explicación de diagnósticos", "Revisiones profesionales"],
-    toolNames: ["getVehicleInformation", "getDiagnosticScans", "getDiagnosticCodes", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getDiagnosticScans", "getDiagnosticCodes", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
   },
   {
     id: "maintenance",
     name: "Maintenance Agent",
     description: "Consulta mantenimientos e intervalos disponibles y señala revisiones pendientes.",
     capabilities: ["Historial de mantenimiento", "Reparaciones registradas", "Intervalos de servicio"],
-    toolNames: ["getVehicleInformation", "getMaintenanceRecords", "getVehicleMileage", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getMaintenanceRecords", "getVehicleMileage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
   },
   {
     id: "vehicle-history",
     name: "Vehicle History Agent",
     description: "Resume eventos, kilometraje, talleres y evidencias autorizados.",
     capabilities: ["Historial cronológico", "Inconsistencias", "Evidencias"],
-    toolNames: ["getVehicleInformation", "getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
   },
   {
     id: "vehicle-research",
@@ -54,7 +54,7 @@ export const agentCatalog: AgentDefinition[] = [
     name: "Workshop Assistant Agent",
     description: "Resume órdenes y pendientes operativos de una organización de taller autorizada.",
     capabilities: ["Órdenes de trabajo", "Servicios pendientes", "Atrasos e indicadores"],
-    toolNames: ["getWorkshopOrders"],
+    toolNames: ["getWorkshopOrders", "getVehicleTriageEvaluations"],
     roles: ["SUPER_ADMIN", "WORKSHOP_ADMIN", "MECHANIC"]
   },
   {

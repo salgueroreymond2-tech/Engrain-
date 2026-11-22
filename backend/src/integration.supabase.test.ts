@@ -9,6 +9,8 @@ import { resetExternalQueryRateLimitForTests } from "./modules/external-data/ext
 import { resetVehicleStudyRateLimitForTests } from "./modules/vehicle-studies/vehicle-study-rate-limit";
 import { deepSeekProvider } from "./modules/ai/deepseek.provider";
 import { resetTrustQueryRateLimitForTests } from "./modules/trust-engine/trust-rate-limit";
+import { resetVehicleTriageRateLimitForTests } from "./modules/vehicle-triage/vehicle-triage-rate-limit";
+import { typeSafeJevProvider } from "./modules/vehicle-triage/type-safe-jev.provider";
 
 const describeSupabase = process.env.RUN_INTEGRATION_TESTS === "true" ? describe : describe.skip;
 const demoPassword = "EngrainDemo!2026";
@@ -26,6 +28,7 @@ beforeEach(() => {
   resetExternalQueryRateLimitForTests();
   resetVehicleStudyRateLimitForTests();
   resetTrustQueryRateLimitForTests();
+  resetVehicleTriageRateLimitForTests();
 });
 
 describeSupabase("Supabase trust integration", () => {
@@ -513,6 +516,56 @@ describeSupabase("Supabase trust integration", () => {
     const auditActions = await prisma.auditLog.findMany({ where: { entityId: decision.id }, select: { action: true } });
     expect(auditActions.map((item) => item.action)).toEqual(expect.arrayContaining(["DECISION_REQUESTED", "DECISION_REVIEWED"]));
   }, 30_000);
+
+  it("persists Jev triage fallback, enforces vehicle access, and appends workshop corrections", async () => {
+    const [owner, mechanic, outsider] = await Promise.all([login("owner@engrain.test"), login("mechanic@engrain.test"), login("sales@engrain.test")]);
+    const mechanicUser = await prisma.user.findUniqueOrThrow({ where: { email: "mechanic@engrain.test" }, select: { id: true } });
+    const membership = await prisma.organizationMember.findFirstOrThrow({
+      where: { userId: mechanicUser.id, status: "ACTIVE", organization: { type: "WORKSHOP", isActive: true } },
+      select: { organizationId: true, organization: { select: { workshop: { select: { id: true } } } } }
+    });
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+    const vehicleResponse = await request(app).post("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).send({
+      vin: `1HGCM82633T${suffix}`, make: "Honda", model: "Civic", year: 2021, mileageKm: 0, dataSource: "MANUAL"
+    }).expect(201);
+    const vehicleId = vehicleResponse.body.data.vehicle.id as string;
+    await request(app).post(`/api/v1/vehicles/${vehicleId}/access-grants`).set("Authorization", `Bearer ${owner.accessToken}`).send({
+      workshopId: membership.organization.workshop!.id, permission: "SERVICE"
+    }).expect(201);
+
+    const configuredSpy = vi.spyOn(typeSafeJevProvider, "isConfigured").mockReturnValue(false);
+    try {
+      const created = await request(app).post("/api/v1/triage-vehicular").set("Authorization", `Bearer ${owner.accessToken}`).send({
+        vehicleId, descripcionProblema: "Cambio de aceite según el intervalo recomendado", tipoVehiculo: "automóvil",
+        kilometrajeActual: 72450, sintomas: [], codigosOBD: [], origenReporte: "PROPIETARIO"
+      }).expect(201);
+      const evaluation = created.body.data.evaluation;
+      expect(evaluation).toMatchObject({
+        vehicleId, classification: { provider: "RULE_BASED", model: "engrain-triage-rules-v1" },
+        fallback: { used: true, reason: "MISSING_CREDENTIALS" }, review: { status: "PENDING_HUMAN_REVIEW" }
+      });
+
+      await request(app).get(`/api/v1/triage-vehicular/${evaluation.id}`).set("Authorization", `Bearer ${outsider.accessToken}`).expect(404);
+      await request(app).post(`/api/v1/triage-vehicular/${evaluation.id}/review`).set("Authorization", `Bearer ${owner.accessToken}`).send({
+        outcome: "CONFIRMED", rationale: "Owner cannot confirm workshop review."
+      }).expect(403);
+
+      const reviewed = await request(app).post(`/api/v1/triage-vehicular/${evaluation.id}/review`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({
+        outcome: "CORRECTED", confirmedMaintenanceType: "PREVENTIVE", rationale: "Taller revisó el reporte y confirma que corresponde a servicio preventivo."
+      }).expect(200);
+      expect(reviewed.body.data.evaluation.review).toMatchObject({
+        status: "REVIEWED", history: [expect.objectContaining({ outcome: "REJECTED", confirmedMaintenanceType: "PREVENTIVE" })]
+      });
+
+      const row = await prisma.vehicleTriageEvaluation.findUniqueOrThrow({ where: { id: evaluation.id }, include: { decisionLog: true } });
+      expect(row.provider).toBe("RULE_BASED");
+      expect(row.manualFallback).toBe(true);
+      expect(row.decisionLog?.inputHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(await prisma.auditLog.findFirst({ where: { entityType: "VehicleTriageEvaluation", entityId: evaluation.id } })).not.toBeNull();
+    } finally {
+      configuredSpy.mockRestore();
+    }
+  }, 45_000);
 
   it("enforces Trust Center least privilege, blocks prompt injection from external AI, and preserves decision records", async () => {
     const [admin, owner, salesAgent] = await Promise.all([login("admin@engrain.test"), login("owner@engrain.test"), login("sales@engrain.test")]);

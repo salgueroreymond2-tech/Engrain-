@@ -1,4 +1,5 @@
-import type { AIDecisionLogType, AIExecutionStatus, UserRole } from "@prisma/client";
+import type { AIDecisionLogType, AIExecutionStatus, AIModelRegistryStatus, UserRole } from "@prisma/client";
+import { createHash } from "node:crypto";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -25,11 +26,41 @@ export class GovernanceService {
   async models(actor: Actor, requestId?: string) {
     await this.prepare(actor);
     const models = await prisma.aIModelRegistry.findMany({
-      select: { id: true, provider: true, modelIdentifier: true, version: true, purpose: true, limitations: true, permittedDataCategories: true, externalProcessing: true, status: true, approvedAt: true, createdAt: true, updatedAt: true },
+      select: { id: true, provider: true, modelIdentifier: true, version: true, purpose: true, limitations: true, permittedDataCategories: true, externalProcessing: true, status: true, approvedByUserId: true, approvedAt: true, createdAt: true, updatedAt: true },
       orderBy: [{ provider: "asc" }, { modelIdentifier: "asc" }]
     });
     await this.auditView(actor, "GOVERNANCE_AI_LOG_VIEWED", "AIModelRegistry", requestId);
     return models;
+  }
+
+  async setModelApproval(id: string, actor: Actor, input: { status: "ACTIVE" | "SUSPENDED" | "RETIRED"; rationale: string; externalReviewConfirmed: boolean }, requestId?: string) {
+    await this.prepare(actor);
+    const current = await prisma.aIModelRegistry.findUnique({ where: { id } });
+    if (!current) throw new AppError(404, "AI_MODEL_NOT_FOUND", "The requested model is not available.");
+    if (input.status === "ACTIVE" && current.externalProcessing && !input.externalReviewConfirmed) {
+      throw new AppError(422, "EXTERNAL_REVIEW_CONFIRMATION_REQUIRED", "Confirm the external provider review before activating this model.");
+    }
+    const model = await prisma.$transaction(async (transaction) => {
+      const updated = await transaction.aIModelRegistry.update({
+        where: { id },
+        data: {
+          status: input.status as AIModelRegistryStatus,
+          approvedByUserId: input.status === "ACTIVE" ? actor.id : null,
+          approvedAt: input.status === "ACTIVE" ? new Date() : null
+        },
+        select: { id: true, provider: true, modelIdentifier: true, version: true, status: true, externalProcessing: true, approvedByUserId: true, approvedAt: true, updatedAt: true }
+      });
+      await writeAudit({
+        actorUserId: actor.id,
+        action: "GOVERNANCE_HUMAN_REVIEWED",
+        entityType: "AIModelRegistry",
+        entityId: updated.id,
+        requestId,
+        metadata: { provider: updated.provider, modelIdentifier: updated.modelIdentifier, version: updated.version, status: updated.status, rationaleHash: createHash("sha256").update(input.rationale).digest("hex"), externalReviewConfirmed: input.externalReviewConfirmed }
+      }, transaction);
+      return updated;
+    });
+    return model;
   }
 
   async decisionLogs(actor: Actor, input: ListInput, requestId?: string) {

@@ -154,6 +154,32 @@ export const openapiDocument = {
           reviewNote: { type: "string", minLength: 3, maxLength: 2000 }
         }
       },
+      VehicleTriageInput: {
+        type: "object",
+        required: ["descripcionProblema", "tipoVehiculo", "origenReporte"],
+        properties: {
+          vehicleId: { type: "string", description: "Optional internal CUID; the requester must have OWNER or SERVICE/MANAGE access." },
+          workOrderId: { type: "string" },
+          descripcionProblema: { type: "string", minLength: 3, maxLength: 4000 },
+          kilometrajeActual: { type: "integer", minimum: 0, maximum: 10000000 },
+          tipoVehiculo: { type: "string", example: "automóvil híbrido" },
+          codigosOBD: { type: "array", maxItems: 40, items: { type: "string", pattern: "^[PBCU][0-9A-F]{4}$" } },
+          sintomas: { type: "array", maxItems: 20, items: { type: "string", minLength: 2, maxLength: 240 } },
+          observacionesMecanico: { type: "string", maxLength: 4000 },
+          origenReporte: { type: "string", enum: ["PROPIETARIO", "TALLER", "OBD2", "SIMULADOR"] }
+        },
+        description: "OBD2 is a declared source, not proof of a physical device connection. SIMULADOR is marked as simulated and is rejected in production."
+      },
+      VehicleTriageReviewInput: {
+        type: "object",
+        required: ["outcome", "rationale"],
+        properties: {
+          outcome: { type: "string", enum: ["CONFIRMED", "CORRECTED", "ESCALATED"] },
+          confirmedMaintenanceType: { type: "string", enum: ["PREVENTIVE", "CORRECTIVE_MINOR", "CORRECTIVE_CRITICAL", "WARRANTY_INSPECTION", "INSUFFICIENT_INFORMATION"] },
+          rationale: { type: "string", minLength: 5, maxLength: 2000 }
+        },
+        description: "CORRECTED requires confirmedMaintenanceType. Each review is appended; earlier assessments remain available."
+      },
       AIHumanReviewInput: {
         type: "object", required: ["outcome", "rationale"],
         properties: {
@@ -232,10 +258,16 @@ export const openapiDocument = {
       post: { tags: ["Decision Engine"], security: bearer, summary: "Create an auditable, human-review-required decision recommendation", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/DecisionInput" } } } }, responses: { "201": { description: "Decision with provider, model, latency, policy result and pending human review" }, ...standardErrors } },
       get: { tags: ["Decision Engine"], security: bearer, summary: "List authorized vehicle decision records", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Decision records" }, ...standardErrors } }
     },
+    "/triage-vehicular": {
+      post: { tags: ["Vehicle Triage"], security: bearer, summary: "Evaluate a vehicle problem report through Jev when enabled and approved, preserving deterministic warnings and a manual fallback", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleTriageInput" } } } }, responses: { "201": { description: "Persisted triage evaluation with model probabilities, policy flags, provenance, audit hash and pending human review" }, "429": { description: "12 report requests per user per hour" }, ...standardErrors } },
+    },
+    "/triage-vehicular/{id}": { get: { tags: ["Vehicle Triage"], security: bearer, summary: "Read a triage after checking vehicle, workshop organization or reporter access", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Original report, Jev/fallback classification, exact probability distributions, deterministic warnings and append-only review history" }, ...standardErrors } } },
+    "/triage-vehicular/{id}/review": { post: { tags: ["Vehicle Triage"], security: bearer, summary: "Append a review by a workshop administrator or authorized mechanic; never changes the original model result", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleTriageReviewInput" } } } }, responses: { "200": { description: "Review recorded in AIHumanReview and audit history" }, ...standardErrors } } },
     "/decisions/{id}": { get: { tags: ["Decision Engine"], security: bearer, summary: "Read an authorized decision record", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Decision record" }, ...standardErrors } } },
     "/decisions/{id}/review": { post: { tags: ["Decision Engine"], security: bearer, summary: "Record the one-time review by an owner, MANAGE grant or super admin", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/DecisionReviewInput" } } } }, responses: { "200": { description: "Human-reviewed decision" }, "409": { description: "Decision already reviewed" }, ...standardErrors } } },
     "/governance/models": { get: { tags: ["Trust Center"], security: bearer, summary: "List registered AI models and declared limitations (SUPER_ADMIN only)", responses: { "200": { description: "Minimized model registry" }, ...standardErrors } } },
-    "/governance/decision-logs": { get: { tags: ["Trust Center"], security: bearer, summary: "List minimized AI execution logs (SUPER_ADMIN only)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } }, { name: "vehicleId", in: "query", schema: { type: "string" } }, { name: "organizationId", in: "query", schema: { type: "string" } }, { name: "type", in: "query", schema: { type: "string", enum: ["VEHICLE_DECISION", "RAG_RESPONSE", "DIAGNOSTIC_ANALYSIS", "DOCUMENT_CLASSIFICATION"] } }], responses: { "200": { description: "Hashes and metadata only; no raw prompts or full AI outputs" }, ...standardErrors } } },
+    "/governance/models/{id}/approval": { post: { tags: ["Trust Center"], security: bearer, summary: "Approve, suspend or retire an AI model with an audited human rationale (SUPER_ADMIN only)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["status", "rationale"], properties: { status: { type: "string", enum: ["ACTIVE", "SUSPENDED", "RETIRED"] }, rationale: { type: "string", minLength: 10, maxLength: 2000 }, externalReviewConfirmed: { type: "boolean", default: false } }, description: "Activating an externally processed model requires externalReviewConfirmed=true. This records human approval but does not assert legal compliance or provider certification." } } } }, responses: { "200": { description: "Model status and approver metadata updated and audited" }, ...standardErrors } } },
+    "/governance/decision-logs": { get: { tags: ["Trust Center"], security: bearer, summary: "List minimized AI execution logs (SUPER_ADMIN only)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } }, { name: "vehicleId", in: "query", schema: { type: "string" } }, { name: "organizationId", in: "query", schema: { type: "string" } }, { name: "type", in: "query", schema: { type: "string", enum: ["VEHICLE_DECISION", "RAG_RESPONSE", "DIAGNOSTIC_ANALYSIS", "DOCUMENT_CLASSIFICATION", "SERVICE_CONSISTENCY_ANALYSIS", "VEHICLE_TRIAGE"] } }], responses: { "200": { description: "Hashes and metadata only; no raw prompts or full AI outputs" }, ...standardErrors } } },
     "/governance/decision-logs/{id}/human-reviews": { post: { tags: ["Trust Center"], security: bearer, summary: "Record an independent human review of an AI log (SUPER_ADMIN only)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AIHumanReviewInput" } } } }, responses: { "201": { description: "Human review persisted and audited" }, ...standardErrors } } },
     "/governance/human-reviews": { get: { tags: ["Trust Center"], security: bearer, summary: "List human reviews (SUPER_ADMIN only)", responses: { "200": { description: "Review records" }, ...standardErrors } } },
     "/governance/risks": { get: { tags: ["Trust Center"], security: bearer, summary: "List AI and privacy risk register (SUPER_ADMIN only)", responses: { "200": { description: "Risk register" }, ...standardErrors } } },

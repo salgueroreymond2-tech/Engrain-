@@ -21,6 +21,8 @@ ENGRAIN — Driving Trust crea una línea de tiempo vehicular respaldada por evi
 
 ## Restricciones
 
+- Base del MVP: Supabase/PostgreSQL según el acuerdo vigente y AGENTS.md, aunque haya prompts históricos que pidan MySQL. No se incorpora otra base para IA/RAG.
+
 - Entrega objetivo: domingo 22 de noviembre de 2026.
 - Backend: Node.js, Express, TypeScript, PostgreSQL en Supabase, Prisma, JWT, Zod, Swagger y Socket.IO. PostgreSQL sustituye MySQL para esta hackathon por decisión explícita del equipo.
 - Frontend independiente: React, Vite y Tailwind CSS. No se modifica en este alcance.

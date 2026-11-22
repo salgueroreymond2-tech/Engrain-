@@ -9,7 +9,17 @@
 5. **Supervisión humana:** los resultados del Decision Engine exigen revisión humana; ninguna salida es certificación mecánica, legal o de fraude.
 6. **Minimización:** no se envían identidades, secretos ni binarios a proveedores externos. Los logs de gobernanza no guardan prompts ni respuestas completas.
 
+## Vehicle Triage con TypeSafe/Jev
+
+`TYPESAFE/jev-latest` se registra `PENDING_REVIEW`; no se declara una versión publicada. La llamada requiere bandera de entorno, credencial del servidor y estado `ACTIVE` aprobado en Trust Center. El SDK tiene reintentos deshabilitados; el timeout se registra. Los fallos activan fallback `RULE_BASED` identificado y pendiente de revisión.
+
+Jev recibe sólo texto técnico minimizado, tipo de vehículo, kilometraje declarado, DTC y origen. No recibe IDs ni historial. `SIMULADOR` y señales de inyección bloquean la llamada. Se guardan proveedor/modelo, versión no declarada, latencia, tokens reportados, hashes, estado y flags; el log de gobernanza no guarda reporte ni respuesta completa.
+
+Probabilidades y scores fraccionarios se conservan. Las reglas deterministas prevalecen y toda salida exige revisión humana. Jev no certifica mecánica, seguridad, reparación, culpa o remolque. DeepSeek no se invoca automáticamente.
+
 ## Control de proveedores
+
+El endpoint administrativo `POST /api/v1/governance/models/:id/approval` permite a `SUPER_ADMIN` activar, suspender o retirar un modelo. Activar un modelo con procesamiento externo requiere confirmación explícita en el body; se registran el aprobador, fecha, estado y hash del motivo. Esto habilita una compuerta operativa y no declara aprobación jurídica, contractual ni de seguridad.
 
 Los modelos locales `engrain-rules-v1` y `engrain-local-evidence-v1` están activos para el MVP. DeepSeek y Cloudflare Workers AI Clef se registran como `PENDING_REVIEW` hasta contar con credenciales, revisión de seguridad, términos aplicables, evaluación de transferencia y aprobación operativa. Cuando el proveedor no declara una versión granular, el registro dice `provider-version-not-disclosed`; no se inventa una.
 

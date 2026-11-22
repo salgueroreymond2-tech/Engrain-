@@ -34,6 +34,10 @@
 - El stream no entrega texto de modelo hasta validar respuesta y fuentes. `AIMessage` guarda el texto del usuario minimizado y la salida final; auditoría guarda herramientas, referencias, uso de tokens, errores y revisión humana, nunca razonamiento interno.
 - El agente de investigación sólo lee estudios guardados y estados de adaptadores. No automatiza portales oficiales ni transforma `MANUAL_REQUIRED` en ausencia de multas, gravámenes o accidentes.
 
+## Vehicle Triage
+
+El triage exige JWT/sesión y verifica titularidad, grant de servicio, membresía y organización antes de guardar o consultar. Las herramientas de agentes revalidan permisos en ejecución. El reporte se guarda en Supabase; gobernanza registra hashes/metadatos, no texto crudo. Se minimiza texto antes de cualquier llamada externa; prompt injection y SIMULATED bloquean Jev. El modelo requiere ACTIVE en Trust Center además de credencial y bandera. Toda clasificación requiere revisión humana y nunca certifica mecánica o autoriza conducir.
+
 ## Controles incluidos
 
 - Contraseñas con hash `bcrypt` (coste 12); nunca se devuelven por API.

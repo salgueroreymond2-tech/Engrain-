@@ -16,11 +16,12 @@
     "prisma:seed": "tsx prisma/seed.ts"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@prisma/client": "^6.16.1",
     "@types/qrcode": "^1.5.6",
+    "@typesafe-ai/sdk": "^0.7.0",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",

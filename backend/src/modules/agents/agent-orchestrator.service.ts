@@ -75,11 +75,11 @@ const toAgentAnswer = (value: unknown): AgentAnswer | undefined => {
 const roleCanUseWorkshop = (role: UserRole): boolean => ["SUPER_ADMIN", "WORKSHOP_ADMIN", "MECHANIC"].includes(role);
 
 const fallbackToolNames: Record<AgentId, string[]> = {
-  "vehicle-diagnostic": ["getDiagnosticScans", "getDiagnosticCodes", "retrieveAutomotiveKnowledge"],
-  maintenance: ["getMaintenanceRecords", "getVehicleMileage", "retrieveAutomotiveKnowledge"],
-  "vehicle-history": ["getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "retrieveAutomotiveKnowledge"],
+  "vehicle-diagnostic": ["getDiagnosticScans", "getDiagnosticCodes", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
+  maintenance: ["getMaintenanceRecords", "getVehicleMileage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
+  "vehicle-history": ["getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
   "vehicle-research": ["getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"],
-  "workshop-assistant": ["getWorkshopOrders"],
+  "workshop-assistant": ["getWorkshopOrders", "getVehicleTriageEvaluations"],
   "vehicle-purchase-advisor": ["getVehicleInformation", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleMileage", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
 };
 

@@ -38,6 +38,18 @@ Esta tabla amplía el registro de IA con fraude documental y abuso de recursos. 
 
 Consultar la evaluación detallada, supuestos, controles y límites en `docs/security/THREAT_MODEL.md`, `FRAUD_RISKS.md` y `TRUST_CONTROLS.md`. Las tareas de revisión formal/operativa deben asignarse antes del despliegue.
 
+## Riesgos del triage con modelo de decisión (22 de noviembre de 2026)
+
+| Riesgo | Probabilidad | Impacto | Controles aplicados | Residual / estado |
+| --- | --- | --- | --- | --- |
+| Clasificación de Jev interpretada como diagnóstico o seguridad | Media, cualitativa | Crítico | Revisión humana, limitaciones explícitas, probabilidades preservadas, sin autorización física | Puede equivocarse con confianza alta; requiere evaluación empírica y profesional. Parcial. |
+| Síntoma crítico rebajado por urgencia baja | Media | Crítico | Reglas independientes para frenos, dirección, fuego y sobrecalentamiento | Detector textual no cubre todos los casos ni sustituye a un técnico. Parcial. |
+| Datos personales o prompt injection enviados al proveedor | Media | Alto | Autorización, redacción PII, bloqueo de inyección/SIMULATED, clave de servidor, modelo PENDING_REVIEW | Datos personales no estructurados pueden no detectarse; proveedor pendiente. Parcial. |
+| Timeout, 429 o solicitud duplicada | Media | Medio | Una llamada, timeout, reintentos SDK desactivados, snapshot y fallback | Fallback no sustituye a revisión; costo real no medido. Parcial. |
+| Revisión sobrescribe salida inicial | Baja | Alto | Salida original persistida; revisiones añadidas a AIHumanReview/AuditLog | Administrador de BD puede reescribir; no hay ancla WORM externa. Parcial. |
+
+Probabilidades cualitativas, no estadísticas. La conexión real queda pendiente de credencial y modelo aprobado; fallback local nunca se presenta como Jev.
+
 ## Riesgos de Service Verification (21 de noviembre de 2026)
 
 | Riesgo | Probabilidad estimada | Impacto | Controles aplicados | Riesgo residual / estado |

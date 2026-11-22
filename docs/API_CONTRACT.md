@@ -352,6 +352,8 @@ La carga valida firma mágica básica, no antivirus ni emisor. El hash compara b
 
 ## Engrain Trust Center
 
+La activación externa de proveedores se controla con `POST /governance/models/:id/approval` (sólo `SUPER_ADMIN`). Body: `status` (`ACTIVE`, `SUSPENDED`, `RETIRED`), `rationale` (10–2000) y `externalReviewConfirmed?` (booleano). Para activar un modelo con `externalProcessing=true`, `externalReviewConfirmed=true` es obligatorio. El backend registra aprobador, fecha y hash de motivo en auditoría; no guarda el motivo en claro. Esta confirmación operativa no implica aprobación legal, contractual o certificación del proveedor.
+
 Trust Center es una superficie de gobernanza para administración de plataforma. Todos sus endpoints requieren JWT y el rol global `SUPER_ADMIN`; no existe acceso por organización, taller ni grant vehicular. Las consultas devuelven hashes y metadatos minimizados: no exponen prompts, respuestas completas de IA, IPs, binarios, secretos, sesiones ni claves de almacenamiento.
 
 | Método y ruta | Acceso | Parámetros / body | Respuestas |
@@ -594,6 +596,24 @@ La pregunta RAG autenticada usa el `RetrievalService` existente tras autorizar e
 ### Errores
 
 Los errores conservan el sobre común `{ "success": false, "error": { "code", "message", "details?" }, "meta": { "requestId" } }`. Además de `401`, `403`, `404`, `422` y `429 RATE_LIMITED`, el módulo usa `PLATE_MATCH_AMBIGUOUS` (409), `VEHICLE_PLATE_REQUIRED` (422), `INVALID_SHARE_EXPIRATION` (422) y `STUDY_SECTION_NOT_FOUND` (422). Cualquier error de acceso a un vehículo oculto responde `404` para evitar revelar su existencia.
+
+## Engrain Vehicle Triage
+
+Prefijo `/api/v1`. JWT y sesión vigente en todas las rutas. IDs CUID y fechas ISO 8601 UTC. La evaluación conserva snapshot original para usuarios autorizados; el log de gobernanza contiene hashes/metadatos, no el texto completo.
+
+| Método y ruta | Permisos | Entrada | Respuestas |
+| --- | --- | --- | --- |
+| `POST /triage-vehicular` | `VEHICLE_OWNER` titular, o `WORKSHOP_ADMIN`/`MECHANIC` con membresía y grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `descripcionProblema` (3–4000), `tipoVehiculo` (2–80), `origenReporte` requeridos; `vehicleId?`, `workOrderId?`, `kilometrajeActual?` (entero 0–10M), `codigosOBD?` (DTC `^[PBCU][0-9A-F]{4}$`, hasta 40), `sintomas?` (hasta 20, 2–240), `observacionesMecanico?` (hasta 4000) | `201`, `401`, `403`, `404`, `422`, `429` |
+| `GET /triage-vehicular/:id` | Reportante, acceso actual al vehículo, membresía de organización asociada o `SUPER_ADMIN` | CUID `id` | `200`, `401`, `404` |
+| `POST /triage-vehicular/:id/review` | `WORKSHOP_ADMIN`/`MECHANIC` con acceso/membresía, o `SUPER_ADMIN` | `outcome`, `rationale`; `confirmedMaintenanceType` requerido para `CORRECTED` | `200`, `401`, `403`, `404`, `422`, `429` |
+
+`origenReporte`: `PROPIETARIO`, `TALLER`, `OBD2`, `SIMULADOR`; se normaliza a `OWNER`, `WORKSHOP`, `OBD2`, `SIMULATOR`. `SIMULADOR` siempre queda marcado y responde `403 SIMULATOR_DISABLED` en producción. `workOrderId` sólo admite origen taller y debe coincidir con vehículo/organización. OBD2 declara procedencia; no demuestra que se conectó hardware.
+
+La respuesta usa `{ "success": true, "data": { "evaluation": ... } }`. Incluye reporte, proveedor/modelo/versión, clasificación de Jev original, distribución de probabilidad, score fraccionario, salida de reglas, alertas, revisión, procedencia, fallback, latencia, uso de tokens disponible y hash SHA-256. `policy.maintenanceType` es la clasificación efectiva después de reglas y puede diferir de `classification.jev.maintenanceType`. Fallback se identifica como `RULE_BASED`, sin inventar probabilidades ni una respuesta Jev. Todo triage requiere revisión humana.
+
+La revisión admite `CONFIRMED`, `CORRECTED`, `ESCALATED`; valores y motivo se anexan a `AIHumanReview` y `AuditLog`, conservando la salida original. El límite en memoria es 12 POST por usuario/ruta/hora. Errores del proveedor se guardan como razón segura (`JEV_TIMEOUT`, `JEV_RATE_LIMITED`, `JEV_PROVIDER_ERROR`, `JEV_INVALID_RESPONSE`, `JEV_NETWORK_ERROR`) y devuelven evaluación con fallback, no un 5xx.
+
+Jev sólo se llama con `TYPESAFE_ENABLED=true`, credencial de servidor y modelo `TYPESAFE/jev-latest` `ACTIVE` en Trust Center. Registro inicial `PENDING_REVIEW`, versión `provider-version-not-disclosed`. Configuración inicial: `TYPESAFE_TIMEOUT_MS=5000`, `TYPESAFE_MIN_CONFIDENCE=0.75`, `TYPESAFE_ROAD_RISK_THRESHOLD=0.80`, `TYPESAFE_CRITICAL_URGENCY_THRESHOLD=0.65`. Prompt injection y simulación bloquean envío. No se envían VIN, placa, IDs, identidad, organización, grants, historial o binarios. DeepSeek no se ejecuta automáticamente tras triage.
 
 ## Engrain AI Agents
 

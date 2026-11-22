@@ -85,6 +85,23 @@ También se ejecutaron correctamente `prisma generate`, `npm run build`, el cheq
 
 Se aplicó la migración `20261121190000_engrain_connect_ai` a Supabase. Añade `DiagnosticMeasurement`, metadatos del proveedor, señalización `isSimulated`, verificación explícita de hardware físico y auditoría `AI_ANALYSIS_REQUESTED`. El seeder idempotente carga mediciones ficticias para el vehículo demo. El proveedor activo se controla con `AI_PROVIDER=local` (predeterminado) u `openai-compatible`; las credenciales de IA son exclusivas del servidor y no se exponen al frontend.
 
+## Engrain Vehicle Triage con Jev (22 de noviembre de 2026)
+
+Estado del código: integrado y compilado; conexión externa real pendiente de credenciales y aprobación del modelo.
+
+- Instalado `@typesafe-ai/sdk@0.7.0`; backend requiere Node.js 22+. `TypeSafeJevProvider` realiza una llamada `systemOne` con choice, score ordinal y dos noul, valida respuesta con Zod y conserva fracciones/distribuciones y tokens reportados. Reintentos desactivados y timeout configurable.
+- `VehicleTriagePolicyService` aplica umbrales, detecta señales de riesgo e información insuficiente. Alertas deterministas prevalecen y toda evaluación requiere revisión humana.
+- Persistencia Supabase/PostgreSQL: `VehicleTriageEvaluation` enlaza `AIDecisionLog`; revisiones/correcciones append-only usan `AIHumanReview`. Hash SHA-256; logs de gobernanza sin texto completo.
+- API JWT: `POST /api/v1/triage-vehicular`, `GET /api/v1/triage-vehicular/:id`, `POST /api/v1/triage-vehicular/:id/review`; Zod, permisos por vehículo/organización, límite 12/hora y Swagger.
+- Agentes de diagnóstico, mantenimiento, historial y taller consultan evaluaciones con herramienta read-only y autorización del servidor. DeepSeek se mantiene separado y no recibe llamadas automáticas.
+- Fallback etiquetado para simulación, inyección, falta de aprobación/credencial y errores externos.
+
+Configuración: `TYPESAFE_API_KEY` sólo servidor; `TYPESAFE_MODEL=jev-latest`; `TYPESAFE_ENABLED=true`; `TYPESAFE_TIMEOUT_MS=5000`; `TYPESAFE_MIN_CONFIDENCE=0.75`; `TYPESAFE_ROAD_RISK_THRESHOLD=0.80`; `TYPESAFE_CRITICAL_URGENCY_THRESHOLD=0.65`. La aprobación `ACTIVE` en Trust Center también es obligatoria. Versión: `provider-version-not-disclosed`. Se conserva Supabase/PostgreSQL por `AGENTS.md`, sin añadir MySQL u otra base.
+
+El Trust Center expone `POST /api/v1/governance/models/:id/approval` para `SUPER_ADMIN`, con confirmación de revisión externa, motivo minimizado por hash y auditoría de activación/suspensión/retiro.
+
+Verificación ejecutada: `prisma validate`, `npm run build` y `npm run test` correctos (93 pruebas unitarias; 15 de integración omitidas por defecto). Se aplicó `20261122130000_vehicle_triage_jev` a Supabase. La prueba focalizada `RUN_INTEGRATION_TESTS=true npx vitest run --configLoader runner src/integration.supabase.test.ts -t 'persists Jev triage fallback'` pasó en Supabase: persistencia, fallback, aislamiento de usuario, permisos de taller, revisión append-only y hash auditado. La suite completa de integración tardó más de cinco minutos sin mostrar resultados y se interrumpió; sus otros 14 escenarios no se cuentan como aprobados en esta ejecución. No se probó conexión real a Jev. npm reportó 7 vulnerabilidades (1 moderada, 4 altas, 2 críticas); no se ejecutó `npm audit fix` porque podría modificar dependencias existentes.
+
 ## Engrain Service Verification (21 de noviembre de 2026)
 
 La migración `20261122110000_service_verification` añade el expediente append-only de recibos, corroboraciones, inspecciones, análisis de consistencia y evidencia de disputas; `20261122120000_service_verification_column_mapping` ajusta los nombres de columnas al mapeo camelCase del proyecto. Ambas migraciones se aplicaron a Supabase/PostgreSQL, conforme a la excepción explícita de `AGENTS.md` y a la decisión del proyecto de conservar Supabase. Se reutilizan historial Trust Engine, evidencias privadas, hashes, ownership/grants, membresías, identidad de talleres, partes, auditoría y versiones existentes.

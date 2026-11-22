@@ -18,6 +18,7 @@ import { transferRouter, vehicleTransferRouter } from "../modules/transfers/tran
 import { vehicleRouter } from "../modules/vehicles/vehicle.router";
 import { workshopRouter } from "../modules/workshops/workshop.router";
 import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
+import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 
 export const apiRouter = Router();
 
@@ -37,6 +38,7 @@ apiRouter.use("/vehicles", vehicleExternalQueryRouter);
 apiRouter.use("/vehicles", vehicleRagRouter);
 apiRouter.use("/vehicles", vehicleDecisionRouter);
 apiRouter.use("/vehicle-studies", vehicleStudyRouter);
+apiRouter.use("/triage-vehicular", vehicleTriageRouter);
 apiRouter.use("/maintenance-records", maintenanceTrustRouter);
 apiRouter.use("/workshops", workshopRouter);
 apiRouter.use("/work-orders", createDeferredResourceRouter("work orders"));

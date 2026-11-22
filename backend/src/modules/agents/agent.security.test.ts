@@ -11,7 +11,7 @@ describe("agent tools and grounded response policy", () => {
   it("exposes only the tool allowlist assigned to the selected agent", () => {
     const service = new AgentToolService();
     const diagnosticTools = service.definitionsFor("vehicle-diagnostic").map((item) => item.function.name);
-    expect(diagnosticTools).toEqual(["getVehicleInformation", "getDiagnosticScans", "getDiagnosticCodes", "retrieveAutomotiveKnowledge"]);
+    expect(diagnosticTools).toEqual(["getVehicleInformation", "getDiagnosticScans", "getDiagnosticCodes", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]);
     expect(diagnosticTools).not.toContain("getWorkshopOrders");
   });
 
