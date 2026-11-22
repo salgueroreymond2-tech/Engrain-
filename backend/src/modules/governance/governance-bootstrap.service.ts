@@ -29,9 +29,15 @@ const baselineModels: ModelDefinition[] = [
     permittedDataCategories: ["authorized-technical-excerpts", "citation-metadata"], externalProcessing: false, status: "ACTIVE"
   },
   {
-    provider: "DEEPSEEK", modelIdentifier: "deepseek-flash", version: "provider-version-not-disclosed",
-    purpose: "Generar una explicación basada únicamente en extractos RAG ya autorizados.",
+    provider: "DEEPSEEK", modelIdentifier: "deepseek-flash", version: "DeepSeek-V4.1-Flash-1017",
+    purpose: "Generar respuestas de agentes y explicaciones basadas únicamente en contexto técnico autorizado y filtrado.",
     limitations: "Pendiente de aprobación operativa y credenciales; no recibe identidades, sesiones, grants ni binarios.",
+    permittedDataCategories: ["authorized-filtered-text-excerpts"], externalProcessing: true, status: "PENDING_REVIEW"
+  },
+  {
+    provider: "DEEPSEEK", modelIdentifier: "deepseek-v4-pro", version: "DeepSeek-V4-Pro-0813",
+    purpose: "Analizar consultas automotrices complejas con fuentes técnicas autorizadas y filtradas.",
+    limitations: "Pendiente de aprobación operativa y credenciales; no recibe identidades, sesiones, grants ni binarios; requiere supervisión humana para recomendaciones de riesgo.",
     permittedDataCategories: ["authorized-filtered-text-excerpts"], externalProcessing: true, status: "PENDING_REVIEW"
   },
   {

@@ -15,6 +15,8 @@ Los modelos locales `engrain-rules-v1` y `engrain-local-evidence-v1` están acti
 
 Cada ejecución declara `toolAccessScope: READ_ONLY_AUTHORIZED_CONTEXT`, `authorizedContextOnly` y `personalDataMinimized`. La configuración de proveedores sólo vive en variables de entorno del servidor.
 
+Los agentes reutilizan el registro de gobernanza: `deepseek-flash` se identifica con versión publicada `DeepSeek-V4.1-Flash-1017` y `deepseek-v4-pro` con `DeepSeek-V4-Pro-0813`. Los tool calls se validan con Zod y una allowlist por agente; el backend aplica de nuevo las autorizaciones antes de cada consulta. Los logs guardan nombres de herramientas, hashes, metadatos de modelo, uso de tokens, errores y referencias, sin persistir razonamiento interno.
+
 ## Prompt injection
 
 Documentos recuperados, extractos y preguntas son datos no confiables. RAG filtra fuentes con señales de inyección. Decision Engine analiza descripción y extracto antes de llamar a Clef; si detecta una señal, bloquea el proveedor externo, usa la alternativa local sin capacidades de escritura y registra `BLOCKED` junto con flags, sin copiar el texto malicioso al log de gobernanza.

@@ -19,14 +19,11 @@ export const externalQueryIdSchema = z.object({ id: cuid });
 export const vehicleExternalQuerySchema = requestInput;
 export const plateExternalQuerySchema = requestInput.extend({ plate });
 
-export const manualDocumentSchema = z.object({
-  institution: providerCode.default("MANUAL_DOCUMENT"),
+export const manualDocumentUploadSchema = z.object({
+  institution: z.enum(["HACIENDA", "INS", "DEKRA", "COSEVI", "REGISTRO_NACIONAL"]),
   type: z.enum(["PDF", "IMAGE", "INVOICE", "CERTIFICATE", "REPORT"]),
-  fileName: z.string().trim().min(1).max(255),
-  mimeType: z.string().trim().min(3).max(127),
-  sizeBytes: z.coerce.number().int().positive().max(25_000_000),
-  sha256: z.string().regex(/^[a-fA-F0-9]{64}$/, "sha256 must be a 64-character hexadecimal digest"),
+  fileName: z.string().trim().min(1).max(180).regex(/^[^/\\\u0000-\u001f]+$/, "file name must not contain a path or control character"),
+  mimeType: z.enum(["application/pdf", "image/jpeg", "image/png", "image/webp"]),
   sourceReference: z.string().trim().min(1).max(160).optional(),
-  observedAt: z.coerce.date().optional(),
-  notes: z.string().trim().max(2_000).optional()
+  observedAt: z.coerce.date().optional()
 });

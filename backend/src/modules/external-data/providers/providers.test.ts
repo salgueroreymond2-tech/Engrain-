@@ -29,5 +29,19 @@ describe("external vehicle information providers", () => {
 
     expect(cosevi.definition.status).toBe("REQUIRES_CREDENTIALS");
     expect(cosevi.definition.supportsPlateLookup).toBe(false);
+    expect(cosevi.definition.allowsAutomation).toBe(false);
+  });
+
+  it("keeps every official source at the manual boundary until its authorization is verified", async () => {
+    const officialCodes = ["HACIENDA", "INS", "DEKRA", "COSEVI", "REGISTRO_NACIONAL"] as const;
+    const results = await Promise.all(officialCodes.map(async (code) => {
+      const provider = vehicleInformationProvider(code)!;
+      return { provider, result: await provider.lookup(demoPlate) };
+    }));
+
+    for (const { provider, result } of results) {
+      expect(provider.definition.status).not.toBe("AVAILABLE");
+      expect(result).toMatchObject({ status: "MANUAL_REQUIRED", records: [] });
+    }
   });
 });

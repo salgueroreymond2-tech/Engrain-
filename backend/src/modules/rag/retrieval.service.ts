@@ -32,6 +32,14 @@ const overlapScore = (query: string, content: string): number => {
 const asMetadata = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 
+const stripPrivateStudyFields = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stripPrivateStudyFields);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+    .filter(([key]) => !/(owner|email|phone|address|person|contact|identity|full.?name|vin|plate|storage.?key|fileName|uploaded.?by|created.?by|password|token|session)/i.test(key))
+    .map(([key, item]) => [key, stripPrivateStudyFields(item)]));
+};
+
 export type RetrievalResult = { sources: RetrievedSource[]; filteredChunkCount: number; retrievalStrategy: "POSTGRES_FTS" | "LEXICAL_FALLBACK" | "NO_EVIDENCE" };
 
 export class RetrievalService {
@@ -46,7 +54,7 @@ export class RetrievalService {
   }
 
   private async historySources(vehicleId: string, question: string): Promise<{ sources: RetrievedSource[]; filtered: number }> {
-    const [maintenances, workOrders, diagnostics, evidences] = await Promise.all([
+    const [maintenances, workOrders, diagnostics, evidences, studySources] = await Promise.all([
       prisma.maintenanceRecord.findMany({
         where: { vehicleId },
         select: { id: true, title: true, description: true, status: true, performedAt: true, mileageKm: true, procedures: { select: { name: true, description: true } }, parts: { select: { name: true, partNumber: true } } },
@@ -61,6 +69,11 @@ export class RetrievalService {
       prisma.serviceEvidence.findMany({
         where: { OR: [{ maintenanceRecord: { vehicleId } }, { workOrder: { vehicleId } }, { diagnosticScan: { vehicleId } }] },
         select: { id: true, fileName: true, mimeType: true, sha256: true, type: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 30
+      }),
+      prisma.vehicleStudySource.findMany({
+        where: { section: { isSimulated: false, study: { vehicleId, isSimulated: false } }, isSimulated: false },
+        select: { id: true, sourceEntityType: true, sourceEntityId: true, sourceName: true, provenance: true, availability: true, observedAt: true, validUntil: true, result: true, warnings: true, section: { select: { key: true, status: true } } },
+        orderBy: { observedAt: "desc" }, take: 60
       })
     ]);
 
@@ -80,6 +93,19 @@ export class RetrievalService {
       ...evidences.map((evidence) => {
         const text = `${evidence.type} ${evidence.fileName} ${evidence.mimeType} sha256 ${evidence.sha256}`;
         return { sourceEntityType: "ServiceEvidence", sourceEntityId: evidence.id, title: evidence.fileName, sourceType: "EVIDENCE", excerpt: "Evidence metadata is available; its binary content is not parsed by this API.", score: overlapScore(question, text), metadata: { mimeType: evidence.mimeType, sha256: evidence.sha256, type: evidence.type } };
+      }),
+      ...studySources.map((source) => {
+        const safeResult = stripPrivateStudyFields({ result: source.result, warnings: source.warnings, section: source.section.key, status: source.section.status });
+        const text = JSON.stringify(safeResult);
+        return {
+          sourceEntityType: "VehicleStudySource",
+          sourceEntityId: source.id,
+          title: `${source.section.key}: ${source.sourceName}`,
+          sourceType: "VEHICLE_STUDY_SOURCE",
+          excerpt: excerpt(text),
+          score: overlapScore(question, text),
+          metadata: { sectionKey: source.section.key, sectionStatus: source.section.status, sourceName: source.sourceName, provenance: source.provenance, availability: source.availability, observedAt: source.observedAt?.toISOString(), validUntil: source.validUntil?.toISOString() }
+        };
       })
     ];
     const safe = candidates.filter((candidate) => promptInjectionSignals(candidate.excerpt).length === 0 && candidate.score > 0);

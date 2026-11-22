@@ -20,6 +20,22 @@ Express (app.ts)
    PostgreSQL / Supabase
 ```
 
+## Engrain AI Agents
+
+`agents` es un módulo del monolito que reutiliza `DeepSeekProvider`, `RetrievalService`, `CitationService`, `AIConversation`, `AIMessage`, `AIQueryLog`, `AIResponseSource` y `AIDecisionLog`. `AgentOrchestratorService` selecciona especialistas con reglas deterministas, limita sus herramientas y valida los argumentos/JSON con Zod. Las herramientas hacen lecturas Prisma después de repetir autorización; no hay acceso genérico a Prisma ni herramientas de escritura.
+
+```text
+JWT + pregunta + contexto autorizado
+  -> selector de intención / política de rol
+  -> agente con allowlist
+  -> DeepSeek Tool Calls (opcional) -> revalidar permiso -> consultas de lectura
+  -> RetrievalService + fuentes citables
+  -> validar JSON, claves de cita y política de respuesta
+  -> AIConversation / AIQueryLog / AIResponseSource / AuditLog / Trust Center
+```
+
+El stream del API entrega el resultado final una vez validados contenido y referencias, sin emitir fragmentos no comprobados. Sin proveedor activo, el módulo ejecuta las mismas lecturas por un fallback local determinista y declara la contingencia.
+
 ## Decisiones
 
 `decisions` es un módulo backend aislado: el controlador valida Zod, `DecisionService` comprueba acceso vigente al vehículo, `DecisionPolicyService` aplica las reglas no delegables y `DecisionAuditService` persiste tanto el registro como el `AuditLog`. `ClefProvider` adapta Workers AI de Cloudflare cuando hay credenciales; `RuleBasedDecisionProvider` es la alternativa local y determinista. Ningún proveedor tiene acceso de escritura a recursos técnicos ni se usa para conceder permisos.

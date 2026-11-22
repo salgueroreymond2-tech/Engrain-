@@ -51,7 +51,7 @@ const targetFromGrantInput = (input: GrantInput): { targetKey: string; data: Gra
   return { targetKey: targets[0], data: input };
 };
 
-const authorizedVehicle = async (id: string, actor: Actor) => {
+export const authorizedVehicle = async (id: string, actor: Actor) => {
   const vehicle = await prisma.vehicle.findUnique({
     where: { id },
     include: {

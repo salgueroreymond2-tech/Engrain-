@@ -9,6 +9,7 @@ import { AppError } from "../../shared/errors/app-error";
 import { writeAudit } from "../../shared/services/audit.service";
 import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
+import { vehicleStudyService } from "../vehicle-studies/vehicle-study.service";
 
 type Actor = { id: string; role: UserRole };
 type CreatePassportInput = { vehicleId: string; expiresAt?: Date; snapshot?: Record<string, unknown> };
@@ -234,6 +235,12 @@ export const passportService = {
   },
 
   async getPublic(publicToken: string, requestId?: string, ipAddress?: string) {
+    const scopedStudyPassport = await vehicleStudyService.getPublicShare(publicToken, requestId, ipAddress);
+    if (scopedStudyPassport) return scopedStudyPassport;
+    const potentialStudyPassport = await prisma.vehiclePassport.findUnique({ where: { publicToken }, select: { snapshot: true } });
+    if (potentialStudyPassport?.snapshot && typeof potentialStudyPassport.snapshot === "object" && !Array.isArray(potentialStudyPassport.snapshot) && potentialStudyPassport.snapshot.type === "VEHICLE_STUDY") {
+      throw new AppError(404, "PASSPORT_NOT_FOUND", "The shared passport is unavailable.");
+    }
     const passport = await prisma.vehiclePassport.findFirst({
       where: { publicToken, visibility: "SHAREABLE", status: "ACTIVE", expiresAt: { gt: new Date() } },
       include: passportInclude

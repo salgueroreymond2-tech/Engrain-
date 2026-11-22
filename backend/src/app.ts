@@ -21,6 +21,7 @@ app.use(
     allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id"]
   })
 );
+app.use("/api/v1/catalog/admin/imports", express.json({ limit: "6mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
 app.use(requestId);

@@ -6,7 +6,7 @@ Una fuente puede ser:
 
 - `AUTHORIZED_API`: sólo para una interfaz expresamente autorizada por el proveedor.
 - `MANUAL_PORTAL`: instrucción para que una persona autorizada consulte el sitio oficial; no significa que ENGRAIN haya obtenido datos.
-- `MANUAL_DOCUMENT`: metadatos del documento y digest SHA-256 entregado por usuario/taller autorizado. La API no recibe binarios en este MVP.
+- `MANUAL_DOCUMENT`: archivo PDF o imagen subido por usuario autorizado a bucket privado de Supabase Storage; el backend valida su firma básica y calcula el SHA-256 de los bytes. La ruta de lectura entrega un enlace firmado temporal tras verificar permisos.
 - `MOCK`: datos ficticios de hackathon; siempre se devuelven con `isSimulated: true`.
 
 La existencia, integridad de hash o disponibilidad de un documento no certifica que un trámite, inspección o reparación ocurrió realmente. La interfaz debe mostrar proveedor, fecha, método y limitaciones junto a cualquier resultado.

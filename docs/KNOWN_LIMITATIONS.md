@@ -1,7 +1,7 @@
 # Limitaciones conocidas
 
 - La conexión OBD2 física no está declarada funcional: sólo existe el contrato de adaptador de lectura y el simulador de hackathon. No se programa ECU, borran DTCs ni controlan componentes.
-- Las evidencias se conservan como metadatos y hashes. No hay almacenamiento privado firmado, antivirus ni descarga de binarios implementados; el pasaporte público nunca expone `storageKey` ni archivos.
+- Los documentos de consultas externas pueden guardarse en un bucket privado Supabase y consultarse mediante enlaces temporales, pero el bucket y las credenciales aún deben configurarse en el despliegue. No hay análisis antivirus y la validación de firma no certifica autenticidad. La carga binaria genérica de `ServiceEvidence` sigue pendiente.
 - El rate limit de autenticación y de enlaces públicos es en memoria. Para más de una instancia se requiere un almacén compartido, como Redis.
 - El proveedor de IA remoto es opcional y tiene fallback al catálogo local. Sus respuestas son explicativas, no certifican reparaciones ni el estado mecánico.
 - La transferencia digital actualiza propiedad y accesos dentro de ENGRAIN, pero no sustituye un traspaso legal, registral, notarial ni contractual.

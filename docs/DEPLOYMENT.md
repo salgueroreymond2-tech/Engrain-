@@ -39,6 +39,10 @@ Configurar secretos en el proveedor de hosting, nunca en Git ni en `.env.example
 - El QR abre la ruta pública del frontend, no una URL con credenciales.
 - No hay `.env`, tokens, archivos de evidencia ni logs con datos personales en la imagen.
 
+## Almacenamiento de documentos externos
+
+Para activar la carga documental, crea en Supabase Storage un bucket privado llamado `vehicle-external-evidence` con límite de 25 MB y MIME permitidos `application/pdf`, `image/jpeg`, `image/png` y `image/webp`. Configura `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` únicamente en el entorno del backend; no publiques el secreto ni lo incluyas en el frontend. Las rutas de descarga primero revalidan acceso del usuario y emiten URLs firmadas por 5 minutos. La carga requiere que `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` estén configurados juntos.
+
 ## Rollback
 
 Las migraciones Prisma aplicadas para el MVP son aditivas. Si la aplicación falla, detener el despliegue, conservar la base de datos y volver a la imagen anterior. No ejecutar `migrate reset` ni eliminar tablas en producción. Cualquier rollback de datos requiere una migración nueva y revisada.

@@ -1,5 +1,7 @@
 # Engrain RAG
 
+Catalog schema entities, relations and constraints are documented in [CATALOG_DATABASE.md](CATALOG_DATABASE.md); data coverage and source rights are in [CATALOG_COVERAGE.md](CATALOG_COVERAGE.md).
+
 La migracion `20261122010000_engrain_rag` agrega `KnowledgeDocument`, `DocumentChunk`, `DocumentEmbedding`, `AIConversation`, `AIMessage`, `AIQueryLog` y `AIResponseSource`. El índice GIN `document_chunks_content_fts_idx` usa `to_tsvector('simple', content)` para la recuperación inicial en PostgreSQL/Supabase.
 
 - `KnowledgeDocument` delimita scope (`PLATFORM`, `ORGANIZATION`, `VEHICLE`), autor, procedencia, hash de contenido, método de extracción y señales de inyección.
@@ -102,3 +104,20 @@ User ──< OrganizationMember >── Organization ──1 Workshop
 - Antes de cambiar el esquema: editar `schema.prisma`, generar/revisar una nueva migración, ejecutar `prisma validate`, regenerar el cliente, actualizar este documento y el contrato.
 - `DecisionRecord` no representa una certificación. Conserva una salida de apoyo, la versión de política, el estado de revisión humana y sólo permite la transición terminal `PENDING_REVIEW` a `ACCEPTED` o `REJECTED` mediante servicio autorizado; no hay borrado ordinario.
 - Trust Center usa `AIDecisionLog` como metadato de auditoría, no como copia de historial: guarda hashes de entrada/salida, flags y latencia. La FK a `AIQueryLog` o `DecisionRecord` no permite a IA cambiar esas filas. Las revisiones son aditivas y las rutas administrativas se restringen a `SUPER_ADMIN`.
+
+## Engrain Vehicle Intelligence
+
+La migración `20261122070000_vehicle_intelligence` agrega `VehicleStudy`, `VehicleStudySection`, `VehicleStudySource` y `VehicleStudyShare` sobre PostgreSQL de Supabase. Un estudio identifica el `Vehicle` y el solicitante que lo creó, conserva un hash de la placa consultada y agrega secciones versionadas. La placa no se duplica en `VehicleStudy`; la placa registrada continúa en `Vehicle` y en la consulta externa original.
+
+| Tabla | Responsabilidad |
+| --- | --- |
+| `vehicle_studies` | Estudio por vehículo, estado general, solicitante, hash de placa y marca de simulación. |
+| `vehicle_study_sections` | Instantánea versionada de cada ficha/sección, fecha, fuente, vigencia, estado, procedencia, resultado, advertencias y simulación. La clave única `(studyId, key, version)` mantiene historial por versión. |
+| `vehicle_study_sources` | Observación individual con tipo/ID de entidad original, fuente, método/procedencia, estado, fecha, vigencia, payload, referencias de evidencia y simulación. Conserva discrepancias sin elegir una fuente automáticamente. |
+| `vehicle_study_shares` | Lista de secciones autorizadas asociada uno-a-uno al `VehiclePassport`, con creador y fecha. Estado, revocación y vencimiento se gobiernan desde el pasaporte vinculado. |
+
+Las filas fuente apuntan por `(sourceEntityType, sourceEntityId)` a `VehicleExternalRecord`, `MaintenanceRecord`, `WorkOrder`, `DiagnosticScan`, `VehicleMileageLog` o `Vehicle`; la referencia polimórfica se conserva como metadato y no permite modificar la entidad original. La relación del share con `VehiclePassport` hace que los enlaces públicos actuales de Passport entreguen la vista de Vehicle Intelligence por secciones y respeten la revocación/vigencia existente. Las versiones anteriores se conservan al refrescar una sección; no se sobrescriben datos institucionales ni el historial Engrain.
+
+El modo `MANUAL` filtra entradas simuladas. `SIMULATED` sólo está disponible para `SUPER_ADMIN`, persiste la marca en estudio, sección y fuente y pone una advertencia visible en la vista y el PDF. No se introducen nuevas bases de datos ni extensión vectorial.
+
+La migración `20261122080000_simulated_vehicle_provenance` agrega `Vehicle.isSimulated` y `VehicleStudy.mode` (`MANUAL` o `SIMULATED`). El registro seed `DEMO-001` queda marcado explícitamente como ficticio. `mode` describe qué adaptadores se ejecutaron; `isSimulated` describe si el contenido del estudio contiene datos seed/sintéticos. Un estudio sobre un vehículo ficticio queda marcado y su informe lleva watermark aunque haya usado el flujo `MANUAL`; el modo real filtra observaciones `SIMULATED`.

@@ -1,10 +1,12 @@
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { resetAuthRateLimitForTests } from "./middlewares/auth-rate-limit";
 import { resetExternalQueryRateLimitForTests } from "./modules/external-data/external-query-rate-limit";
+import { resetVehicleStudyRateLimitForTests } from "./modules/vehicle-studies/vehicle-study-rate-limit";
+import { deepSeekProvider } from "./modules/ai/deepseek.provider";
 
 const describeSupabase = process.env.RUN_INTEGRATION_TESTS === "true" ? describe : describe.skip;
 const demoPassword = "EngrainDemo!2026";
@@ -20,6 +22,7 @@ const login = async (email: string) => {
 beforeEach(() => {
   resetAuthRateLimitForTests();
   resetExternalQueryRateLimitForTests();
+  resetVehicleStudyRateLimitForTests();
 });
 
 describeSupabase("Supabase trust integration", () => {
@@ -184,6 +187,8 @@ describeSupabase("Supabase trust integration", () => {
       expect.objectContaining({ code: "HACIENDA", status: "MANUAL_ONLY", allowsAutomation: false }),
       expect.objectContaining({ code: "MOCK", status: "AVAILABLE" })
     ]));
+    const manualDocuments = providers.body.data.providers.find((provider: { code: string }) => provider.code === "MANUAL_DOCUMENT");
+    expect(manualDocuments.status).toBe(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY ? "AVAILABLE" : "REQUIRES_CREDENTIALS");
 
     await request(app)
       .post(`/api/v1/vehicles/${vehicle.id}/external-queries`)
@@ -202,9 +207,33 @@ describeSupabase("Supabase trust integration", () => {
     const document = await request(app)
       .post(`/api/v1/external-queries/${manual.body.data.query.id}/documents`)
       .set("Authorization", `Bearer ${owner.accessToken}`)
-      .send({ institution: "DEKRA", type: "CERTIFICATE", fileName: "demo-dekra.pdf", mimeType: "application/pdf", sizeBytes: 1000, sha256: "f5a5fd42d16a20302798ef6ed309979b43003d2320d5c688cc1a352f5b3b3c71" })
-      .expect(201);
-    expect(document.body.data.record).toMatchObject({ method: "MANUAL_DOCUMENT", isSimulated: false });
+      .set("Content-Type", "application/octet-stream")
+      .set("x-document-institution", "DEKRA")
+      .set("x-document-type", "CERTIFICATE")
+      .set("x-document-filename", "demo-dekra.pdf")
+      .set("x-document-mime-type", "application/pdf")
+      .send(Buffer.from("%PDF-1.7\nDemo evidence"));
+    if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      expect(document.status).toBe(201);
+      expect(document.body.data.record).toMatchObject({ method: "MANUAL_DOCUMENT", isSimulated: false });
+      expect(document.body.data.record.data.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(document.body.data.record.storageKey).toBeUndefined();
+    } else {
+      expect(document.status).toBe(503);
+      expect(document.body.error.code).toBe("EVIDENCE_STORAGE_NOT_CONFIGURED");
+    }
+
+    const invalidDocument = await request(app)
+      .post(`/api/v1/external-queries/${manual.body.data.query.id}/documents`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .set("Content-Type", "application/octet-stream")
+      .set("x-document-institution", "DEKRA")
+      .set("x-document-type", "CERTIFICATE")
+      .set("x-document-filename", "invalid.pdf")
+      .set("x-document-mime-type", "application/pdf")
+      .send(Buffer.from("not a PDF"));
+    expect(invalidDocument.status).toBe(422);
+    expect(invalidDocument.body.error.code).toBe("DOCUMENT_CONTENT_TYPE_MISMATCH");
 
     await request(app)
       .post(`/api/v1/vehicles/${vehicle.id}/external-queries`)
@@ -230,24 +259,26 @@ describeSupabase("Supabase trust integration", () => {
     const [owner, salesAgent] = await Promise.all([login("owner@engrain.test"), login("sales@engrain.test")]);
     const ownerVehicles = await request(app).get("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
     const vehicle = ownerVehicles.body.data.vehicles.find((item: { vin: string }) => item.vin === "1HGCM82633A004352");
+    const uniqueMarker = `engrainrag${Date.now()}`;
+    const manualText = `La viscosidad recomendada para este motor es 0W-20 en condiciones normales de operación. Referencia de prueba ${uniqueMarker}.`;
 
     await request(app)
       .post("/api/v1/rag/documents")
       .set("Authorization", `Bearer ${salesAgent.accessToken}`)
-      .send({ scope: "VEHICLE", sourceType: "AUTOMOTIVE_MANUAL", title: "Restricted manual", mimeType: "text/plain", text: "La viscosidad recomendada para este motor es 0W-20 en condiciones normales de operación.", vehicleId: vehicle.id, rightsConfirmed: true })
+      .send({ scope: "VEHICLE", sourceType: "AUTOMOTIVE_MANUAL", title: "Restricted manual", mimeType: "text/plain", text: manualText, vehicleId: vehicle.id, rightsConfirmed: true })
       .expect(404);
 
     const document = await request(app)
       .post("/api/v1/rag/documents")
       .set("Authorization", `Bearer ${owner.accessToken}`)
-      .send({ scope: "VEHICLE", sourceType: "AUTOMOTIVE_MANUAL", title: "Manual Honda demo", mimeType: "text/plain", text: "La viscosidad recomendada para este motor es 0W-20 en condiciones normales de operación.", vehicleId: vehicle.id, rightsConfirmed: true })
+      .send({ scope: "VEHICLE", sourceType: "AUTOMOTIVE_MANUAL", title: "Manual Honda demo", mimeType: "text/plain", text: manualText, vehicleId: vehicle.id, rightsConfirmed: true })
       .expect(201);
     expect(document.body.data.document).toMatchObject({ scope: "VEHICLE", status: "READY", injectionRisk: false });
 
     const answer = await request(app)
       .post(`/api/v1/vehicles/${vehicle.id}/rag/questions`)
       .set("Authorization", `Bearer ${owner.accessToken}`)
-      .send({ question: "¿Cuál viscosidad recomendada indica el manual?" })
+      .send({ question: `¿Cuál viscosidad recomendada indica el manual ${uniqueMarker}?` })
       .expect(200);
     expect(answer.body.data.evidenceSufficient).toBe(true);
     expect(answer.body.data.citations).toEqual(expect.arrayContaining([expect.objectContaining({ documentId: document.body.data.document.id })]));
@@ -351,8 +382,216 @@ describeSupabase("Supabase trust integration", () => {
     const inventory = await request(app).get("/api/v1/governance/data-inventory").set("Authorization", `Bearer ${admin.accessToken}`).expect(200);
     expect(inventory.body.data.inventory).toEqual(expect.arrayContaining([expect.objectContaining({ assetKey: "vehicle-technical-history", classification: "SENSITIVE" })]));
   }, 45_000);
+
+  it("serves the public vehicle catalog, blocks unauthorized import, and links only a confirmed year explicitly", async () => {
+    const [admin, owner, salesAgent] = await Promise.all([
+      login("admin@engrain.test"), login("owner@engrain.test"), login("sales@engrain.test")
+    ]);
+
+    const publicSearch = await request(app).get("/api/v1/catalog/search?q=corolla").expect(200);
+    const corolla = publicSearch.body.data.results.find((item: { brand: { name: string }; name: string }) => item.brand.name === "Toyota" && item.name === "Corolla");
+    expect(corolla).toBeDefined();
+    expect(corolla.modelYears).toEqual(expect.arrayContaining([expect.objectContaining({ year: 2023, yearKind: "SOURCE_REPORTED" })]));
+    expect(corolla.modelYears).toEqual(expect.arrayContaining([expect.objectContaining({ year: 2027, yearKind: "MODEL_YEAR" })]));
+
+    await request(app)
+      .post("/api/v1/catalog/admin/imports/preview")
+      .set("Authorization", `Bearer ${salesAgent.accessToken}`)
+      .send({ format: "JSON", importVersion: "unauthorized", sourceIds: ["MOPT-VEHICLE-REGISTRY"], rows: [] })
+      .expect(403);
+
+    const preview = await request(app)
+      .post("/api/v1/catalog/admin/imports/preview")
+      .set("Authorization", `Bearer ${admin.accessToken}`)
+      .send({
+        format: "JSON", importVersion: "license-gate-test", sourceIds: ["MOPT-VEHICLE-REGISTRY"],
+        rows: [{ brandName: "Toyota", modelName: "Import must stay blocked", modelYear: 2024, sourceId: "MOPT-VEHICLE-REGISTRY" }]
+      })
+      .expect(201);
+    expect(preview.body.data.valid).toBe(false);
+    expect(preview.body.data.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "SOURCE_REUSE_UNCONFIRMED", severity: "ERROR" })]));
+
+    const vin = `1HGCM82633A004${String(Date.now()).slice(-3)}`;
+    const createdVehicle = await request(app)
+      .post("/api/v1/vehicles")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ vin, make: "Toyota", model: "Corolla", year: 2027, mileageKm: 100, dataSource: "MANUAL" })
+      .expect(201);
+    const vehicleId = createdVehicle.body.data.vehicle.id as string;
+    const matches = await request(app)
+      .get(`/api/v1/vehicles/${vehicleId}/catalog-matches`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .expect(200);
+    expect(matches.body.data.matches[0]).toMatchObject({ autoAssigned: false, requiresHumanConfirmation: true });
+    const confirmedYear = matches.body.data.matches[0].modelYears.find((item: { year: number; yearKind: string }) => item.year === 2027 && item.yearKind === "MODEL_YEAR");
+    expect(confirmedYear).toBeDefined();
+
+    const linked = await request(app)
+      .put(`/api/v1/vehicles/${vehicleId}/catalog-link`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ modelYearId: confirmedYear.id })
+      .expect(200);
+    expect(linked.body.data.vehicle.catalogMatchStatus).toBe("CONFIRMED");
+
+    await request(app)
+      .get(`/api/v1/vehicles/${vehicleId}/catalog-matches`)
+      .set("Authorization", `Bearer ${salesAgent.accessToken}`)
+      .expect(404);
+  }, 45_000);
+
+  it("consolidates a plate study, preserves unavailable institutional sections, scopes Passport links and enforces authorization", async () => {
+    const [owner, salesAgent] = await Promise.all([login("owner@engrain.test"), login("sales@engrain.test")]);
+    const vehicles = await request(app).get("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    const vehicle = vehicles.body.data.vehicles.find((item: { vin: string }) => item.vin === "1HGCM82633A004352");
+    expect(vehicle).toBeDefined();
+
+    await request(app)
+      .post("/api/v1/vehicle-studies")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ plate: { number: "***" } })
+      .expect(422);
+    await request(app)
+      .post("/api/v1/vehicle-studies")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ plate: { number: "NOT-REGISTERED-999" } })
+      .expect(404);
+
+    const created = await request(app)
+      .post("/api/v1/vehicle-studies")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ plate: { number: "DEMO 001" }, mode: "MANUAL" })
+      .expect(201);
+    const study = created.body.data.study;
+    expect(study).toMatchObject({ vehicleId: vehicle.id, mode: "MANUAL", status: "PARTIAL", isSimulated: true });
+    expect(study.sections.find((section: { key: string }) => section.key === "IDENTIFICATION")).toMatchObject({ status: "SIMULATED_ONLY", isSimulated: true });
+    const sectionByKey = new Map(study.sections.map((section: { key: string; status: string }) => [section.key, section.status]));
+    expect(sectionByKey.get("INFRACTIONS")).toBe("MANUAL_REQUIRED");
+    expect(sectionByKey.get("REGISTRY")).toBe("MANUAL_REQUIRED");
+    expect(study.sections.find((section: { key: string }) => section.key === "ALERTS").result.evaluationScope).toContain("no conclusion");
+
+    await request(app)
+      .post(`/api/v1/vehicle-studies/${study.id}/sections/INFRACTIONS/refresh`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .expect(200);
+    const sectionVersions = await prisma.vehicleStudySection.findMany({ where: { studyId: study.id, key: "INFRACTIONS" }, orderBy: { version: "asc" }, select: { version: true, status: true } });
+    expect(sectionVersions.map((section) => section.version)).toEqual([1, 2]);
+
+    await request(app)
+      .get(`/api/v1/vehicle-studies/${study.id}`)
+      .set("Authorization", `Bearer ${salesAgent.accessToken}`)
+      .expect(404);
+
+    const shareResponse = await request(app)
+      .post(`/api/v1/vehicle-studies/${study.id}/shares`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ sectionKeys: ["IDENTIFICATION", "INFRACTIONS"] })
+      .expect(201);
+    const share = shareResponse.body.data.share;
+    expect(share.publicToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const publicPassport = await request(app).get(`/api/v1/passports/public/${share.publicToken}`).expect(200);
+    expect(publicPassport.body.data.passport.type).toBe("VEHICLE_STUDY_PASSPORT");
+    expect(publicPassport.body.data.passport.sections.map((section: { key: string }) => section.key).sort()).toEqual(["IDENTIFICATION", "INFRACTIONS"]);
+    expect(publicPassport.body.data.passport.sections.find((section: { key: string }) => section.key === "INFRACTIONS").status).toBe("MANUAL_REQUIRED");
+    expect(JSON.stringify(publicPassport.body)).not.toContain("1HGCM82633A004352");
+    expect(JSON.stringify(publicPassport.body)).not.toContain("owner@engrain.test");
+
+    const publicQuestion = await request(app)
+      .post(`/api/v1/vehicle-studies/public/${share.publicToken}/questions`)
+      .send({ question: "¿Hay multas registradas?" })
+      .expect(200);
+    expect(publicQuestion.body.data.references).toEqual(expect.arrayContaining([expect.objectContaining({ section: "INFRACTIONS", availability: "MANUAL_REQUIRED" })]));
+    expect(publicQuestion.body.data.answer.toLowerCase()).not.toContain("no hay multas");
+
+    const pdf = await request(app).get(`/api/v1/vehicle-studies/public/${share.publicToken}/report.pdf`).expect(200);
+    expect(pdf.headers["content-type"]).toContain("application/pdf");
+    expect(pdf.body.subarray(0, 8).toString("ascii")).toContain("%PDF-1.");
+
+    await request(app)
+      .post(`/api/v1/vehicle-studies/${study.id}/shares/${share.shareId}/revoke`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .expect(200);
+    await request(app).get(`/api/v1/vehicle-studies/public/${share.publicToken}`).expect(404);
+    await request(app).get(`/api/v1/passports/public/${share.publicToken}`).expect(404);
+
+    const expiring = await request(app)
+      .post(`/api/v1/vehicle-studies/${study.id}/shares`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ sectionKeys: ["INFRACTIONS"], expiresAt: new Date(Date.now() + 60 * 60 * 1_000).toISOString() })
+      .expect(201);
+    await prisma.vehiclePassport.update({ where: { id: expiring.body.data.share.passportId }, data: { expiresAt: new Date(Date.now() - 1_000) } });
+    await request(app).get(`/api/v1/vehicle-studies/public/${expiring.body.data.share.publicToken}`).expect(404);
+    await request(app).get(`/api/v1/passports/public/${expiring.body.data.share.publicToken}`).expect(404);
+  }, 90_000);
+
+  it("keeps simulated institutional data explicit and blocks simulation requests from vehicle owners", async () => {
+    const [admin, owner] = await Promise.all([login("admin@engrain.test"), login("owner@engrain.test")]);
+    await request(app)
+      .post("/api/v1/vehicle-studies")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ plate: { number: "DEMO-001" }, mode: "SIMULATED" })
+      .expect(403);
+
+    const created = await request(app)
+      .post("/api/v1/vehicle-studies")
+      .set("Authorization", `Bearer ${admin.accessToken}`)
+      .send({ plate: { number: "DEMO-001" }, mode: "SIMULATED" })
+      .expect(201);
+    const study = created.body.data.study;
+    expect(study.isSimulated).toBe(true);
+    expect(study.sections.find((section: { key: string }) => section.key === "INFRACTIONS")).toMatchObject({ status: "SIMULATED_ONLY", isSimulated: true });
+
+    const pdf = await request(app)
+      .get(`/api/v1/vehicle-studies/${study.id}/report.pdf`)
+      .set("Authorization", `Bearer ${admin.accessToken}`)
+      .expect(200);
+    expect(pdf.body.toString("ascii")).toContain("INFORME DE DEMOSTRACION - DATOS SIMULADOS");
+  }, 45_000);
+
+  it("routes authorized multi-agent chat, persists citations and audit metadata, and blocks an unauthorized user", async () => {
+    vi.spyOn(deepSeekProvider, "isConfigured").mockReturnValue(false);
+    const owner = await login("owner@engrain.test");
+    const salesAgent = await login("sales@engrain.test");
+    const vehicleResponse = await request(app).get("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    const vehicle = vehicleResponse.body.data.vehicles.find((item: { vin: string }) => item.vin === "1HGCM82633A004352");
+
+    const agentResponse = await request(app).get("/api/v1/ai/agents").set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(agentResponse.body.data.agents).toHaveLength(5);
+
+    const streamed = await request(app)
+      .post("/api/v1/ai/chat")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ vehicleId: vehicle.id, question: "¿Qué kilometraje aparece en el historial?", stream: true })
+      .expect(200);
+    expect(streamed.headers["content-type"]).toContain("text/event-stream");
+    expect(streamed.text).toContain("event: result");
+    expect(streamed.text).toContain("event: done");
+    const eventLine = streamed.text.split("\n").find((line: string) => line.startsWith("data: {\"success\":true"));
+    const responseBody = JSON.parse(eventLine!.slice("data: ".length));
+    expect(responseBody.data.agent.id).toBe("vehicle-history");
+    expect(responseBody.data.execution.provider).toBe("LOCAL_EVIDENCE");
+    expect(responseBody.data.citations.length).toBeGreaterThan(0);
+
+    const persisted = await request(app)
+      .get(`/api/v1/ai/conversations/${responseBody.data.conversation.id}/messages`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .expect(200);
+    expect(persisted.body.data.messages.some((message: { citations: unknown[] }) => message.citations.length > 0)).toBe(true);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: "owner@engrain.test" }, select: { id: true } });
+    const queryLog = await prisma.aIQueryLog.findFirstOrThrow({ where: { conversationId: responseBody.data.conversation.id, userId: user.id }, include: { governanceLog: true } });
+    expect(queryLog.metadata).toMatchObject({ agentId: "vehicle-history", humanReviewStatus: "NOT_REQUIRED" });
+    expect(queryLog.governanceLog).not.toBeNull();
+    expect(await prisma.auditLog.findFirst({ where: { entityType: "AI_AGENT_QUERY", entityId: queryLog.id, action: "AI_ANALYSIS_REQUESTED" } })).not.toBeNull();
+
+    await request(app)
+      .post("/api/v1/ai/chat")
+      .set("Authorization", `Bearer ${salesAgent.accessToken}`)
+      .send({ vehicleId: vehicle.id, question: "¿Qué kilometraje aparece en el historial?" })
+      .expect(404);
+  }, 90_000);
 });
 
 afterAll(async () => {
+  vi.restoreAllMocks();
   await prisma.$disconnect();
 });

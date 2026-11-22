@@ -20,6 +20,10 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
     }
   }
 
+  if (!normalized && (error?.status === 413 || error?.statusCode === 413 || error?.type === "entity.too.large")) {
+    normalized = new AppError(413, "PAYLOAD_TOO_LARGE", "The request body exceeds the allowed size limit.");
+  }
+
   if (!normalized) {
     if (env.NODE_ENV !== "test") {
       console.error(error);

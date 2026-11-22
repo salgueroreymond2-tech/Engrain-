@@ -1,5 +1,7 @@
+import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, UserRole } from "@prisma/client";
 
+import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { writeAudit } from "../../shared/services/audit.service";
@@ -8,10 +10,11 @@ import { vehicleService } from "../vehicles/vehicle.service";
 import { normalizePlate } from "./plate";
 import { vehicleInformationProvider, vehicleInformationProviders } from "./providers/registry";
 import type { NormalizedPlate, ProviderCode, ProviderRecord } from "./providers/types";
+import { createPrivateEvidenceSignedUrl, deletePrivateEvidence, uploadPrivateEvidence } from "./supabase-storage";
 
 type Actor = { id: string; role: UserRole };
 type QueryInput = { providers?: ProviderCode[]; mode: "MANUAL" | "SIMULATED" };
-type ManualDocumentInput = { institution: ProviderCode; type: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; sourceReference?: string; observedAt?: Date; notes?: string };
+type ManualDocumentInput = { institution: Exclude<ProviderCode, "MANUAL_DOCUMENT" | "MOCK">; type: string; fileName: string; mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp"; sourceReference?: string; observedAt?: Date; bytes: Buffer };
 type Transaction = Prisma.TransactionClient;
 
 const officialProviderCodes: ProviderCode[] = ["HACIENDA", "INS", "DEKRA", "COSEVI", "REGISTRO_NACIONAL"];
@@ -24,19 +27,36 @@ const asDate = (value: unknown): Date | undefined => {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 };
 
-const providerRows = () => vehicleInformationProviders().map((provider) => ({
-  code: provider.definition.code,
-  name: provider.definition.name,
-  status: provider.definition.status,
-  supportsPlateLookup: provider.definition.supportsPlateLookup,
-  allowsAutomation: provider.definition.allowsAutomation,
-  requiresCredentials: provider.definition.requiresCredentials,
-  requiresAgreement: provider.definition.requiresAgreement,
-  documentationUrl: provider.definition.documentationUrl,
-  manualPortalUrl: provider.definition.manualPortalUrl,
-  dataClassification: provider.definition.dataClassification,
-  termsSummary: provider.definition.termsSummary
-}));
+const hasExpectedFileSignature = (mimeType: ManualDocumentInput["mimeType"], bytes: Buffer): boolean => {
+  if (mimeType === "application/pdf") return bytes.subarray(0, 5).toString("ascii") === "%PDF-";
+  if (mimeType === "image/png") return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mimeType === "image/webp") return bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
+  return false;
+};
+
+const providerRows = () => vehicleInformationProviders().map((provider) => {
+  const storageConfigured = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
+  const storageNeedsCredentials = provider.definition.code === "MANUAL_DOCUMENT" && !storageConfigured;
+  return {
+    code: provider.definition.code,
+    name: provider.definition.name,
+    status: storageNeedsCredentials ? "REQUIRES_CREDENTIALS" as const : provider.definition.status,
+    supportsPlateLookup: provider.definition.supportsPlateLookup,
+    allowsAutomation: provider.definition.allowsAutomation,
+    requiresCredentials: storageNeedsCredentials || provider.definition.requiresCredentials,
+    requiresAgreement: provider.definition.requiresAgreement,
+    documentationUrl: provider.definition.documentationUrl,
+    manualPortalUrl: provider.definition.manualPortalUrl,
+    dataClassification: provider.definition.dataClassification,
+    termsSummary: storageNeedsCredentials ? "Private evidence upload requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and a private Storage bucket." : provider.definition.termsSummary
+  };
+});
+
+const hideStorageKeys = <T extends { records: Array<{ storageKey: string | null }> }>(query: T) => ({
+  ...query,
+  records: query.records.map(({ storageKey: _storageKey, ...record }) => record)
+});
 
 const ensureProviders = async () => {
   await Promise.all(providerRows().map((provider) => prisma.externalDataProvider.upsert({ where: { code: provider.code }, create: provider, update: provider })));
@@ -115,8 +135,8 @@ const executeQuery = async (actor: Actor, plate: NormalizedPlate, input: QueryIn
     }
     const status = completed > 0 && manualRequired > 0 ? "PARTIAL" : completed > 0 ? "COMPLETED" : manualRequired > 0 ? "MANUAL_REQUIRED" : "FAILED";
     const completedQuery = await transaction.vehicleExternalQuery.update({ where: { id: query.id }, data: { status, completedAt: new Date() }, include: { records: { include: { provider: true } } } });
-    await writeAudit({ actorUserId: actor.id, vehicleId, action: "CREATE", entityType: "VehicleExternalQuery", entityId: query.id, requestId, metadata: { providers, status, mode: input.mode, normalizedPlate: plate.normalized } }, transaction);
-    return completedQuery;
+    await writeAudit({ actorUserId: actor.id, vehicleId, action: "CREATE", entityType: "VehicleExternalQuery", entityId: query.id, requestId, metadata: { providers, status, mode: input.mode, plateHash: createHash("sha256").update(plate.normalized).digest("hex") } }, transaction);
+    return hideStorageKeys(completedQuery);
   }, { maxWait: 10_000, timeout: 30_000 });
 };
 
@@ -136,10 +156,13 @@ export const externalDataService = {
 
   async listForVehicle(vehicleId: string, actor: Actor) {
     await requireManagedVehicle(vehicleId, actor);
-    return prisma.vehicleExternalQuery.findMany({ where: { vehicleId }, include: { records: { include: { provider: true } } }, orderBy: { requestedAt: "desc" } });
+    const queries = await prisma.vehicleExternalQuery.findMany({ where: { vehicleId }, include: { records: { include: { provider: true } } }, orderBy: { requestedAt: "desc" } });
+    return queries.map(hideStorageKeys);
   },
 
-  getQuery: queryVisibleTo,
+  async getQuery(queryId: string, actor: Actor) {
+    return hideStorageKeys(await queryVisibleTo(queryId, actor));
+  },
 
   async retry(queryId: string, actor: Actor, requestId?: string) {
     const previous = await queryVisibleTo(queryId, actor);
@@ -153,22 +176,45 @@ export const externalDataService = {
 
   async attachManualDocument(queryId: string, actor: Actor, input: ManualDocumentInput, requestId?: string) {
     const query = await queryVisibleTo(queryId, actor);
+    if (!hasExpectedFileSignature(input.mimeType, input.bytes)) {
+      throw new AppError(422, "DOCUMENT_CONTENT_TYPE_MISMATCH", "The document bytes do not match the declared PDF or image type.");
+    }
     const providers = await ensureProviders();
     const provider = providers.find((item) => item.code === "MANUAL_DOCUMENT");
     if (!provider) throw new AppError(500, "PROVIDER_CONFIGURATION_ERROR", "Manual document provider is unavailable.");
-    const record = await prisma.$transaction(async (transaction) => {
-      const created = await transaction.vehicleExternalRecord.create({
-        data: {
-          queryId: query.id, vehicleId: query.vehicleId, providerId: provider.id, recordType: "DOCUMENT", method: "MANUAL_DOCUMENT", status: "COMPLETED",
-          sourceReference: input.sourceReference, evidenceType: input.type,
-          data: { institution: input.institution, fileName: input.fileName, mimeType: input.mimeType, sizeBytes: input.sizeBytes, sha256: input.sha256, observedAt: input.observedAt?.toISOString(), notes: input.notes } as Prisma.InputJsonValue,
-          retrievedAt: input.observedAt ?? new Date(), isSimulated: false
-        }
+    const storageKey = `external-queries/${query.id}/${randomUUID()}${input.mimeType === "application/pdf" ? ".pdf" : input.mimeType === "image/jpeg" ? ".jpg" : input.mimeType === "image/png" ? ".png" : ".webp"}`;
+    const sha256 = createHash("sha256").update(input.bytes).digest("hex");
+    await uploadPrivateEvidence(storageKey, input.bytes, input.mimeType);
+    try {
+      return await prisma.$transaction(async (transaction) => {
+        const created = await transaction.vehicleExternalRecord.create({
+          data: {
+            queryId: query.id, vehicleId: query.vehicleId, providerId: provider.id, recordType: "DOCUMENT", method: "MANUAL_DOCUMENT", status: "COMPLETED",
+            sourceReference: input.sourceReference, evidenceType: input.type, storageKey,
+            data: { institution: input.institution, fileName: input.fileName, mimeType: input.mimeType, sizeBytes: input.bytes.length, sha256, observedAt: input.observedAt?.toISOString() } as Prisma.InputJsonValue,
+            retrievedAt: input.observedAt ?? new Date(), isSimulated: false
+          }
+        });
+        await transaction.externalVerificationLog.create({ data: { queryId: query.id, providerId: provider.id, actorUserId: actor.id, event: "MANUAL_DOCUMENT_ATTACHED", status: "COMPLETED", metadata: { institution: input.institution, sha256, sizeBytes: input.bytes.length } } });
+        await writeAudit({ actorUserId: actor.id, vehicleId: query.vehicleId ?? undefined, action: "CREATE", entityType: "VehicleExternalRecord", entityId: created.id, requestId, metadata: { method: "MANUAL_DOCUMENT", queryId, sha256 } }, transaction);
+        const { storageKey: _storageKey, ...safeRecord } = created;
+        return safeRecord;
       });
-      await transaction.externalVerificationLog.create({ data: { queryId: query.id, providerId: provider.id, actorUserId: actor.id, event: "MANUAL_DOCUMENT_ATTACHED", status: "COMPLETED", metadata: { institution: input.institution, sha256: input.sha256 } } });
-      await writeAudit({ actorUserId: actor.id, vehicleId: query.vehicleId ?? undefined, action: "CREATE", entityType: "VehicleExternalRecord", entityId: created.id, requestId, metadata: { method: "MANUAL_DOCUMENT", queryId } }, transaction);
-      return created;
+    } catch (error) {
+      await deletePrivateEvidence(storageKey).catch(() => undefined);
+      throw error;
+    }
+  },
+
+  async createDocumentLink(recordId: string, actor: Actor, requestId?: string) {
+    const record = await prisma.vehicleExternalRecord.findUnique({ where: { id: recordId }, select: { id: true, queryId: true, method: true, storageKey: true, vehicleId: true } });
+    if (!record || record.method !== "MANUAL_DOCUMENT" || !record.storageKey) throw new AppError(404, "EXTERNAL_DOCUMENT_NOT_FOUND", "The requested evidence document does not exist.");
+    const query = await queryVisibleTo(record.queryId, actor);
+    const link = await createPrivateEvidenceSignedUrl(record.storageKey);
+    await prisma.$transaction(async (transaction) => {
+      await transaction.externalVerificationLog.create({ data: { queryId: query.id, actorUserId: actor.id, event: "MANUAL_DOCUMENT_LINK_CREATED", status: "COMPLETED", metadata: { externalRecordId: record.id, expiresAt: link.expiresAt.toISOString() } } });
+      await writeAudit({ actorUserId: actor.id, vehicleId: record.vehicleId ?? undefined, action: "EXTERNAL_DOCUMENT_ACCESSED", entityType: "VehicleExternalRecord", entityId: record.id, requestId, metadata: { method: "MANUAL_DOCUMENT", action: "SIGNED_LINK_CREATED" } }, transaction);
     });
-    return record;
+    return { url: link.url, expiresAt: link.expiresAt };
   }
 };

@@ -26,6 +26,9 @@ describe("GET /api/v1/health", () => {
     expect(response.body.paths).toHaveProperty("/rag/documents");
     expect(response.body.paths).toHaveProperty("/vehicles/{id}/decisions");
     expect(response.body.paths).toHaveProperty("/governance/models");
+    expect(response.body.paths).toHaveProperty("/catalog/brands");
+    expect(response.body.paths).toHaveProperty("/catalog/admin/imports");
+    expect(response.body.paths).toHaveProperty("/vehicles/{id}/catalog-link");
   });
 
   it("allows the configured frontend origin through CORS", async () => {
