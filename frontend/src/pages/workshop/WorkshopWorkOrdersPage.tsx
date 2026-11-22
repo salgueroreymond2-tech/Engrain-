@@ -319,7 +319,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
             leftIcon={<Plus className="w-3.5 h-3.5" />}
             onClick={() => setIsCreateModalOpen(true)}
           >
-            Aperturar Nueva Orden
+            Nueva orden de trabajo
           </Button>
         }
       />
@@ -328,6 +328,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-center gap-4 justify-between">
         <div className="w-full sm:w-80">
           <Input
+            aria-label="Buscar órdenes de trabajo"
             placeholder="Buscar por ID, servicio o síntoma..."
             leftIcon={<Search className="w-4 h-4" />}
             value={searchTerm}
@@ -339,6 +340,8 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
           {['ALL', 'IN_PROGRESS', 'SCHEDULED', 'COMPLETED', 'DRAFT'].map((st) => (
             <button
               key={st}
+              type="button"
+              aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
                 statusFilter === st
@@ -359,21 +362,25 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       {isLoading ? (
         <PageLoading message="Cargando órdenes de trabajo..." />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
           {filteredOrders.map((wo) => {
             const veh = vehicles.find((v) => v.id === wo.vehicleId);
             return (
               <Card
                 key={wo.id}
-                className="hover:border-brand/40 transition-all cursor-pointer flex flex-col justify-between"
+                className="min-w-0 hover:border-brand/40 transition-all cursor-pointer flex flex-col justify-between focus-within:ring-2 focus-within:ring-brand"
                 onClick={() => handleOpenDetail(wo)}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleOpenDetail(wo); } }}
+                tabIndex={0}
+                role="button"
+                aria-label={`Gestionar orden ${wo.id}: ${wo.title}`}
               >
                 <div>
                   <CardHeader>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-brand">{wo.id}</span>
                       <span className="text-graphite-500">•</span>
-                      <CardTitle className="text-sm truncate text-white">{wo.title}</CardTitle>
+                      <CardTitle className="min-w-0 line-clamp-2 text-sm text-white break-words">{wo.title}</CardTitle>
                     </div>
                     {statusBadges[wo.status]}
                   </CardHeader>
@@ -381,7 +388,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                     {veh && (
                       <div className="flex items-center justify-between text-xs text-graphite-300">
                         <span>Vehículo:</span>
-                        <span className="font-semibold text-platinum">
+                        <span className="min-w-0 text-right font-semibold text-platinum break-words">
                           {veh.year} {veh.make} {veh.model} ({veh.plate})
                         </span>
                       </div>
@@ -409,7 +416,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                     <Clock className="w-3.5 h-3.5" />
                     Paso {wo.workflowStep || 1}/7
                   </span>
-                  <span className="text-brand font-semibold flex items-center gap-0.5">
+                  <span className="text-brand font-semibold flex items-center gap-0.5 whitespace-nowrap">
                     Gestionar flujo <ChevronRight className="w-3.5 h-3.5" />
                   </span>
                 </div>

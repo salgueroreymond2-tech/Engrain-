@@ -24,6 +24,8 @@ import { Vehicle } from '../../types/vehicle';
 import { PassportVisibility, PassportStatus } from '../../types/passport';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { demoLinkStore } from '../../services/demoLinkStore';
+import { QrScanner } from '../../components/qr/QrScanner';
+import { getPassportUrlInfo } from '../../lib/publicPassportUrl';
 
 export const OwnerPassportPage: React.FC = () => {
   const { success, error: toastError } = useToast();
@@ -37,9 +39,10 @@ export const OwnerPassportPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+  const [showScanner, setShowScanner] = useState(false);
 
-  const baseUrl = import.meta.env.VITE_PUBLIC_URL || window.location.origin;
-  const passportUrl = token ? `${baseUrl.replace(/\/+$/, '')}/passport/${token}` : '';
+  const passportUrlInfo = getPassportUrlInfo(token, window.location.origin);
+  const passportUrl = passportUrlInfo.publicUrl || '';
 
   // Load vehicles and initialize passport
   useEffect(() => {
@@ -129,6 +132,10 @@ export const OwnerPassportPage: React.FC = () => {
     setTimeout(() => setCopied(false), 3000);
   };
 
+  const handleOpenLocal = () => {
+    if (passportUrlInfo.localUrl) window.open(passportUrlInfo.localUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const handleRegenerateToken = async () => {
     setIsProcessing(true);
     try {
@@ -214,6 +221,26 @@ export const OwnerPassportPage: React.FC = () => {
         }
       />
 
+      <Button size="sm" variant="secondary" onClick={() => setShowScanner(true)}>
+        Escanear QR
+      </Button>
+
+      {showScanner && (
+        <QrScanner
+          onClose={() => setShowScanner(false)}
+          onResult={(value) => {
+            try {
+              const url = new URL(value, window.location.origin);
+              if (url.origin !== window.location.origin || !/^\/passport\/[^/]+$/.test(url.pathname)) throw new Error('invalid');
+              window.location.assign(url.pathname);
+            } catch {
+              toastError('QR no válido', 'El código no corresponde a un pasaporte público de ENGRAIN.');
+              setShowScanner(false);
+            }
+          }}
+        />
+      )}
+
       {/* Demo vs Real Banner */}
       {isDemo ? (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs text-amber-300">
@@ -283,7 +310,7 @@ export const OwnerPassportPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <input
                   readOnly
-                  value={passportUrl || 'Generando enlace...'}
+                  value={passportUrl || passportUrlInfo.localUrl || 'Generando enlace...'}
                   disabled={status === 'REVOKED'}
                   className="flex-1 bg-carbon-900 border border-graphite-700/80 rounded-xl px-4 py-2.5 text-xs font-mono text-platinum truncate select-all disabled:opacity-50"
                 />
@@ -296,29 +323,41 @@ export const OwnerPassportPage: React.FC = () => {
                 >
                   {copied ? 'Copiado' : 'Copiar'}
                 </Button>
+                {!passportUrl && passportUrlInfo.localUrl && (
+                  <Button size="sm" variant="outline" onClick={handleOpenLocal} leftIcon={<ExternalLink className="w-3.5 h-3.5" />}>
+                    Abrir local
+                  </Button>
+                )}
               </div>
               <p className="text-[11px] text-graphite-400">
-                {status === 'ACTIVE'
-                  ? 'Cualquier persona con este enlace podrá consultar el expediente público del vehículo.'
+                {status === 'ACTIVE' && passportUrl
+                  ? 'Cualquier persona con este enlace HTTPS podrá consultar el expediente público del vehículo.'
+                  : status === 'ACTIVE'
+                    ? 'Enlace local de desarrollo. ' + passportUrlInfo.reason + ' No es compartible desde otro dispositivo.'
                   : 'Este enlace está revocado. Navegar a esta URL mostrará estado inválido/revocado sin datos del vehículo.'}
               </p>
             </div>
 
             {/* QR Code */}
-            {token && status === 'ACTIVE' && (
+            {passportUrl && token && status === 'ACTIVE' && (
               <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-carbon-900 border border-graphite-700/60">
                 <div className="p-2 bg-white rounded-lg shrink-0">
-                  <QRCodeSVG value={passportUrl} size={112} level="M" />
+                  <QRCodeSVG value={passportUrl} size={160} level="Q" includeMargin role="img" aria-label="Código QR del pasaporte público" />
                 </div>
                 <div className="space-y-1 text-center sm:text-left">
                   <p className="text-xs font-bold text-white">Código QR Certificado</p>
                   <p className="text-[11px] text-graphite-400">
-                    Generado con URL pública absoluta (<span className="font-mono">{baseUrl}</span>).
+                    Generado con URL pública HTTPS (<span className="font-mono break-all">{new URL(passportUrl).origin}</span>).
                   </p>
                   <p className="text-[10px] text-graphite-500 font-mono">
                     Token: {token}
                   </p>
                 </div>
+              </div>
+            )}
+            {!passportUrl && token && status === 'ACTIVE' && (
+              <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+                El QR no se muestra porque el enlace actual es local. Configura <code>VITE_PUBLIC_APP_URL</code> con la URL HTTPS del frontend desplegado para compartirlo desde otro celular.
               </div>
             )}
 

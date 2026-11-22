@@ -10,7 +10,6 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { Dropdown } from '../ui/Dropdown';
-import { Badge } from '../ui/Badge';
 import { BrandLogo } from './BrandLogo';
 
 export interface NavbarProps {
@@ -38,7 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, type }) => {
       <div className="flex items-center gap-3">
         <button
           onClick={onOpenMobileMenu}
-          className="md:hidden text-secondary-400 hover:text-primary p-2 rounded-xl hover:bg-secondary-800 transition-colors"
+            className="md:hidden text-secondary hover:text-primary p-2 rounded-xl hover:bg-secondary-800 transition-colors"
           aria-label="Abrir menú de navegación"
         >
           <Menu className="w-5 h-5" />
@@ -47,13 +46,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, type }) => {
           <BrandLogo collapsed={true} />
         </div>
         <div className="hidden sm:flex items-center gap-2">
-          <span className="text-xs font-mono text-secondary-400 uppercase tracking-wider">
+            <span className="text-xs font-mono text-secondary uppercase tracking-wider">
             {type === 'workshop' ? 'Plataforma Taller' : 'Portal Propietario'}
           </span>
           <span className="text-secondary-600">/</span>
-          <Badge variant="outline" size="sm" className="text-[10px]">
-            API v1 Conectada
-          </Badge>
         </div>
       </div>
 
@@ -82,7 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, type }) => {
 
         {/* Notifications Icon */}
         <button
-          className="relative text-secondary-400 hover:text-primary p-2 rounded-xl hover:bg-secondary-800 transition-colors"
+          className="relative text-secondary hover:text-primary p-2 rounded-xl hover:bg-secondary-800 transition-colors"
           title="Notificaciones vehiculares"
         >
           <Bell className="w-4 h-4" />

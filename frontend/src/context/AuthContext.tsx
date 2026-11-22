@@ -30,6 +30,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const initAuth = async () => {
       const storedToken = getAuthToken();
       if (!storedToken) {
+        const demoUser = localStorage.getItem('engrain_demo_user');
+        if (demoUser) {
+          try { setUser(JSON.parse(demoUser)); setIsDemo(true); } catch { localStorage.removeItem('engrain_demo_user'); }
+        }
         setIsLoading(false);
         return;
       }
@@ -38,6 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await authService.getMe();
         setUser(res.user);
         setToken(storedToken);
+        setIsDemo(false);
       } catch (err) {
         console.warn('Session verification failed, falling back to local session or clearing');
         // If it's a demo token
@@ -45,6 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (demoUser) {
           try {
             setUser(JSON.parse(demoUser));
+            setIsDemo(true);
           } catch {
             authService.logout();
             setUser(null);
@@ -132,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('engrain_demo_user');
     setUser(null);
     setToken(null);
+    setIsDemo(false);
   }, []);
 
   const switchDemoRole = useCallback((role: UserRole) => {

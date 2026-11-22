@@ -4,16 +4,16 @@
 
 @layer base {
   :root {
-    --color-carbon: #111318;
-    --color-graphite: #242830;
-    --color-brand: #F97316;
-    --color-platinum: #F4F5F7;
+    --color-carbon: #222A2E;
+    --color-graphite: #E5E9EA;
+    --color-brand: #007C72;
+    --color-platinum: #FFFFFF;
     --color-trust: #16A34A;
   }
 
   body {
-    background-color: #111318;
-    color: #F4F5F7;
+    background-color: #FFFFFF;
+    color: #222A2E;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 
@@ -21,6 +21,47 @@
     font-family: 'Manrope', 'Inter', system-ui, sans-serif;
     letter-spacing: -0.02em;
   }
+
+  :focus-visible { outline: 3px solid #007C72; outline-offset: 3px; }
+  html[data-text-size='small'] { font-size: 93.75%; }
+  html[data-text-size='large'] { font-size: 112.5%; }
+  html[data-text-size='xlarge'] { font-size: 125%; }
+  html[data-high-contrast] body { filter: contrast(1.18); }
+  html[data-color-vision] .text-red-500, html[data-color-vision] .text-green-500 { text-decoration: underline; }
+  html[data-reduce-motion] *, html[data-reduce-motion] *::before, html[data-reduce-motion] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
+.skip-link { position: fixed; left: 1rem; top: -4rem; z-index: 100; padding: .75rem 1rem; border-radius: .5rem; background: #222A2E; color: white; font-weight: 700; }
+.skip-link:focus { top: 1rem; }
+/* Dashboard surfaces follow the single accessibility theme preference. */
+html[data-theme='light'] .bg-carbon, html[data-theme='light'] .bg-carbon-900, html[data-theme='light'] .bg-carbon-950, html[data-theme='light'] .bg-graphite-800, html[data-theme='light'] .bg-graphite-800\/80 { background-color: #ffffff !important; }
+html[data-theme='light'] .text-platinum, html[data-theme='light'] .text-white { color: #222A2E !important; }
+html[data-theme='light'] .text-graphite-300, html[data-theme='light'] .text-graphite-400 { color: #4B5960 !important; }
+html[data-theme='light'] .text-trust, html[data-theme='light'] .text-trust-300 { color: #166534 !important; }
+html[data-theme='light'] .border-graphite-700, html[data-theme='light'] .border-graphite-700\/60, html[data-theme='light'] .border-graphite-600\/50 { border-color: #E5E9EA !important; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .bg-white { background-color: #111318 !important; }
+  html[data-theme='system'] .text-ink { color: #F4F5F7 !important; }
+}
+@media (prefers-color-scheme: light) {
+  html[data-theme='system'] .bg-carbon, html[data-theme='system'] .bg-carbon-900, html[data-theme='system'] .bg-carbon-950, html[data-theme='system'] .bg-graphite-800, html[data-theme='system'] .bg-graphite-800\/80 { background-color: #ffffff !important; }
+  html[data-theme='system'] .text-platinum, html[data-theme='system'] .text-white { color: #222A2E !important; }
+  html[data-theme='system'] .text-graphite-300, html[data-theme='system'] .text-graphite-400 { color: #4B5960 !important; }
+  html[data-theme='system'] .text-trust, html[data-theme='system'] .text-trust-300 { color: #166534 !important; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+@layer components {
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[.2em] text-primary; }
+  .section-title { @apply max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl; }
+  .text-ink { color: #222A2E; }
+  .text-muted { color: #667277; }
+  .bg-soft { background: #F7F9F9; }
+  .border-line { border-color: #E5E9EA; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parallax-section { background-attachment: scroll !important; }
 }
 
 /* Custom scrollbars for sleek automotive dark surfaces */
@@ -40,4 +81,11 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #474D5E;
+}
+/* Keep the global accessibility control clear of dashboard sidebars and profile actions. */
+@media (min-width: 768px) {
+  body > #root .fixed.bottom-4.left-4.z-40 {
+    left: auto;
+    right: 1rem;
+  }
 }

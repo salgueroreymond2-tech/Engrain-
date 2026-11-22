@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
 
 // Layouts
@@ -12,9 +13,10 @@ import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { PassportPublicPage } from '../pages/PassportPublicPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { ProtectedRoute } from './ProtectedRoute';
 
 // Workshop Pages
-import { WorkshopOverviewPage } from '../pages/workshop/WorkshopOverviewPage';
+const WorkshopOverviewPage = lazy(() => import('../pages/workshop/WorkshopOverviewPage').then((module) => ({ default: module.WorkshopOverviewPage })));
 import { WorkshopVehiclesPage } from '../pages/workshop/WorkshopVehiclesPage';
 import { WorkshopWorkOrdersPage } from '../pages/workshop/WorkshopWorkOrdersPage';
 import { WorkshopMaintenancePage } from '../pages/workshop/WorkshopMaintenancePage';
@@ -22,7 +24,7 @@ import { WorkshopDiagnosticsPage } from '../pages/workshop/WorkshopDiagnosticsPa
 import { WorkshopSettingsPage } from '../pages/workshop/WorkshopSettingsPage';
 
 // Owner Pages
-import { OwnerOverviewPage } from '../pages/owner/OwnerOverviewPage';
+const OwnerOverviewPage = lazy(() => import('../pages/owner/OwnerOverviewPage').then((module) => ({ default: module.OwnerOverviewPage })));
 import { OwnerGaragePage } from '../pages/owner/OwnerGaragePage';
 import { OwnerVehicleDetailPage } from '../pages/owner/OwnerVehicleDetailPage';
 import { OwnerMaintenancePage } from '../pages/owner/OwnerMaintenancePage';
@@ -63,11 +65,11 @@ export const router = createBrowserRouter([
     element: <PassportPublicPage />,
   },
 
-  // Workshop Portal Routes
+  // Protected portal routes
   {
-    path: '/workshop',
-    element: <WorkshopLayout />,
-    children: [
+    element: <ProtectedRoute />,
+    children: [{
+      path: '/workshop', element: <WorkshopLayout />, children: [
       {
         index: true,
         element: <WorkshopOverviewPage />,
@@ -92,14 +94,9 @@ export const router = createBrowserRouter([
         path: 'settings',
         element: <WorkshopSettingsPage />,
       },
-    ],
-  },
-
-  // Owner Portal Routes
-  {
-    path: '/owner',
-    element: <OwnerLayout />,
-    children: [
+      ],
+    }, {
+      path: '/owner', element: <OwnerLayout />, children: [
       {
         index: true,
         element: <OwnerOverviewPage />,
@@ -124,7 +121,8 @@ export const router = createBrowserRouter([
         path: 'passport',
         element: <OwnerPassportPage />,
       },
-    ],
+      ],
+    }],
   },
 
   // 404 Route
