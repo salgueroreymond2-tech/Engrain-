@@ -1,41 +1,126 @@
-# Base de datos
+# Engrain RAG
 
-## Motor y acceso
+Catalog schema entities, relations and constraints are documented in [CATALOG_DATABASE.md](CATALOG_DATABASE.md); data coverage and source rights are in [CATALOG_COVERAGE.md](CATALOG_COVERAGE.md).
 
-MySQL 8+ es el motor requerido. Prisma usa `DATABASE_URL` con formato:
+La migracion `20261122010000_engrain_rag` agrega `KnowledgeDocument`, `DocumentChunk`, `DocumentEmbedding`, `AIConversation`, `AIMessage`, `AIQueryLog` y `AIResponseSource`. El índice GIN `document_chunks_content_fts_idx` usa `to_tsvector('simple', content)` para la recuperación inicial en PostgreSQL/Supabase.
+
+- `KnowledgeDocument` delimita scope (`PLATFORM`, `ORGANIZATION`, `VEHICLE`), autor, procedencia, hash de contenido, método de extracción y señales de inyección.
+- `DocumentChunk` es la unidad de búsqueda y cita; conserva orden, hash y estimación de tokens.
+- `DocumentEmbedding` permite vectores JSON futuros calculados localmente; el MVP lo mantiene vacío, sin motor vectorial separado.
+- `AIConversation`/`AIMessage` separan conversación de usuario y respuesta del asistente. `AIResponseSource` enlaza cada respuesta con chunks/documentos/registros que la respaldan.
+- `AIQueryLog` audita sin persistir la pregunta en claro: usa SHA-256, conteos, proveedor, latencia y estado.
+
+# Datos externos de vehiculos
+
+La migracion `20261121220000_external_vehicle_data` agrega `ExternalDataProvider`, `ExternalProviderCredential`, `VehicleExternalQuery`, `VehicleExternalRecord`, `VehicleTaxRecord`, `VehicleInsuranceRecord`, `VehicleInspectionRecord`, `VehicleTrafficRecord`, `VehicleRegistryRecord`, `VehicleLegalRecord` y `ExternalVerificationLog`.
+
+- Cada consulta pertenece al solicitante, puede referir a un vehiculo y mantiene placa normalizada, proveedores, metodo, estado y tiempo.
+- Cada resultado pertenece a consulta y proveedor, preserva tipo, referencia, payload, vigencia y `isSimulated`.
+- Las filas especializadas normalizan impuesto, seguro, inspeccion, transito y registro/legal sin almacenar datos personales de titularidad.
+- `ExternalProviderCredential.secretCiphertext` acepta solo secretos cifrados; el texto plano no forma parte del esquema ni de las respuestas HTTP.
+- La procedencia puede ser `AUTHORIZED_API`, `MANUAL_PORTAL`, `MANUAL_DOCUMENT` o `MOCK`. Un documento, URL o hash no certifica un hecho externo.
+
+# Base de datos PostgreSQL (Supabase) y Prisma
+
+ENGRAIN usa **PostgreSQL administrado por Supabase** a través de Prisma ORM. El modelo está en `backend/prisma/schema.prisma`; las migraciones se generan y revisan en `backend/prisma/migrations/`.
 
 ```text
-mysql://USUARIO:CONTRASENA@HOST:3306/engrain
+DATABASE_URL="postgresql://...?[sslmode=require]"
 ```
 
-## Convenciones
-
-- Las tablas se modelan en singular mediante Prisma y las claves primarias son `String @id @default(cuid())`.
-- Todas las entidades auditables tienen `createdAt` y `updatedAt`.
-- Las fechas de negocio usan `DateTime`; la API las representa como ISO 8601 UTC.
-- VIN se almacena normalizado en mayúsculas y es único.
-- Los datos flexibles de OBD2 y pasaporte se almacenan en columnas JSON para el MVP; campos consultados frecuentemente deberán normalizarse antes de escalar.
-
-## Entidades del MVP
-
-| Entidad | Responsabilidad |
-| --- | --- |
-| User | Cuenta, rol global y credencial protegida. |
-| Vehicle | Vehículo y propietario actual. |
-| Workshop / WorkshopMember | Taller y membresías con roles del taller. |
-| WorkOrder | Orden de trabajo asociada a vehículo y taller. |
-| Maintenance | Mantenimiento programado o realizado. |
-| Evidence | Archivo o enlace verificable de un evento. |
-| Diagnostic | Resultado OBD2 o diagnóstico manual. |
-| ConversationMessage | Interacción trazable con el asistente IA. |
-| Notification | Evento visible para un usuario. |
-| Passport | Configuración y estado de un pasaporte compartible. |
-
-## Operación local
+## Aplicación local
 
 ```bash
+cp backend/.env.example backend/.env
+npm install
 npm run db:generate
-npm run db:migrate -- --name init
+npm run db:migrate
+npm run db:seed
 ```
 
-No se sube `backend/.env`. Para cada cambio de modelo se debe crear una migración revisable y actualizar este documento y el contrato si afecta una representación pública.
+Para un entorno desplegado se usa `npm --prefix backend run prisma:deploy`; nunca `migrate dev` en producción. En una red IPv4, usar la URL **Session pooler** de Supabase con `sslmode=require`; reservar la URL directa para migraciones cuando sea accesible. El seeder sólo contiene datos ficticios y es idempotente sobre sus correos, VIN, tax IDs, número de serie y referencia de orden.
+
+## Diseño y aislamiento
+
+```text
+User ──< OrganizationMember >── Organization ──1 Workshop
+  │                 │                           │
+  │                 └──── acceso por organización│
+  ├──< VehicleOwnership >── Vehicle ──< VehicleAccessGrant >── User / Organization / Workshop
+  │                              │
+  │                              ├──< DiagnosticScan ──< DiagnosticTroubleCode
+  │                              ├──< WorkOrder ──< MaintenanceRecord ──< Procedures / Parts / Evidence
+  │                              ├──< MaintenanceSchedule / VehicleMileageLog / VehicleTransfer
+  │                              └──< VehiclePassport
+  └──< AuthSession / AuditLog / Notification
+```
+
+- Un historial técnico pertenece a `Vehicle`, nunca a un propietario. Un cambio de `VehicleOwnership` no borra ni traslada diagnósticos, mantenimientos, evidencias u órdenes.
+- Sólo los `VehicleOwnership` con `isCurrent=true` representan el dueño vigente. La aplicación cambia la titularidad dentro de una transacción antes de insertar la nueva fila.
+- `VehicleAccessGrant` usa `targetKey` único por vehículo para hacer idempotente la concesión a un usuario, organización o taller. La aplicación exige exactamente un destinatario.
+- Un empleado de taller debe ser `OrganizationMember` activo de la organización del taller **y** existir un grant activo/no expirado. El mero rol `MECHANIC` no concede visibilidad.
+- `VehiclePassport` compartible requiere token único, estado activo y no expirado; sólo contiene un snapshot explícitamente autorizado.
+
+## Entidades
+
+| Tabla PostgreSQL | Modelo Prisma | Finalidad |
+| --- | --- | --- |
+| `users` | `User` | Identidad, rol global, hash bcrypt y estado. |
+| `auth_sessions` | `AuthSession` | Hash de refresh token, revocación y metadatos de sesión. |
+| `organizations` | `Organization` | Tenant de taller, agencia o plataforma. |
+| `organization_members` | `OrganizationMember` | Rol y estado por tenant. |
+| `vehicles` | `Vehicle` | VIN único, ficha estable e identidad del historial. |
+| `vehicle_ownerships` | `VehicleOwnership` | Titularidad temporal e histórica. |
+| `vehicle_access_grants` | `VehicleAccessGrant` | Permiso granular `VIEW`, `SERVICE` o `MANAGE`. |
+| `workshops` | `Workshop` | Perfil operativo 1:1 de una organización taller. |
+| `devices` | `Device` | Adaptador OBD2 vinculado a vehículo/organización. |
+| `diagnostic_scans` | `DiagnosticScan` | Lectura OBD2/manual y payload normalizado. |
+| `diagnostic_trouble_codes` | `DiagnosticTroubleCode` | DTCs únicos por scan. |
+| `work_orders` | `WorkOrder` | Orden trazable de taller con referencia única. |
+| `maintenance_records` | `MaintenanceRecord` | Intervención técnica del vehículo. |
+| `maintenance_service_verifications` | `MaintenanceServiceVerification` | Recibos, corroboraciones, inspecciones, análisis de consistencia y disputas vinculados a un mantenimiento; append-only. |
+| `maintenance_verification_evidence` | `MaintenanceVerificationEvidence` | Vínculos append-only entre verificación y evidencia vehicular. |
+| `vehicle_dispute_evidence` | `VehicleDisputeEvidence` | Evidencia append-only adjunta a una reclamación vehicular. |
+| `service_procedures` | `ServiceProcedure` | Mano de obra/procedimientos del mantenimiento. |
+| `service_parts` | `ServicePart` | Repuestos utilizados. |
+| `service_evidence` | `ServiceEvidence` | Metadatos y hash de evidencia; no binarios. |
+| `maintenance_schedules` | `MaintenanceSchedule` | Próximos servicios por tiempo/kilometraje. |
+| `vehicle_mileage_logs` | `VehicleMileageLog` | Lecturas históricas de kilometraje. |
+| `vehicle_transfers` | `VehicleTransfer` | Transferencia de titularidad pendiente/aceptada. |
+| `vehicle_passports` | `VehiclePassport` | Snapshot y token de compartición externa. |
+| `audit_logs` | `AuditLog` | Registro de acciones sensibles y contexto. |
+| `notifications` | `Notification` | Eventos visibles por usuario. |
+| `decision_records` | `DecisionRecord` | Recomendación de decisión auditable, hash de entrada, proveedor/modelo/latencia y revisión humana. |
+| `ai_model_registry` | `AIModelRegistry` | Proveedor, identificador/versión declarada, finalidad, limitaciones, estado y categorías permitidas. |
+| `ai_decision_logs` | `AIDecisionLog` | Hashes y metadatos minimizados de ejecuciones RAG/Decision Engine; no prompts ni respuestas completas. |
+| `ai_human_reviews` | `AIHumanReview` | Revisión de gobernanza independiente sobre un log de IA. |
+| `risk_registry` | `RiskRegistry` | Riesgos de IA, datos, acceso y terceros con mitigación y riesgo residual. |
+| `data_inventory` | `DataInventory` | Inventario de activos, clasificación, almacenamiento, acceso, receptores y salvaguardas. |
+| `governance_policies` | `GovernancePolicy` | Políticas internas versionadas de acceso, inyección, supervisión y minimización. |
+
+## Integridad y operación
+
+- CUIDs para claves primarias; VIN, email, número de serie, token público, storage key y referencia de orden tienen índices únicos.
+- Las tablas relacionales y rutas de timeline tienen índices por vehículo, organización, estado y fecha.
+- Prisma/PostgreSQL no puede expresar por sí solo todas las reglas de dominio, como un solo `VehicleOwnership.isCurrent` o la regla XOR del grant. Ambas se validan en servicios transaccionales y deben mantenerse cubiertas por pruebas.
+- `ServiceEvidence.storageKey` referencia almacenamiento privado futuro; no almacenar archivos ni secretos dentro de PostgreSQL.
+- Antes de cambiar el esquema: editar `schema.prisma`, generar/revisar una nueva migración, ejecutar `prisma validate`, regenerar el cliente, actualizar este documento y el contrato.
+- `DecisionRecord` no representa una certificación. Conserva una salida de apoyo, la versión de política, el estado de revisión humana y sólo permite la transición terminal `PENDING_REVIEW` a `ACCEPTED` o `REJECTED` mediante servicio autorizado; no hay borrado ordinario.
+- Trust Center usa `AIDecisionLog` como metadato de auditoría, no como copia de historial: guarda hashes de entrada/salida, flags y latencia. La FK a `AIQueryLog` o `DecisionRecord` no permite a IA cambiar esas filas. Las revisiones son aditivas y las rutas administrativas se restringen a `SUPER_ADMIN`.
+
+## Engrain Vehicle Intelligence
+
+La migración `20261122070000_vehicle_intelligence` agrega `VehicleStudy`, `VehicleStudySection`, `VehicleStudySource` y `VehicleStudyShare` sobre PostgreSQL de Supabase. Un estudio identifica el `Vehicle` y el solicitante que lo creó, conserva un hash de la placa consultada y agrega secciones versionadas. La placa no se duplica en `VehicleStudy`; la placa registrada continúa en `Vehicle` y en la consulta externa original.
+
+| Tabla | Responsabilidad |
+| --- | --- |
+| `vehicle_studies` | Estudio por vehículo, estado general, solicitante, hash de placa y marca de simulación. |
+| `vehicle_study_sections` | Instantánea versionada de cada ficha/sección, fecha, fuente, vigencia, estado, procedencia, resultado, advertencias y simulación. La clave única `(studyId, key, version)` mantiene historial por versión. |
+| `vehicle_study_sources` | Observación individual con tipo/ID de entidad original, fuente, método/procedencia, estado, fecha, vigencia, payload, referencias de evidencia y simulación. Conserva discrepancias sin elegir una fuente automáticamente. |
+| `vehicle_study_shares` | Lista de secciones autorizadas asociada uno-a-uno al `VehiclePassport`, con creador y fecha. Estado, revocación y vencimiento se gobiernan desde el pasaporte vinculado. |
+
+Las filas fuente apuntan por `(sourceEntityType, sourceEntityId)` a `VehicleExternalRecord`, `MaintenanceRecord`, `WorkOrder`, `DiagnosticScan`, `VehicleMileageLog` o `Vehicle`; la referencia polimórfica se conserva como metadato y no permite modificar la entidad original. La relación del share con `VehiclePassport` hace que los enlaces públicos actuales de Passport entreguen la vista de Vehicle Intelligence por secciones y respeten la revocación/vigencia existente. Las versiones anteriores se conservan al refrescar una sección; no se sobrescriben datos institucionales ni el historial Engrain.
+
+El modo `MANUAL` filtra entradas simuladas. `SIMULATED` sólo está disponible para `SUPER_ADMIN`, persiste la marca en estudio, sección y fuente y pone una advertencia visible en la vista y el PDF. No se introducen nuevas bases de datos ni extensión vectorial.
+
+La migración `20261122080000_simulated_vehicle_provenance` agrega `Vehicle.isSimulated` y `VehicleStudy.mode` (`MANUAL` o `SIMULATED`). El registro seed `DEMO-001` queda marcado explícitamente como ficticio. `mode` describe qué adaptadores se ejecutaron; `isSimulated` describe si el contenido del estudio contiene datos seed/sintéticos. Un estudio sobre un vehículo ficticio queda marcado y su informe lleva watermark aunque haya usado el flujo `MANUAL`; el modo real filtra observaciones `SIMULATED`.
