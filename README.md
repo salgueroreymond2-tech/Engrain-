@@ -38,8 +38,58 @@ backend/
 
 Consulta la documentación de producto, arquitectura, datos, seguridad y contrato en [`docs/`](docs/PROJECT_CONTEXT.md).
 
-## Engrain Vehicle Triage
+## Integración Jev — System One
 
-El backend incluye un servicio de triage que usa el SDK oficial `@typesafe-ai/sdk` y `jev-latest` para clasificar reportes mediante `choice`, `score` y `noul`. Requiere Node.js 22 o superior. Configura `TYPESAFE_API_KEY` sólo en `backend/.env`; nunca la agregues al frontend. Para llamadas reales se requieren además `TYPESAFE_ENABLED=true` y aprobación `ACTIVE` del modelo en Trust Center. Sin esas condiciones, ante fallos, reportes simulados o señales de prompt injection, se usa fallback local con revisión humana pendiente.
+Engrain usa el modelo probabilístico de decisiones Jev para clasificar reportes y ayudar a priorizar una revisión humana. Una decisión tipada ejecuta varias preguntas sobre el mismo reporte: `choice` elige una categoría, `score` puntúa una escala ordinal y `noul` estima la probabilidad de una respuesta sí/no. Jev no es un diagnóstico mecánico certificado y no confirma reparaciones ni seguridad vial.
 
-Las reglas de seguridad son deterministas y prevalecen sobre urgencias más bajas propuestas por el modelo. Las probabilidades se conservan, incluidos scores fraccionarios. Jev no certifica diagnóstico, reparación ni seguridad vial. Consulta [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) y `GET /docs` para el contrato del frontend.
+### Instalación y configuración
+
+Requiere Node.js 22 o superior y el SDK oficial `@typesafe-ai/sdk` (ya declarado en `backend/package.json`). Copia el archivo de ejemplo y configura la clave sólo en el backend:
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+# Edita backend/.env y define TYPESAFE_API_KEY con tu clave privada
+```
+
+Configuración principal:
+
+```dotenv
+JEV_MODE=auto
+JEV_PROVIDER=typesafe
+TYPESAFE_API_KEY=
+TYPESAFE_MODEL=jev-latest
+JEV_TIMEOUT_MS=5000
+JEV_MIN_CONFIDENCE=0.75
+JEV_ROAD_RISK_THRESHOLD=0.80
+JEV_CRITICAL_URGENCY_THRESHOLD=0.65
+JEV_ALLOW_DEMO_FALLBACK=true
+```
+
+El modelo TypeSafe debe estar aprobado como `ACTIVE` por `SUPER_ADMIN` en Trust Center antes de una solicitud real. Tener una clave configurada no demuestra que la API esté disponible. `GET /api/v1/ai/jev/status` muestra configuración no sensible y `NOT_CHECKED` hasta que haya una llamada real observada; no contacta al proveedor.
+
+### Modos de ejecución
+
+| Configuración | Comportamiento |
+| --- | --- |
+| `JEV_MODE=auto` | Intenta Jev si proveedor, credencial y aprobación están listos. Si no, usa reglas locales únicamente cuando `JEV_ALLOW_DEMO_FALLBACK=true`. |
+| `JEV_MODE=real` | No sustituye una respuesta Jev por demo. Si falta configuración o Jev falla, devuelve `unavailable`, conserva el reporte y lo deja para revisión manual. |
+| `JEV_MODE=demo` | No hace llamadas externas; usa reglas locales deterministas. |
+
+En producción el modo predeterminado es `real` y el fallback queda deshabilitado por defecto. Para publicar una demo, habilita el fallback explícitamente y muestra la etiqueta del resultado. El motor local no inventa `confidence`, `probabilities`, scores ni uso de tokens; esos campos llegan como `null`.
+
+### Prueba local
+
+Inicia la API con `JEV_MODE=demo` (o deja `auto` sin clave en desarrollo), autentícate y guarda el token en `$env:ENGRAIN_TOKEN`:
+
+```powershell
+curl.exe -X POST http://localhost:3000/api/v1/triage-vehicular `
+  -H "Authorization: Bearer $env:ENGRAIN_TOKEN" `
+  -H "Content-Type: application/json" `
+  -d '{"descripcionProblema":"Necesito cambio de aceite y filtros","tipoVehiculo":"automóvil","origenReporte":"PROPIETARIO"}'
+```
+
+La respuesta muestra `execution.mode`, `execution.provider`, `execution.modeReason`, `execution.fallbackSuppressed` e `execution.isSimulated`. Para demo se verá `demo`, `local-rules` y `isSimulated: true`, además de `demoRuleId`; para Jev real se verá `real`, `typesafe` y el modelo informado por la API. Si el fallback está apagado, `unavailable` deja el reporte para revisión sin inventar una clasificación; `fallbackSuppressed` explica que las reglas locales no se ejecutaron. Todos los resultados exigen revisión humana y las reglas de seguridad pueden elevar una alerta sin importar la salida del modelo.
+
+OpenRouter y Vercel AI Gateway quedan como opciones futuras. Sus claves (`OPENROUTER_API_KEY` y `AI_GATEWAY_API_KEY`) son distintas y todavía no hay adaptadores activos; no se aceptan como credenciales de TypeSafe ni se reportan como proveedores disponibles. DeepSeek y los agentes existentes mantienen su flujo independiente.
+
+La referencia completa está en [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md), Swagger en `/docs` y el estado de validación en [`docs/BACKEND_PROGRESS.md`](docs/BACKEND_PROGRESS.md).

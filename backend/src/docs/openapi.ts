@@ -170,6 +170,49 @@ export const openapiDocument = {
         },
         description: "OBD2 is a declared source, not proof of a physical device connection. SIMULADOR is marked as simulated and is rejected in production."
       },
+      VehicleTriageOutput: {
+        type: "object",
+        required: ["execution", "evaluation", "policies", "audit"],
+        properties: {
+          execution: {
+            type: "object", required: ["mode", "provider", "model", "modeReason", "fallbackSuppressed", "isSimulated", "status"],
+            properties: {
+              mode: { type: "string", enum: ["real", "demo", "unavailable"] },
+              provider: { type: "string", nullable: true, enum: ["typesafe", "local-rules", null] },
+              model: { type: "string", nullable: true, example: "jev-latest" },
+              modeReason: { type: "string", example: "missing_credentials" },
+              fallbackSuppressed: { type: "boolean", description: "True when auto mode did not run local demo rules because fallback is disabled." },
+              isSimulated: { type: "boolean" },
+              status: { type: "string", enum: ["COMPLETED", "SIMULATED", "NOT_EXECUTED"] }
+            }
+          },
+          evaluation: {
+            type: "object",
+            properties: {
+              tipoMantenimiento: { type: "string", enum: ["preventivo", "correctivo_menor", "correctivo_critico", "garantia_inspeccion", "informacion_insuficiente"] },
+              maintenanceConfidence: { type: "number", nullable: true },
+              maintenanceProbabilities: { type: "object", nullable: true, additionalProperties: { type: "number" } },
+              nivelUrgencia: { type: "string", nullable: true, enum: ["baja_programable", "media_requiere_revision", "alta_revision_prioritaria", "critica_no_circular", null] },
+              urgencyScore: { type: "number", nullable: true, description: "Fracción original de Jev; siempre null para reglas locales." },
+              urgencyProbabilities: { type: "object", nullable: true, additionalProperties: { type: "number" } },
+              riesgoSeguridadVial: { type: "number", nullable: true },
+              requiereGrua: { type: "number", nullable: true },
+              uncertaintyReason: { type: "string", nullable: true },
+              demoRuleId: { type: "string", nullable: true }
+            }
+          },
+          policies: { type: "object", properties: { requiereRevisionAsesor: { type: "boolean", example: true }, alertaSeguridadVial: { type: "boolean" }, fallbackManual: { type: "boolean" }, flags: { type: "array", items: { type: "string" } }, warnings: { type: "array", items: { type: "string" } } } },
+          audit: { type: "object", properties: { evaluationId: { type: "string" }, timestamp: { type: "string", format: "date-time" }, requestHash: { type: "string" } } }
+        },
+        description: "Single contract for real, local-demo and unavailable provider states. Demo never fabricates confidence or probability values."
+      },
+      VehicleTriageApiResponse: {
+        type: "object",
+        properties: {
+          success: { type: "boolean", example: true },
+          data: { type: "object", properties: { evaluation: { $ref: "#/components/schemas/VehicleTriageOutput" } } }
+        }
+      },
       VehicleTriageReviewInput: {
         type: "object",
         required: ["outcome", "rationale"],
@@ -246,6 +289,7 @@ export const openapiDocument = {
     "/vehicles/{id}/rag/questions": { post: { tags: ["Engrain RAG"], security: bearer, summary: "Ask a read-only question over authorized vehicle history and knowledge", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RagQuestionInput" } } } }, responses: { "200": { description: "Evidence-grounded answer with citations and limitations" }, ...standardErrors } } },
     "/vehicles/{id}/rag/conversations": { get: { tags: ["Engrain RAG"], security: bearer, summary: "List caller-owned RAG conversations for an authorized vehicle", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Conversation summaries" }, ...standardErrors } } },
     "/ai/agents": { get: { tags: ["Engrain AI Agents"], security: bearer, summary: "List agents available to the authenticated role", responses: { "200": { description: "Specialists, capabilities and role-filtered availability" }, ...standardErrors } } },
+    "/ai/jev/status": { get: { tags: ["Vehicle Triage"], security: bearer, summary: "Read non-sensitive Jev mode, configuration and last observed connection status; does not call the provider", responses: { "200": { description: "Configured mode/provider, credential-present boolean, Trust Center model status, and NOT_CHECKED until a real request succeeds or fails" }, ...standardErrors } } },
     "/ai/chat": { post: { tags: ["Engrain AI Agents"], security: bearer, summary: "Route an authorized question through a read-only specialized agent", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AgentChatInput" } } } }, responses: { "200": { description: "Validated response, authorized citations, agent, tool audit, token usage and human-review status", content: { "application/json": { schema: { type: "object" } }, "text/event-stream": { schema: { type: "string", example: "event: result\\ndata: {\\\"success\\\":true,\\\"data\\\":{...}}\\n\\nevent: done\\ndata: [DONE]\\n\\n" } } } }, "429": { description: "Per-user and per-IP in-memory rate limit" }, ...standardErrors } } },
     "/ai/conversations": { get: { tags: ["Engrain AI Agents"], security: bearer, summary: "List only caller-owned conversations with currently authorized contexts", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 30 } }], responses: { "200": { description: "Accessible conversation summaries" }, ...standardErrors } } },
     "/ai/conversations/{id}": { get: { tags: ["Engrain AI Agents"], security: bearer, summary: "Read an owned conversation after rechecking vehicle and organization permissions", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Conversation metadata" }, ...standardErrors } } },
@@ -259,7 +303,7 @@ export const openapiDocument = {
       get: { tags: ["Decision Engine"], security: bearer, summary: "List authorized vehicle decision records", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Decision records" }, ...standardErrors } }
     },
     "/triage-vehicular": {
-      post: { tags: ["Vehicle Triage"], security: bearer, summary: "Evaluate a vehicle problem report through Jev when enabled and approved, preserving deterministic warnings and a manual fallback", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleTriageInput" } } } }, responses: { "201": { description: "Persisted triage evaluation with model probabilities, policy flags, provenance, audit hash and pending human review" }, "429": { description: "12 report requests per user per hour" }, ...standardErrors } },
+      post: { tags: ["Vehicle Triage"], security: bearer, summary: "Evaluate a vehicle report with Jev or the explicitly labeled local demo, then apply deterministic policy", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleTriageInput" } } } }, responses: { "201": { description: "Persisted evaluation using the shared contract", content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleTriageApiResponse" } } } }, "429": { description: "12 report requests per user per hour" }, ...standardErrors } },
     },
     "/triage-vehicular/{id}": { get: { tags: ["Vehicle Triage"], security: bearer, summary: "Read a triage after checking vehicle, workshop organization or reporter access", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Original report, Jev/fallback classification, exact probability distributions, deterministic warnings and append-only review history" }, ...standardErrors } } },
     "/triage-vehicular/{id}/review": { post: { tags: ["Vehicle Triage"], security: bearer, summary: "Append a review by a workshop administrator or authorized mechanic; never changes the original model result", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleTriageReviewInput" } } } }, responses: { "200": { description: "Review recorded in AIHumanReview and audit history" }, ...standardErrors } } },

@@ -8,6 +8,11 @@ export const createVehicleTriage: RequestHandler = asyncHandler(async (request, 
   response.status(201).json({ success: true, data: { evaluation } });
 });
 
+export const getJevExecutionStatus: RequestHandler = asyncHandler(async (_request, response) => {
+  const status = await vehicleTriageService.getExecutionStatus();
+  response.status(200).json({ success: true, data: { jev: status } });
+});
+
 export const getVehicleTriage: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   const evaluation = await vehicleTriageService.get(id, response.locals.auth!);

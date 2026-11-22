@@ -8,8 +8,10 @@ const jevResult = (overrides: Partial<JevTriageResult> = {}): JevTriageResult =>
   provider: "TYPESAFE", model: "jev-latest", modelVersion: "provider-version-not-disclosed",
   maintenanceType: "preventivo", maintenanceConfidence: 0.92,
   maintenanceProbabilities: { preventivo: 0.92, correctivo_menor: 0.02, correctivo_critico: 0.01, garantia_inspeccion: 0.02, informacion_insuficiente: 0.03 },
+  urgencyClass: "baja_programable",
   urgencyScore: 0.2, urgencyConfidence: 0.8, urgencyProbabilities: { "0": 0.9, "1": 0.06, "2": 0.03, "3": 0.01 },
   roadSafetyRisk: 0.05, towingProbability: 0.02, usage: { inputTokens: 120, outputTokens: 50 },
+  uncertaintyReason: null, demoRuleId: null,
   ...overrides
 });
 
@@ -28,6 +30,12 @@ describe("VehicleTriagePolicyService", () => {
     expect(result.maintenanceType).toBe("CORRECTIVE_CRITICAL");
     expect(result.safetyAlert).toBe(true);
     expect(result.flags).toContain("EXPLICIT_CRITICAL_SYMPTOM_REQUIRES_REVIEW");
+  });
+
+  it("does not let a negated phrase cancel a separate explicit critical symptom", () => {
+    const result = policy.evaluate(report("No reporta fallas en los frenos, pero el pedal de freno no responde correctamente"), jevResult());
+    expect(result.safetyAlert).toBe(true);
+    expect(result.maintenanceType).toBe("CORRECTIVE_CRITICAL");
   });
 
   it("requires human review below the configured confidence threshold", () => {

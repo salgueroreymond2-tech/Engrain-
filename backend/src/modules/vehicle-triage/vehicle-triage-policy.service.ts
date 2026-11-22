@@ -1,5 +1,5 @@
 import { env } from "../../config/env";
-import type { JevTriageResult } from "./type-safe-jev.provider";
+import type { VehicleDecisionResult } from "./vehicle-decision-provider";
 
 export type TriagePolicyInput = {
   descripcionProblema: string;
@@ -21,17 +21,21 @@ export type TriagePolicyResult = {
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
 
 const criticalSignalPatterns = [
-  /\b(?:no frena|perdida (?:total )?(?:de )?frenad[oa]|falla(?:n)? (?:los )?frenos|pedal (?:de freno )?(?:se va al fondo|esponjoso)|fuga de liquido de frenos)\b/,
+  /\b(?:no frena|perdida (?:total )?(?:de )?frenad[oa]|falla(?:n)? (?:los )?frenos?|frenos? no responde|pedal (?:de freno )?(?:no responde|sin respuesta|no funciona|se va al fondo|esponjoso)|fuga de liquido de frenos)\b/,
   /\b(?:direccion (?:no responde|fallando|bloqueada)|volante bloqueado|perdida de control de direccion)\b/,
   /\b(?:incendio|fuego en (?:el )?(?:motor|vehiculo)|llamas|humo denso (?:del|en el) (?:motor|vehiculo))\b/,
-  /\b(?:sobrecalentamiento (?:grave|severo)|sobrecalienta(?:se)? (?:gravemente|de forma grave|mucho)|temperatura (?:del motor )?(?:en zona roja|critica)|vapor abundante (?:del|en el) motor)\b/
+  /\b(?:sobrecalentamiento (?:grave|severo)|(?:senales? graves? de )?sobrecalentamiento|sobrecalienta(?:se)? (?:gravemente|de forma grave|mucho)|temperatura (?:del motor )?(?:en zona roja|critica)|vapor abundante (?:del|en el) motor)\b/
 ];
 const negativeContext = /\b(?:no (?:presenta|reporta|menciona|describe|tiene)(?: sintomas? de| indicios de| que)?|sin (?:problemas?|fallas?|indicadores?) (?:en|de)|niega(?: que)?|descarta(?: que)?)\b/;
 const safetyTerms = /\b(?:frenos?|frenado|direccion|volante|incendio|fuego|humo|sobrecalentamiento|temperatura del motor)\b/;
 
 export const detectCriticalSafetySignals = (input: TriagePolicyInput): { critical: boolean; ambiguous: boolean } => {
   const text = normalize([input.descripcionProblema, ...input.sintomas, input.observacionesMecanico ?? ""].join(". "));
-  const sentences = text.split(/[.!?;\n]+/).map((sentence) => sentence.trim()).filter(Boolean);
+  const sentences = text
+    .split(/[.!?;\n]+/)
+    .flatMap((sentence) => sentence.split(/[,;]+|\b(?:pero|aunque|sin embargo)\b/))
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
   let critical = false;
   let ambiguous = false;
 
@@ -44,33 +48,34 @@ export const detectCriticalSafetySignals = (input: TriagePolicyInput): { critica
   return { critical, ambiguous };
 };
 
-const maintenanceTypeMap: Record<JevTriageResult["maintenanceType"], TriagePolicyResult["maintenanceType"]> = {
+const maintenanceTypeMap: Record<VehicleDecisionResult["maintenanceType"], TriagePolicyResult["maintenanceType"]> = {
   preventivo: "PREVENTIVE",
   correctivo_menor: "CORRECTIVE_MINOR",
   correctivo_critico: "CORRECTIVE_CRITICAL",
   garantia_inspeccion: "WARRANTY_INSPECTION",
   informacion_insuficiente: "INSUFFICIENT_INFORMATION"
 };
-const mapMaintenanceType = (type: JevTriageResult["maintenanceType"]): TriagePolicyResult["maintenanceType"] => maintenanceTypeMap[type];
+const mapMaintenanceType = (type: VehicleDecisionResult["maintenanceType"]): TriagePolicyResult["maintenanceType"] => maintenanceTypeMap[type];
 
 export class VehicleTriagePolicyService {
-  evaluate(input: TriagePolicyInput, jev: JevTriageResult | null): TriagePolicyResult {
+  evaluate(input: TriagePolicyInput, jev: VehicleDecisionResult | null): TriagePolicyResult {
     const flags: string[] = [];
     const warnings: string[] = [];
     const safety = detectCriticalSafetySignals(input);
-    const criticalUrgencyProbability = jev?.urgencyProbabilities["3"] ?? 0;
+    const criticalUrgencyProbability = jev?.urgencyProbabilities?.["3"] ?? 0;
     const roadRisk = jev?.roadSafetyRisk ?? 0;
     const insufficient = input.descripcionProblema.trim().length < 12 && input.sintomas.length === 0 && input.codigosOBD.length === 0 && !input.observacionesMecanico?.trim();
     let maintenanceType = jev ? mapMaintenanceType(jev.maintenanceType) : "INSUFFICIENT_INFORMATION";
     let safetyAlert = false;
 
     if (!jev) flags.push("MANUAL_FALLBACK_REQUIRES_CLASSIFICATION");
-    if (jev && jev.maintenanceConfidence < env.TYPESAFE_MIN_CONFIDENCE) flags.push("LOW_MODEL_CONFIDENCE");
-    if (roadRisk >= env.TYPESAFE_ROAD_RISK_THRESHOLD) {
+    if (jev?.provider === "RULE_BASED") flags.push("LOCAL_DEMO_RESULT_REQUIRES_REVIEW");
+    if (jev?.provider === "TYPESAFE" && jev.maintenanceConfidence !== null && jev.maintenanceConfidence < env.JEV_MIN_CONFIDENCE) flags.push("LOW_MODEL_CONFIDENCE");
+    if (jev?.roadSafetyRisk !== null && jev?.roadSafetyRisk !== undefined && roadRisk >= env.JEV_ROAD_RISK_THRESHOLD) {
       safetyAlert = true;
       flags.push("ROAD_SAFETY_RISK_THRESHOLD_EXCEEDED");
     }
-    if (jev && criticalUrgencyProbability >= env.TYPESAFE_CRITICAL_URGENCY_THRESHOLD) {
+    if (jev?.provider === "TYPESAFE" && jev.urgencyProbabilities && criticalUrgencyProbability >= env.JEV_CRITICAL_URGENCY_THRESHOLD) {
       safetyAlert = true;
       flags.push("CRITICAL_URGENCY_PROBABILITY_THRESHOLD_EXCEEDED");
     }
@@ -80,7 +85,7 @@ export class VehicleTriagePolicyService {
       flags.push("EXPLICIT_CRITICAL_SYMPTOM_REQUIRES_REVIEW");
     }
     if (safety.ambiguous) flags.push("SAFETY_SYMPTOM_CONTEXT_REQUIRES_REVIEW");
-    if (insufficient) {
+    if (insufficient || jev?.maintenanceType === "informacion_insuficiente") {
       maintenanceType = "INSUFFICIENT_INFORMATION";
       flags.push("INSUFFICIENT_REPORT_DATA");
       warnings.push("Agrega síntomas observables, códigos OBD2 o detalles del problema para orientar la revisión.");
@@ -99,7 +104,7 @@ export class VehicleTriagePolicyService {
             ? "Canaliza la solicitud a revisión de garantía o inspección por personal autorizado."
             : "Solicita una revisión profesional y confirma la clasificación con personal autorizado.";
 
-    return { maintenanceType, requiresHumanReview: true, safetyAlert, recommendedAction, flags, warnings, urgencyCriticalProbability: jev ? criticalUrgencyProbability : null };
+    return { maintenanceType, requiresHumanReview: true, safetyAlert, recommendedAction, flags, warnings, urgencyCriticalProbability: jev?.provider === "TYPESAFE" && jev.urgencyProbabilities ? criticalUrgencyProbability : null };
   }
 }
 

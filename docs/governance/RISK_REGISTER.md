@@ -46,6 +46,8 @@ Consultar la evaluación detallada, supuestos, controles y límites en `docs/sec
 | Síntoma crítico rebajado por urgencia baja | Media | Crítico | Reglas independientes para frenos, dirección, fuego y sobrecalentamiento | Detector textual no cubre todos los casos ni sustituye a un técnico. Parcial. |
 | Datos personales o prompt injection enviados al proveedor | Media | Alto | Autorización, redacción PII, bloqueo de inyección/SIMULATED, clave de servidor, modelo PENDING_REVIEW | Datos personales no estructurados pueden no detectarse; proveedor pendiente. Parcial. |
 | Timeout, 429 o solicitud duplicada | Media | Medio | Una llamada, timeout, reintentos SDK desactivados, snapshot y fallback | Fallback no sustituye a revisión; costo real no medido. Parcial. |
+| Resultado local confundido con respuesta real de Jev | Media | Alto | Contrato con `execution.mode/provider/isSimulated`, `model` y métricas Jev nulas en demo, etiqueta explícita, modos `real`/`demo`/`auto`, `UNAVAILABLE` sin sustitución silenciosa | El cliente puede ignorar las etiquetas; requiere integración frontend y pruebas de usabilidad. Parcial. |
+| Clave configurada se confunde con conexión funcional | Media | Medio | `/ai/jev/status` dice `NOT_CHECKED` hasta una llamada real observada; no expone clave | El estado de conexión se mantiene sólo en memoria por proceso y puede perderse al reiniciar. Parcial. |
 | Revisión sobrescribe salida inicial | Baja | Alto | Salida original persistida; revisiones añadidas a AIHumanReview/AuditLog | Administrador de BD puede reescribir; no hay ancla WORM externa. Parcial. |
 
 Probabilidades cualitativas, no estadísticas. La conexión real queda pendiente de credencial y modelo aprobado; fallback local nunca se presenta como Jev.

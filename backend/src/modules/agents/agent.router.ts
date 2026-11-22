@@ -7,6 +7,7 @@ import { AppError } from "../../shared/errors/app-error";
 import { agentConversationIdSchema, agentConversationListSchema, agentChatSchema } from "./agent.schemas";
 import { consumeAgentRateLimit } from "./agent-rate-limit";
 import { chatWithAgent, getConversation, getConversationMessages, listAgents, listConversations } from "./agent.controller";
+import { getJevExecutionStatus } from "../vehicle-triage/vehicle-triage.controller";
 
 export const agentRouter = Router();
 const agentRateLimit: RequestHandler = (request, response, next) => {
@@ -20,6 +21,7 @@ const agentRateLimit: RequestHandler = (request, response, next) => {
 
 agentRouter.use(authenticate);
 agentRouter.get("/agents", listAgents);
+agentRouter.get("/jev/status", getJevExecutionStatus);
 agentRouter.post("/chat", agentRateLimit, validate(agentChatSchema), chatWithAgent);
 agentRouter.get("/conversations", validate(agentConversationListSchema, "query"), listConversations);
 agentRouter.get("/conversations/:id/messages", validate(agentConversationIdSchema, "params"), getConversationMessages);

@@ -519,6 +519,15 @@ describeSupabase("Supabase trust integration", () => {
 
   it("persists Jev triage fallback, enforces vehicle access, and appends workshop corrections", async () => {
     const [owner, mechanic, outsider] = await Promise.all([login("owner@engrain.test"), login("mechanic@engrain.test"), login("sales@engrain.test")]);
+    const status = await request(app).get("/api/v1/ai/jev/status").set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(status.body.data.jev).toMatchObject({
+      provider: "typesafe",
+      credentialsConfigured: expect.any(Boolean),
+      modelApprovalStatus: expect.any(String),
+      availability: expect.stringMatching(/^(NOT_CHECKED|AVAILABLE|UNAVAILABLE)$/)
+    });
+    expect(status.body.data.jev).not.toHaveProperty("apiKey");
+    expect(status.body.data.jev).not.toHaveProperty("secret");
     const mechanicUser = await prisma.user.findUniqueOrThrow({ where: { email: "mechanic@engrain.test" }, select: { id: true } });
     const membership = await prisma.organizationMember.findFirstOrThrow({
       where: { userId: mechanicUser.id, status: "ACTIVE", organization: { type: "WORKSHOP", isActive: true } },
@@ -542,6 +551,9 @@ describeSupabase("Supabase trust integration", () => {
       const evaluation = created.body.data.evaluation;
       expect(evaluation).toMatchObject({
         vehicleId, classification: { provider: "RULE_BASED", model: "engrain-triage-rules-v1" },
+        execution: { mode: "demo", provider: "local-rules", model: null, modeReason: "missing_credentials", isSimulated: true, status: "SIMULATED" },
+        evaluation: { tipoMantenimiento: "preventivo", maintenanceConfidence: null, maintenanceProbabilities: null, urgencyScore: null, urgencyProbabilities: null },
+        policies: { requiereRevisionAsesor: true, fallbackManual: true },
         fallback: { used: true, reason: "MISSING_CREDENTIALS" }, review: { status: "PENDING_HUMAN_REVIEW" }
       });
 
@@ -559,6 +571,9 @@ describeSupabase("Supabase trust integration", () => {
 
       const row = await prisma.vehicleTriageEvaluation.findUniqueOrThrow({ where: { id: evaluation.id }, include: { decisionLog: true } });
       expect(row.provider).toBe("RULE_BASED");
+      expect(row.executionMode).toBe("DEMO");
+      expect(row.model).toBeNull();
+      expect(row.isSimulated).toBe(false);
       expect(row.manualFallback).toBe(true);
       expect(row.decisionLog?.inputHash).toMatch(/^[a-f0-9]{64}$/);
       expect(await prisma.auditLog.findFirst({ where: { entityType: "VehicleTriageEvaluation", entityId: evaluation.id } })).not.toBeNull();
