@@ -1,5 +1,5 @@
 // Work Order router
-// @ts-nocheck
+import { Router } from "express";
 import { authenticate, authorize } from "../../middlewares/authenticate";
 import { validate } from "../../middlewares/validate";
 import {

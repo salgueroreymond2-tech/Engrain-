@@ -1,13 +1,15 @@
-import { PrismaClient as LegacyPrismaClient } from "@prisma/client";
-
+import type { PrismaClient as LegacyPrismaClient } from "@prisma/client";
+import { PrismaClient as ServiceVerificationPrismaClient } from "../../generated/service-verification-client";
 
 import { env } from "../config/env";
 
 const globalForPrisma = globalThis as unknown as { prisma?: LegacyPrismaClient; prismaSchemaVersion?: string };
 
-const runtimePrisma = new LegacyPrismaClient({
-  log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"]
-});
+const runtimePrisma = globalForPrisma.prismaSchemaVersion === "service-verification-v1"
+  ? globalForPrisma.prisma as unknown as ServiceVerificationPrismaClient
+  : new ServiceVerificationPrismaClient({
+    log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"]
+  });
 
 // The runtime client is generated from the complete current schema. The legacy
 // export preserves existing module type contracts until the standard client can
