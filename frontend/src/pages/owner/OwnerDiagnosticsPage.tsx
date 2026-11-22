@@ -12,8 +12,8 @@ import { useToast } from '../../hooks/useToast';
 export const OwnerDiagnosticsPage: React.FC = () => {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
-  const { success } = useToast();
+  const [isScanning] = useState(false);
+  const { error: toastError } = useToast();
 
   useEffect(() => {
     const load = async () => {
@@ -30,11 +30,15 @@ export const OwnerDiagnosticsPage: React.FC = () => {
   }, []);
 
   const handleSimulateSync = () => {
+    toastError('Hardware no conectado', 'No hay un puente físico OBD2 habilitado. Los datos visibles son históricos o simulados.');
+    return;
+    /*
     setIsScanning(true);
     setTimeout(() => {
       setIsScanning(false);
       success('Sincronización completada', 'Adaptador OBD2 en línea y datos actualizados.');
     }, 1200);
+    */
   };
 
   return (
@@ -50,7 +54,7 @@ export const OwnerDiagnosticsPage: React.FC = () => {
             onClick={handleSimulateSync}
             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
           >
-            Sincronizar Adaptador OBD2
+            Conectar adaptador OBD2
           </Button>
         }
       />
@@ -59,6 +63,9 @@ export const OwnerDiagnosticsPage: React.FC = () => {
         <PageLoading message="Sincronizando con sensor vehicular..." />
       ) : (
         <div className="space-y-6">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
+            No hay una conexión OBD2 física habilitada en este navegador. Las simulaciones del backend están separadas y marcadas como demo.
+          </div>
           {/* Health summary card */}
           <div className="p-5 rounded-2xl bg-gradient-to-r from-trust/15 via-graphite-800 to-carbon border border-trust/40 flex items-center justify-between">
             <div className="flex items-center gap-3.5">
@@ -66,7 +73,7 @@ export const OwnerDiagnosticsPage: React.FC = () => {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-white">Estado General: Excelente</h3>
+                <h3 className="text-base font-bold text-white">Resumen del último registro</h3>
                 <p className="text-xs text-graphite-300">
                   Luz Check Engine: <span className="text-trust font-bold">Apagada</span> • Todos los monitores de emisiones aprobados.
                 </p>

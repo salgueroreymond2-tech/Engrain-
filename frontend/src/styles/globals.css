@@ -21,7 +21,19 @@
     font-family: 'Manrope', 'Inter', system-ui, sans-serif;
     letter-spacing: -0.02em;
   }
+
+  :focus-visible { outline: 3px solid #08BFAE; outline-offset: 3px; }
+  html[data-text-size='small'] { font-size: 93.75%; }
+  html[data-text-size='large'] { font-size: 112.5%; }
+  html[data-text-size='xlarge'] { font-size: 125%; }
+  html[data-high-contrast] body { filter: contrast(1.18); }
+  html[data-color-vision] .text-red-500, html[data-color-vision] .text-green-500 { text-decoration: underline; }
+  html[data-reduce-motion] *, html[data-reduce-motion] *::before, html[data-reduce-motion] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+.skip-link { position: fixed; left: 1rem; top: -4rem; z-index: 100; padding: .75rem 1rem; border-radius: .5rem; background: #222A2E; color: white; font-weight: 700; }
+.skip-link:focus { top: 1rem; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 
 @layer components {
   .eyebrow { @apply text-xs font-bold uppercase tracking-[.2em] text-primary; }

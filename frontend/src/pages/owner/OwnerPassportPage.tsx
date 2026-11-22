@@ -24,6 +24,7 @@ import { Vehicle } from '../../types/vehicle';
 import { PassportVisibility, PassportStatus } from '../../types/passport';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { demoLinkStore } from '../../services/demoLinkStore';
+import { QrScanner } from '../../components/qr/QrScanner';
 
 export const OwnerPassportPage: React.FC = () => {
   const { success, error: toastError } = useToast();
@@ -37,6 +38,7 @@ export const OwnerPassportPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+  const [showScanner, setShowScanner] = useState(false);
 
   const baseUrl = import.meta.env.VITE_PUBLIC_URL || window.location.origin;
   const passportUrl = token ? `${baseUrl.replace(/\/+$/, '')}/passport/${token}` : '';
@@ -213,6 +215,26 @@ export const OwnerPassportPage: React.FC = () => {
           ) : undefined
         }
       />
+
+      <Button size="sm" variant="secondary" onClick={() => setShowScanner(true)}>
+        Escanear QR
+      </Button>
+
+      {showScanner && (
+        <QrScanner
+          onClose={() => setShowScanner(false)}
+          onResult={(value) => {
+            try {
+              const url = new URL(value, window.location.origin);
+              if (url.origin !== window.location.origin || !/^\/passport\/[^/]+$/.test(url.pathname)) throw new Error('invalid');
+              window.location.assign(url.pathname);
+            } catch {
+              toastError('QR no válido', 'El código no corresponde a un pasaporte público de ENGRAIN.');
+              setShowScanner(false);
+            }
+          }}
+        />
+      )}
 
       {/* Demo vs Real Banner */}
       {isDemo ? (
