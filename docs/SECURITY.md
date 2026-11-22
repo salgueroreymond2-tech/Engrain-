@@ -23,6 +23,21 @@
 - Las respuestas guardan citas y el log de consulta conserva hash de la pregunta, proveedor, conteos y latencia; no hay endpoint RAG que modifique historial técnico.
 - `DEEPSEEK_API_KEY` es exclusivamente servidor. DeepSeek recibe solamente extractos autorizados y filtrados; sin clave o ante error se utiliza `LOCAL_EVIDENCE`.
 
+## Engrain AI Agents
+
+- `POST /ai/chat` exige JWT, sesión activa y permiso vigente sobre el vehículo indicado; para el agente de taller exige rol admitido y membresía activa en una organización de tipo `WORKSHOP`.
+- Cada herramienta tiene un esquema de argumentos Zod, una allowlist asociada al agente y vuelve a comprobar permisos antes de leer. No recibe SQL, Prisma, tokens, grants, binarios ni claves de almacenamiento del modelo.
+- El vehículo se vincula desde el request autenticado, no desde un ID que el modelo pueda inventar. El taller sólo ve órdenes de sus organizaciones activas.
+- VIN, placa, correo y teléfono se minimizan antes de enviar pregunta y extractos al proveedor; no se envían nombres de propietario, sesión, identidad, archivos ni `storageKey`. El texto recuperado se trata como dato no confiable y una señal de inyección bloquea DeepSeek.
+- El modelo sólo puede proponer llamadas a herramientas registradas. El backend valida nombre, JSON y argumentos, ejecuta lecturas acotadas y limita llamadas, tokens de salida, contexto y rate.
+- Las respuestas requieren claves de cita existentes en el resultado recuperado. Una cita desconocida o una conclusión absoluta sobre multas, gravámenes, reparaciones o estado mecánico se sustituye por una respuesta de evidencia insuficiente.
+- El stream no entrega texto de modelo hasta validar respuesta y fuentes. `AIMessage` guarda el texto del usuario minimizado y la salida final; auditoría guarda herramientas, referencias, uso de tokens, errores y revisión humana, nunca razonamiento interno.
+- El agente de investigación sólo lee estudios guardados y estados de adaptadores. No automatiza portales oficiales ni transforma `MANUAL_REQUIRED` en ausencia de multas, gravámenes o accidentes.
+
+## Vehicle Triage
+
+El triage exige JWT/sesión y verifica titularidad, grant de servicio, membresía y organización antes de guardar o consultar. Las herramientas de agentes revalidan permisos en ejecución. El reporte se guarda en Supabase; gobernanza registra hashes/metadatos, no texto crudo. Se minimiza texto antes de cualquier llamada externa; prompt injection y SIMULATED bloquean Jev. El modelo requiere ACTIVE en Trust Center además de credencial y bandera. Toda clasificación requiere revisión humana y nunca certifica mecánica o autoriza conducir.
+
 ## Controles incluidos
 
 - Contraseñas con hash `bcrypt` (coste 12); nunca se devuelven por API.
@@ -43,7 +58,7 @@
 - Configurar `CORS_ORIGIN` con dominios concretos; nunca usar `*` junto con credenciales.
 - Servir siempre detrás de HTTPS en producción y fijar `NODE_ENV=production`.
 - Tratar VIN, placas, evidencias, ubicación y diagnósticos como datos sensibles.
-- Guardar evidencias en almacenamiento privado firmado; en la BD sólo guardar metadatos y URLs con vencimiento. Esto queda pendiente de la integración de almacenamiento.
+- Evidencias de consultas externas se guardan en bucket privado de Supabase Storage. El backend valida tipo/firma y tamaño, calcula SHA-256, conserva metadatos en PostgreSQL y genera enlaces firmados de cinco minutos tras autorizar cada descarga. Se requiere provisionar el bucket y configurar `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` sólo en backend. No hay análisis antivirus en este MVP; las firmas básicas no validan que el documento sea inocuo o auténtico. El almacenamiento binario general de `ServiceEvidence` sigue pendiente.
 - Registrar auditoría de accesos al pasaporte, cambios de propiedad y descarga de evidencia antes de producción.
 - Un taller no debe consultar vehículos por organización sin resolver un grant activo y no expirado para ese taller/organización.
 - Configurar `PUBLIC_PASSPORT_URL` como URL HTTPS del frontend; el backend rechaza `localhost` cuando `NODE_ENV=production`.

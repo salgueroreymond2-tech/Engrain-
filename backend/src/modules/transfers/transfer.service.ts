@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { hashRecord } from "../../shared/security/integrity";
 import { writeAudit } from "../../shared/services/audit.service";
+import { VehicleHistoryAuditService } from "../trust-engine/vehicle-history-audit.service";
 import { vehicleService } from "../vehicles/vehicle.service";
 
 type Actor = { id: string; role: UserRole };
@@ -57,7 +58,7 @@ export const transferService = {
       await transaction.vehicleAccessGrant.updateMany({ where: { vehicleId: transfer.vehicleId, status: "ACTIVE" }, data: { status: "REVOKED", revokedAt: acceptedAt } });
       await transaction.vehiclePassport.updateMany({ where: { vehicleId: transfer.vehicleId, status: "ACTIVE" }, data: { status: "REVOKED", revokedAt: acceptedAt, revokedByUserId: actor.id } });
       const contentHash = hashRecord({ transferId, vehicleId: transfer.vehicleId, acceptedAt, newOwnerUserId: actor.id });
-      await transaction.vehicleEvent.create({
+      const event = await transaction.vehicleEvent.create({
         data: {
           vehicleId: transfer.vehicleId,
           type: "OWNERSHIP_RECORDED",
@@ -73,7 +74,8 @@ export const transferService = {
           metadata: { transferId, legalNotice: LEGAL_NOTICE }
         }
       });
-      await writeAudit({ actorUserId: actor.id, vehicleId: transfer.vehicleId, action: "TRANSFER_COMPLETED", entityType: "VehicleTransfer", entityId: transferId, requestId, metadata: { acceptedAt, passportsRevoked: true, accessGrantsRevoked: true } }, transaction);
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: transfer.vehicleId, actorUserId: actor.id, action: "OWNERSHIP_TRANSFER_ACCEPTED", entityType: "VehicleTransfer", entityId: transfer.id, snapshotHash: contentHash });
+      await writeAudit({ actorUserId: actor.id, vehicleId: transfer.vehicleId, action: "TRANSFER_COMPLETED", entityType: "VehicleTransfer", entityId: transferId, requestId, metadata: { acceptedAt, passportsRevoked: true, accessGrantsRevoked: true, eventId: event.id } }, transaction);
       return { transfer: accepted, legalNotice: LEGAL_NOTICE };
     });
   }

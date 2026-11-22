@@ -60,7 +60,11 @@ export class AIGovernanceLoggingService {
   }) {
     const isExternal = input.provider === "DEEPSEEK";
     const modelIdentifier = input.model ?? "engrain-local-evidence-v1";
-    const version = isExternal ? "provider-version-not-disclosed" : modelIdentifier;
+    const publishedDeepSeekVersions: Record<string, string> = {
+      "deepseek-flash": "DeepSeek-V4.1-Flash-1017",
+      "deepseek-v4-pro": "DeepSeek-V4-Pro-0813"
+    };
+    const version = isExternal ? publishedDeepSeekVersions[modelIdentifier] ?? "provider-version-not-disclosed" : modelIdentifier;
     const registry = await governanceBootstrapService.ensureModel({
       provider: isExternal ? "DEEPSEEK" : "LOCAL_EVIDENCE",
       modelIdentifier,

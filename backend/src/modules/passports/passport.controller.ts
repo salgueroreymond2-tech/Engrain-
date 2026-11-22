@@ -30,5 +30,6 @@ export const getPassportQrCode: RequestHandler = asyncHandler(async (request, re
 export const getPublicPassport: RequestHandler = asyncHandler(async (request, response) => {
   const { publicToken } = request.params as { publicToken: string };
   const result = await passportService.getPublic(publicToken, response.locals.requestId, request.ip);
+  response.setHeader("Cache-Control", "no-store");
   response.status(200).json({ success: true, data: result });
 });

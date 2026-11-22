@@ -24,6 +24,12 @@
 - Ninguna salida de IA certifica el estado mecánico, confirma una reparación, determina culpabilidad por fraude ni sustituye decisiones humanas o legales.
 - Las rutas Trust Center son exclusivas de `SUPER_ADMIN`; devuelven hashes y metadatos minimizados, no prompts, respuestas completas, IPs ni secretos. Cada consulta y revisión humana se audita.
 - No declarar cumplimiento legal, residencia de datos garantizada ni aprobación de proveedor sin revisión jurídica, contractual y de seguridad documentada.
+- Jev se integra sólo mediante el SDK oficial `@typesafe-ai/sdk` en el backend. Requiere Node.js 22+, una clave exclusivamente de servidor y el identificador `jev-latest`; versión del proveedor no declarada se registra como `provider-version-not-disclosed`.
+- `TYPESAFE_ENABLED=true` y una API key no bastan para llamar a Jev: el modelo debe estar `ACTIVE` en Trust Center. Si falta credencial/aprobación, hay timeout, entrada simulada o señal de prompt injection, usar fallback local identificado y mantener revisión humana.
+- Enviar a Jev únicamente el reporte técnico minimizado después de verificar la autorización. No incluir vehicleId/workOrderId, VIN, placa, nombre, contacto, historial completo, evidencia, archivos ni documentos recuperados.
+- Conservar la distribución `score` original y los valores de `choice`/`noul`. No redondear scores fraccionarios ni presentar confianza como exactitud. Las reglas deterministas pueden elevar alertas; nunca deben ocultarlas ante una salida menos urgente del modelo.
+- Todas las evaluaciones de triage requieren revisión humana. Una alerta es un indicio, no diagnóstico, certificación de seguridad, confirmación de reparación ni autorización de circulación/remolque.
+- Las correcciones de clasificación se agregan a `AIHumanReview`; no sobrescriben el resultado inicial. Los agentes sólo consultan triage mediante herramientas de lectura con autorización comprobada en el servidor.
 
 ## Comandos principales
 

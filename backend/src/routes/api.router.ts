@@ -1,7 +1,9 @@
 import { Router } from "express";
 
 import { assistantRouter } from "../modules/ai/assistant.router";
+import { catalogRouter, catalogVehicleRouter } from "../modules/catalog/catalog.router";
 import { authRouter } from "../modules/auth/auth.router";
+import { agentRouter } from "../modules/agents/agent.router";
 import { createDeferredResourceRouter } from "../modules/deferred/deferred.router";
 import { diagnosticRouter, vehicleDiagnosticRouter } from "../modules/diagnostics/diagnostic.router";
 import { decisionRouter, vehicleDecisionRouter } from "../modules/decisions/decision.router";
@@ -11,25 +13,34 @@ import { healthRouter } from "../modules/health/health.router";
 import { organizationRouter } from "../modules/organizations/organization.router";
 import { passportRouter, publicPassportRouter } from "../modules/passports/passport.router";
 import { ragRouter, vehicleRagRouter } from "../modules/rag/rag.router";
-import { maintenanceTrustRouter, vehicleTrustRouter } from "../modules/trust/trust.router";
+import { evidenceTrustRouter, maintenanceTrustRouter, trustReviewRouter, vehicleTrustRouter } from "../modules/trust/trust.router";
 import { transferRouter, vehicleTransferRouter } from "../modules/transfers/transfer.router";
 import { vehicleRouter } from "../modules/vehicles/vehicle.router";
 import { workshopRouter } from "../modules/workshops/workshop.router";
 import { workOrderRouter } from "../modules/work-orders/work-order.router";
 import { maintenanceRouter } from "../modules/maintenances/maintenance.router";
+import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
+import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 
 export const apiRouter = Router();
 
 apiRouter.use("/health", healthRouter);
+apiRouter.use("/catalog", catalogRouter);
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/ai", agentRouter);
 apiRouter.use("/organizations", organizationRouter);
 apiRouter.use("/vehicles", vehicleRouter);
+apiRouter.use("/vehicles", catalogVehicleRouter);
 apiRouter.use("/vehicles", vehicleTrustRouter);
+apiRouter.use(trustReviewRouter);
+apiRouter.use("/evidences", evidenceTrustRouter);
 apiRouter.use("/vehicles", vehicleDiagnosticRouter);
 apiRouter.use("/vehicles", vehicleTransferRouter);
 apiRouter.use("/vehicles", vehicleExternalQueryRouter);
 apiRouter.use("/vehicles", vehicleRagRouter);
 apiRouter.use("/vehicles", vehicleDecisionRouter);
+apiRouter.use("/vehicle-studies", vehicleStudyRouter);
+apiRouter.use("/triage-vehicular", vehicleTriageRouter);
 apiRouter.use("/maintenance-records", maintenanceTrustRouter);
 apiRouter.use("/workshops", workshopRouter);
 apiRouter.use("/work-orders", workOrderRouter);

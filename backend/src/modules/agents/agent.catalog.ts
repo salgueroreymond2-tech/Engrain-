@@ -1,0 +1,72 @@
+import type { UserRole } from "@prisma/client";
+
+export const AGENT_IDS = [
+  "vehicle-diagnostic",
+  "maintenance",
+  "vehicle-history",
+  "vehicle-research",
+  "workshop-assistant",
+  "vehicle-purchase-advisor"
+] as const;
+
+export type AgentId = typeof AGENT_IDS[number];
+
+export type AgentDefinition = {
+  id: AgentId;
+  name: string;
+  description: string;
+  capabilities: string[];
+  toolNames: string[];
+  roles?: UserRole[];
+};
+
+export const agentCatalog: AgentDefinition[] = [
+  {
+    id: "vehicle-diagnostic",
+    name: "Vehicle Diagnostic Agent",
+    description: "Interpreta códigos OBD2 y resume diagnósticos autorizados con referencias.",
+    capabilities: ["Códigos DTC", "Explicación de diagnósticos", "Revisiones profesionales"],
+    toolNames: ["getVehicleInformation", "getDiagnosticScans", "getDiagnosticCodes", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
+  },
+  {
+    id: "maintenance",
+    name: "Maintenance Agent",
+    description: "Consulta mantenimientos e intervalos disponibles y señala revisiones pendientes.",
+    capabilities: ["Historial de mantenimiento", "Reparaciones registradas", "Intervalos de servicio"],
+    toolNames: ["getVehicleInformation", "getMaintenanceRecords", "getVehicleMileage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
+  },
+  {
+    id: "vehicle-history",
+    name: "Vehicle History Agent",
+    description: "Resume eventos, kilometraje, talleres y evidencias autorizados.",
+    capabilities: ["Historial cronológico", "Inconsistencias", "Evidencias"],
+    toolNames: ["getVehicleInformation", "getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
+  },
+  {
+    id: "vehicle-research",
+    name: "Vehicle Research Agent",
+    description: "Consulta estudios existentes y advierte qué fuentes oficiales requieren consulta manual.",
+    capabilities: ["Estudio vehicular disponible", "Hacienda, INS, DEKRA, COSEVI y Registro", "Limitaciones de fuente"],
+    toolNames: ["getVehicleInformation", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
+  },
+  {
+    id: "workshop-assistant",
+    name: "Workshop Assistant Agent",
+    description: "Resume órdenes y pendientes operativos de una organización de taller autorizada.",
+    capabilities: ["Órdenes de trabajo", "Servicios pendientes", "Atrasos e indicadores"],
+    toolNames: ["getWorkshopOrders", "getVehicleTriageEvaluations"],
+    roles: ["SUPER_ADMIN", "WORKSHOP_ADMIN", "MECHANIC"]
+  },
+  {
+    id: "vehicle-purchase-advisor",
+    name: "Vehicle Purchase Advisor",
+    description: "Organiza la evidencia autorizada y prepara comprobaciones para un comprador.",
+    capabilities: ["Estudio vehicular", "Historial y reparaciones", "Aspectos legales por verificar"],
+    toolNames: ["getVehicleInformation", "getVehicleHistory", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleDocuments", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
+  }
+];
+
+export const availableAgentsFor = (role: UserRole): AgentDefinition[] =>
+  agentCatalog.filter((agent) => !agent.roles || agent.roles.includes(role));
+
+export const agentById = (id: AgentId): AgentDefinition => agentCatalog.find((agent) => agent.id === id)!;

@@ -48,10 +48,10 @@ export class DekraProvider extends ManualPortalProvider {
 export class CoseviProvider extends ManualPortalProvider {
   constructor() {
     super({
-      code: "COSEVI", name: "Consejo de Seguridad Vial", status: "REQUIRES_CREDENTIALS", supportsPlateLookup: false, allowsAutomation: true,
+      code: "COSEVI", name: "Consejo de Seguridad Vial", status: "REQUIRES_CREDENTIALS", supportsPlateLookup: false, allowsAutomation: false,
       requiresCredentials: true, requiresAgreement: false, documentationUrl: "https://datosabiertos.csv.go.cr/developers/",
       manualPortalUrl: "https://www.csv.go.cr/web/guest/consulta-infracciones-publica", dataClassification: "PERSONAL_OR_REGISTRY",
-      termsSummary: "The open-data API requires an auth key and documents statistical datasets; no authorized individual-plate infraction API was identified."
+      termsSummary: "The open-data API requires an auth key and documents statistical datasets; ENGRAIN has no approved credential or authorized individual-plate API."
     });
   }
 }

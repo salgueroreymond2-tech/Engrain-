@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { hashRecord } from "../../shared/security/integrity";
 import { writeAudit } from "../../shared/services/audit.service";
+import { VehicleHistoryAuditService } from "../trust-engine/vehicle-history-audit.service";
 import {
   mayManageVehicle,
   resolveVehicleAccess,
@@ -51,7 +52,7 @@ const targetFromGrantInput = (input: GrantInput): { targetKey: string; data: Gra
   return { targetKey: targets[0], data: input };
 };
 
-const authorizedVehicle = async (id: string, actor: Actor) => {
+export const authorizedVehicle = async (id: string, actor: Actor) => {
   const vehicle = await prisma.vehicle.findUnique({
     where: { id },
     include: {
@@ -168,6 +169,7 @@ export const vehicleService = {
           finalizedAt: new Date()
         }
       });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: vehicle.id, actorUserId: actor.id, organizationId: vehicle.registeredOrganizationId ?? undefined, action: "VEHICLE_REGISTERED", entityType: "Vehicle", entityId: vehicle.id, snapshotHash: contentHash });
       await writeAudit(
         {
           actorUserId: actor.id,
@@ -185,13 +187,21 @@ export const vehicleService = {
   },
 
   async update(id: string, actor: Actor, input: UpdateVehicleInput, requestId?: string) {
-    const { access } = await authorizedVehicle(id, actor);
+    const { vehicle: previous, access } = await authorizedVehicle(id, actor);
     if (!mayManageVehicle(access)) {
       throw new AppError(403, "FORBIDDEN", "You do not have permission to update this vehicle.");
     }
-    const vehicle = await prisma.vehicle.update({ where: { id }, data: input });
-    await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId });
-    return vehicle;
+    if (input.mileageKm !== undefined && input.mileageKm !== previous.mileageKm) {
+      throw new AppError(422, "USE_MILEAGE_LOG_ENDPOINT", "Vehicle mileage must be updated through POST /api/v1/vehicles/:id/mileage-logs so the reading is attributed and checked chronologically.");
+    }
+    const changedFields = Object.keys(input).filter((key) => key !== "mileageKm").sort();
+    return prisma.$transaction(async (transaction) => {
+      const vehicle = await transaction.vehicle.update({ where: { id }, data: input });
+      const snapshotHash = hashRecord({ vehicleId: id, changedFields, before: { plate: previous.plate, make: previous.make, model: previous.model, year: previous.year }, after: { plate: vehicle.plate, make: vehicle.make, model: vehicle.model, year: vehicle.year } });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "VEHICLE_UPDATED", entityType: "Vehicle", entityId: id, snapshotHash });
+      await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId, metadata: { changedFields } }, transaction);
+      return vehicle;
+    });
   },
 
   async archive(id: string, actor: Actor, requestId?: string) {
@@ -199,8 +209,12 @@ export const vehicleService = {
     if (!mayManageVehicle(access)) {
       throw new AppError(403, "FORBIDDEN", "You do not have permission to archive this vehicle.");
     }
-    await prisma.vehicle.update({ where: { id }, data: { status: "ARCHIVED" } });
-    await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId, metadata: { status: "ARCHIVED" } });
+    await prisma.$transaction(async (transaction) => {
+      const vehicle = await transaction.vehicle.update({ where: { id }, data: { status: "ARCHIVED" } });
+      const snapshotHash = hashRecord({ vehicleId: id, status: vehicle.status, archivedAt: vehicle.updatedAt });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "VEHICLE_ARCHIVED", entityType: "Vehicle", entityId: id, snapshotHash });
+      await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId, metadata: { status: "ARCHIVED" } }, transaction);
+    });
   },
 
   async grantAccess(id: string, actor: Actor, input: GrantInput, requestId?: string) {
@@ -209,47 +223,33 @@ export const vehicleService = {
       throw new AppError(403, "FORBIDDEN", "You do not have permission to grant vehicle access.");
     }
     const { targetKey, data } = targetFromGrantInput(input);
-    const grant = await prisma.vehicleAccessGrant.upsert({
-      where: { vehicleId_targetKey: { vehicleId: id, targetKey } },
-      create: {
-        vehicleId: id,
-        targetKey,
-        ...data,
-        grantedById: actor.id,
-        status: "ACTIVE"
-      },
-      update: {
-        ...data,
-        grantedById: actor.id,
-        status: "ACTIVE",
-        revokedAt: null
-      }
+    return prisma.$transaction(async (transaction) => {
+      const grant = await transaction.vehicleAccessGrant.upsert({
+        where: { vehicleId_targetKey: { vehicleId: id, targetKey } },
+        create: { vehicleId: id, targetKey, ...data, grantedById: actor.id, status: "ACTIVE" },
+        update: { ...data, grantedById: actor.id, status: "ACTIVE", revokedAt: null }
+      });
+      const targetKeyHash = hashRecord(targetKey);
+      const contentHash = hashRecord({ grantId: grant.id, targetKeyHash, permission: grant.permission, expiresAt: grant.expiresAt });
+      const event = await transaction.vehicleEvent.create({
+        data: {
+          vehicleId: id,
+          type: "ACCESS_GRANTED",
+          source: "OWNER_DECLARED",
+          authorUserId: actor.id,
+          summary: `Vehicle access granted with ${grant.permission} permission`,
+          identityStatus: "DECLARED",
+          integrityStatus: "FINALIZED",
+          contentHash,
+          finalizedHash: hashRecord({ contentHash, grantId: grant.id, permission: grant.permission, status: grant.status }),
+          finalizedAt: new Date(),
+          metadata: { targetKind: targetKey.split(":", 1)[0], targetKeyHash, permission: grant.permission, expiresAt: grant.expiresAt?.toISOString() ?? null }
+        }
+      });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "ACCESS_GRANTED", entityType: "VehicleAccessGrant", entityId: grant.id, snapshotHash: contentHash });
+      await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "ACCESS_GRANTED", entityType: "VehicleAccessGrant", entityId: grant.id, requestId, metadata: { targetKind: targetKey.split(":", 1)[0], targetKeyHash, permission: grant.permission, eventId: event.id } }, transaction);
+      return grant;
     });
-    await writeAudit({
-      actorUserId: actor.id,
-      vehicleId: id,
-      action: "ACCESS_GRANTED",
-      entityType: "VehicleAccessGrant",
-      entityId: grant.id,
-      requestId,
-      metadata: { targetKey, permission: grant.permission }
-    });
-    await prisma.vehicleEvent.create({
-      data: {
-        vehicleId: id,
-        type: "ACCESS_GRANTED",
-        source: "OWNER_DECLARED",
-        authorUserId: actor.id,
-        summary: `Vehicle access granted with ${grant.permission} permission`,
-        identityStatus: "DECLARED",
-        integrityStatus: "FINALIZED",
-        contentHash: hashRecord({ grantId: grant.id, targetKey, permission: grant.permission, expiresAt: grant.expiresAt }),
-        finalizedHash: hashRecord({ grantId: grant.id, targetKey, permission: grant.permission, status: grant.status }),
-        finalizedAt: new Date(),
-        metadata: { targetKey, permission: grant.permission }
-      }
-    });
-    return grant;
   },
 
   async timeline(id: string, actor: Actor) {

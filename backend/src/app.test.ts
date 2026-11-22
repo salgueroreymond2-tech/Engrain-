@@ -26,6 +26,22 @@ describe("GET /api/v1/health", () => {
     expect(response.body.paths).toHaveProperty("/rag/documents");
     expect(response.body.paths).toHaveProperty("/vehicles/{id}/decisions");
     expect(response.body.paths).toHaveProperty("/governance/models");
+    expect(response.body.paths).toHaveProperty("/catalog/brands");
+    expect(response.body.paths).toHaveProperty("/catalog/admin/imports");
+    expect(response.body.paths).toHaveProperty("/vehicles/{id}/catalog-link");
+    expect(response.body.paths).toHaveProperty("/triage-vehicular");
+    expect(response.body.paths).toHaveProperty("/triage-vehicular/{id}/review");
+    expect(response.body.paths).toHaveProperty("/governance/models/{id}/approval");
+  });
+
+  it("requires a JWT session before accessing vehicle triage", async () => {
+    const response = await request(app).post("/api/v1/triage-vehicular").send({
+      descripcionProblema: "Cambio de aceite programado",
+      tipoVehiculo: "automóvil",
+      origenReporte: "PROPIETARIO"
+    }).expect(401);
+
+    expect(response.body.error.code).toBe("AUTHENTICATION_REQUIRED");
   });
 
   it("allows the configured frontend origin through CORS", async () => {

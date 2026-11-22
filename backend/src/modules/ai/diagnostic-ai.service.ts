@@ -4,12 +4,13 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { writeAudit } from "../../shared/services/audit.service";
 import { vehicleService } from "../vehicles/vehicle.service";
+import { diagnosticCatalogService } from "./diagnostic-catalog.service";
 import { configuredAiProvider, LocalDiagnosticAIProvider, type AiAnalysisContext, type AiAnalysisKind, type AiNarrative } from "./ai.provider";
 
 type Actor = { id: string; role: UserRole };
 
 export type HistoryReference = {
-  entityType: "DiagnosticScan" | "DiagnosticTroubleCode" | "MaintenanceRecord" | "MaintenanceSchedule" | "VehicleMileageLog";
+  entityType: "DiagnosticScan" | "DiagnosticTroubleCode" | "MaintenanceRecord" | "MaintenanceSchedule" | "VehicleMileageLog" | "DocumentChunk";
   id: string;
   occurredAt: Date;
   label: string;
@@ -23,7 +24,8 @@ const supportedRecordIds = (context: AiAnalysisContext): HistoryReference[] => [
   ]),
   ...context.maintenances.map((record) => ({ entityType: "MaintenanceRecord" as const, id: record.id, occurredAt: record.performedAt ?? new Date(0), label: record.title })),
   ...context.schedules.map((schedule) => ({ entityType: "MaintenanceSchedule" as const, id: schedule.id, occurredAt: schedule.nextDueAt ?? new Date(0), label: schedule.title })),
-  ...context.mileageLogs.map((log) => ({ entityType: "VehicleMileageLog" as const, id: log.id, occurredAt: log.recordedAt, label: `${log.mileageKm} km` }))
+  ...context.mileageLogs.map((log) => ({ entityType: "VehicleMileageLog" as const, id: log.id, occurredAt: log.recordedAt, label: `${log.mileageKm} km` })),
+  ...(context.catalogEntries ?? []).map((entry) => ({ entityType: "DocumentChunk" as const, id: entry.chunkId, occurredAt: new Date(0), label: `DTC ${entry.code} · ${entry.sourceName} (${entry.reviewStatus})`, isSimulated: entry.isDemo }))
 ];
 
 export class DiagnosticAIService {
@@ -44,7 +46,9 @@ export class DiagnosticAIService {
     if (!vehicle) throw new AppError(404, "VEHICLE_NOT_FOUND", "The requested vehicle does not exist.");
     if (options.scanId && diagnostics.length === 0) throw new AppError(404, "DIAGNOSTIC_NOT_FOUND", "The diagnostic record does not belong to this vehicle.");
 
-    const context: AiAnalysisContext = { kind, question: options.question, vehicle, diagnostics, maintenances, schedules, mileageLogs };
+    const diagnosticCodes = [...new Set(diagnostics.flatMap((scan) => scan.troubleCodes.map((item) => item.code)))];
+    const catalogEntries = await diagnosticCatalogService.findByCodes(diagnosticCodes);
+    const context: AiAnalysisContext = { kind, question: options.question, vehicle, diagnostics, maintenances, schedules, mileageLogs, catalogEntries };
     const fallback = new LocalDiagnosticAIProvider();
     const configured = configuredAiProvider();
     let narrative: AiNarrative;

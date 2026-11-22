@@ -8,6 +8,12 @@ export const listModels: RequestHandler = asyncHandler(async (_request, response
   response.status(200).json({ success: true, data: { models } });
 });
 
+export const setModelApproval: RequestHandler = asyncHandler(async (request, response) => {
+  const { id } = request.params as { id: string };
+  const model = await governanceService.setModelApproval(id, response.locals.auth!, request.body, response.locals.requestId);
+  response.status(200).json({ success: true, data: { model } });
+});
+
 export const listDecisionLogs: RequestHandler = asyncHandler(async (_request, response) => {
   const logs = await governanceService.decisionLogs(response.locals.auth!, response.locals.validatedQuery, response.locals.requestId);
   response.status(200).json({ success: true, data: { decisionLogs: logs } });

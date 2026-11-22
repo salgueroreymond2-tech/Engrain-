@@ -37,3 +37,9 @@ backend/
 ```
 
 Consulta la documentación de producto, arquitectura, datos, seguridad y contrato en [`docs/`](docs/PROJECT_CONTEXT.md).
+
+## Engrain Vehicle Triage
+
+El backend incluye un servicio de triage que usa el SDK oficial `@typesafe-ai/sdk` y `jev-latest` para clasificar reportes mediante `choice`, `score` y `noul`. Requiere Node.js 22 o superior. Configura `TYPESAFE_API_KEY` sólo en `backend/.env`; nunca la agregues al frontend. Para llamadas reales se requieren además `TYPESAFE_ENABLED=true` y aprobación `ACTIVE` del modelo en Trust Center. Sin esas condiciones, ante fallos, reportes simulados o señales de prompt injection, se usa fallback local con revisión humana pendiente.
+
+Las reglas de seguridad son deterministas y prevalecen sobre urgencias más bajas propuestas por el modelo. Las probabilidades se conservan, incluidos scores fraccionarios. Jev no certifica diagnóstico, reparación ni seguridad vial. Consulta [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) y `GET /docs` para el contrato del frontend.

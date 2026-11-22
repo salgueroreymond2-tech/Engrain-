@@ -20,20 +20,40 @@ const envSchema = z.object({
   AI_API_KEY: z.string().min(1).optional(),
   AI_MODEL: z.string().trim().min(1).max(160).default("gpt-4.1-mini"),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(8_000),
-  DEEPSEEK_API_BASE_URL: z.string().url().default("https://api.deepseek.com"),
-  DEEPSEEK_API_KEY: z.string().min(1).optional(),
+  DEEPSEEK_BASE_URL: z.string().url().default("https://api.deepseek.com"),
+  /** @deprecated Use DEEPSEEK_BASE_URL. Kept to preserve existing deployments. */
+  DEEPSEEK_API_BASE_URL: z.string().url().optional(),
+  DEEPSEEK_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   DEEPSEEK_MODEL: z.string().trim().min(1).max(160).default("deepseek-flash"),
+  DEEPSEEK_ADVANCED_MODEL: z.string().trim().min(1).max(160).default("deepseek-v4-pro"),
   DEEPSEEK_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
+  DEEPSEEK_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_000).default(900),
+  AI_AGENT_MAX_MODEL_CALLS: z.coerce.number().int().min(1).max(8).default(5),
+  AI_AGENT_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),
+  AI_AGENT_MAX_CONTEXT_CHARS: z.coerce.number().int().min(1_000).max(30_000).default(14_000),
+  AI_AGENT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1_000).default(15 * 60 * 1_000),
+  AI_AGENT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(20),
   RAG_MAX_CHUNKS: z.coerce.number().int().min(1).max(20).default(8),
   RAG_MAX_CONTEXT_CHARS: z.coerce.number().int().min(1_000).max(30_000).default(12_000),
   CLOUDFLARE_ACCOUNT_ID: z.string().trim().min(1).optional(),
   CLOUDFLARE_WORKERS_AI_TOKEN: z.string().trim().min(1).optional(),
   CLEF_MODEL: z.enum(["clef", "clef-flash"]).default("clef"),
   CLEF_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(8_000),
+  TYPESAFE_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
+  TYPESAFE_MODEL: z.string().trim().min(1).max(160).default("jev-latest"),
+  TYPESAFE_ENABLED: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+  TYPESAFE_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
+  TYPESAFE_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.75),
+  TYPESAFE_ROAD_RISK_THRESHOLD: z.coerce.number().min(0).max(1).default(0.8),
+  TYPESAFE_CRITICAL_URGENCY_THRESHOLD: z.coerce.number().min(0).max(1).default(0.65),
   PUBLIC_PASSPORT_URL: z.string().url().default("http://localhost:5173/passports"),
   PASSPORT_PUBLIC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1_000).default(15 * 60 * 1_000),
-  PASSPORT_PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(60)
-  , EXTERNAL_CREDENTIAL_ENCRYPTION_KEY: z.string().trim().optional()
+  PASSPORT_PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(60),
+  EXTERNAL_CREDENTIAL_ENCRYPTION_KEY: z.string().trim().optional(),
+  SUPABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  SUPABASE_SERVICE_ROLE_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
+  SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default("vehicle-external-evidence"),
+  SUPABASE_STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300)
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -55,6 +75,10 @@ if (
 
 if (parsed.data.NODE_ENV === "production" && new URL(parsed.data.PUBLIC_PASSPORT_URL).hostname === "localhost") {
   throw new Error("PUBLIC_PASSPORT_URL must use the deployed frontend URL in production.");
+}
+
+if (Boolean(parsed.data.SUPABASE_URL) !== Boolean(parsed.data.SUPABASE_SERVICE_ROLE_KEY)) {
+  throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured together for private evidence storage.");
 }
 
 export const env = {
