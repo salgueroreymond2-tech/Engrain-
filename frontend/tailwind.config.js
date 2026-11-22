@@ -20,21 +20,22 @@ export default {
           700: '#242830',
           600: '#323743',
           500: '#474D5E',
-          400: '#646B80',
+          400: '#AAB4C3',
         },
         primary: {
-          DEFAULT: '#08BFAE', // Turquesa principal
+          DEFAULT: '#007C72', // Turquesa accesible (contraste AA con blanco)
           50: '#E6FCF5',
           100: '#CCF9EB',
           200: '#99F3D6',
           300: '#66EEC2',
           400: '#33E9AD',
-          500: '#08BFAE',
-          600: '#08A395',
-          700: '#07837A',
+          500: '#007C72',
+          600: '#00685F',
+          700: '#00574F',
         },
         secondary: {
           DEFAULT: '#222A2E', // Grafito oscuro
+          400: '#AAB4C3',
           800: '#1A2024',
           900: '#151A1E',
         },

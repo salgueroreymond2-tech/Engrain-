@@ -43,4 +43,18 @@ La suite actual usa React Testing Library, axe-core y mocks de cámara para vali
 
 Antes de diferir `html5-qrcode`, el bundle principal era aproximadamente `1.36 MB` minificado. Después de cargarlo dinámicamente, el bundle principal quedó en aproximadamente `1.02 MB` y la librería QR en un chunk separado de `375 KB` minificados.
 
-La reducción no constituye una auditoría Lighthouse. Queda pendiente dividir las páginas pesadas de dashboards con `React.lazy` y medir interacción real en navegador.
+La reducción no constituye una auditoría Lighthouse. Se añadió división inicial con `React.lazy` para los dashboards principales; todavía conviene dividir páginas secundarias y medir interacción real en navegador.
+
+## Auditoría Playwright Fase 4
+
+Se configuraron `@playwright/test`, `@axe-core/playwright` y Chromium. La suite audita landing, login, registro, pasaporte demo, entradas de dashboards, panel global y reflow en los anchos definidos.
+
+Resultados observados:
+
+- Landing: axe detectó y se corrigió el contraste del turquesa principal; verificación focalizada posterior aprobada.
+- Login y registro: permanecen problemas de contraste en algunos textos secundarios según el tema oscuro.
+- Pasaporte público: permanecen estados verdes pequeños con contraste insuficiente.
+- Dashboards: permanecen algunos textos de estados y badges con contraste insuficiente, además de gráficos Recharts que requieren una leyenda textual completa.
+- Panel de accesibilidad y prueba de overflow responsive: aprobados.
+
+La auditoría completa no se considera aprobada todavía. Las rutas protegidas se abrieron en modo demo/estado disponible del frontend; no se desactivó la seguridad del backend ni se declaró una sesión real.

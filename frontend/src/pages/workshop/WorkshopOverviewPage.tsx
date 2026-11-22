@@ -109,7 +109,7 @@ export const WorkshopOverviewPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <Info className="w-4 h-4 text-brand shrink-0" />
           <span>
-            <strong className="text-platinum font-semibold">Taller Activo:</strong> Precision Motors & Diagnostics (RFC-PMD880120-K9). Datos sincronizados con contrato REST v1.
+            <strong className="text-platinum font-semibold">Taller Activo:</strong> Precision Motors & Diagnostics (RFC-PMD880120-K9). Información de demostración.
           </span>
         </div>
         <Badge variant="outline" size="sm" className="hidden sm:inline-flex text-[10px]">
@@ -235,7 +235,7 @@ export const WorkshopOverviewPage: React.FC = () => {
           <CardContent>
             <div className="h-52 w-full flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
+                <PieChart aria-hidden="true">
                   <Pie
                     data={STATUS_DISTRIBUTION}
                     cx="50%"
