@@ -250,11 +250,61 @@ export const openapiDocument = {
       CatalogVehicleLinkInput: {
         type: "object", required: ["modelYearId"], properties: { modelYearId: { type: "string" }, trimId: { type: "string" } },
         description: "Explicit MANAGE-authorized human selection. The selected catalog model year must be confirmed and equal the registered vehicle year; trim must belong to that year."
+      },
+      WorkOrderCreateInput: {
+        type: "object", required: ["vehicleId", "title"],
+        properties: {
+          vehicleId: { type: "string", example: "cm..." }, workshopId: { type: "string", example: "cm..." },
+          title: { type: "string", minLength: 1, maxLength: 160 }, description: { type: "string", maxLength: 10000 },
+          status: { type: "string", enum: ["DRAFT", "SCHEDULED", "IN_PROGRESS"] }
+        },
+        description: "Requires active membership in the workshop organization and authorization for the vehicle. workshopId can be omitted when the authenticated member has exactly one applicable workshop context."
+      },
+      WorkOrderUpdateInput: {
+        type: "object", properties: {
+          status: { type: "string", enum: ["DRAFT", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+          title: { type: "string", minLength: 1, maxLength: 160 }, description: { type: "string", maxLength: 10000 },
+          closedAt: { type: "string", format: "date-time", description: "Accepted for frontend compatibility; server assigns closure time and ignores this value." }
+        }
+      },
+      MaintenanceCompatibilityInput: {
+        type: "object", required: ["vehicleId", "title"],
+        properties: {
+          vehicleId: { type: "string" }, title: { type: "string", minLength: 1, maxLength: 160 }, description: { type: "string", maxLength: 10000 },
+          status: { type: "string", enum: ["SCHEDULED", "IN_PROGRESS", "COMPLETED"] }, dueDate: { type: "string", format: "date-time" },
+          completedAt: { type: "string", format: "date-time" }, mileageKm: { type: "integer", minimum: 0, maximum: 5000000 },
+          workshopId: { type: "string" }, workOrderId: { type: "string" }
+        },
+        description: "SCHEDULED creates a MaintenanceSchedule. Other statuses create a trust-service MaintenanceRecord. Source is assigned server-side from the authenticated identity and workshop authorization."
+      },
+      MaintenanceScheduleUpdateInput: {
+        type: "object", properties: {
+          title: { type: "string", minLength: 1, maxLength: 160 }, dueDate: { type: "string", format: "date-time" },
+          mileageKm: { type: "integer", minimum: 0, maximum: 5000000 }, status: { type: "string", enum: ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] }
+        },
+        description: "Only a schedule author or SUPER_ADMIN may update a schedule. CANCELLED is rejected; use IN_PROGRESS to pause it. MaintenanceRecord entries remain immutable."
       }
     }
   },
   paths: {
     "/health": { get: { tags: ["System"], summary: "Health check", responses: { "200": { description: "Service available" } } } },
+    "/work-orders": {
+      get: { tags: ["Work orders"], security: bearer, summary: "List work orders visible through vehicle grants and active workshop membership", parameters: [{ name: "vehicleId", in: "query", schema: { type: "string" } }, { name: "workshopId", in: "query", schema: { type: "string" } }, { name: "status", in: "query", schema: { type: "string", enum: ["DRAFT", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] } }], responses: { "200": { description: "At most 100 authorized work orders" }, ...standardErrors } },
+      post: { tags: ["Work orders"], security: bearer, summary: "Create a work order for a vehicle authorized to the selected workshop", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/WorkOrderCreateInput" } } } }, responses: { "201": { description: "Created and audited work order" }, ...standardErrors } }
+    },
+    "/work-orders/{id}": {
+      get: { tags: ["Work orders"], security: bearer, summary: "Read an authorized work order", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Work order in the caller's authorized vehicle/workshop scope" }, ...standardErrors } },
+      patch: { tags: ["Work orders"], security: bearer, summary: "Update an open work order; terminal orders cannot be edited", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/WorkOrderUpdateInput" } } } }, responses: { "200": { description: "Updated and audited; terminal timestamps are server-assigned" }, "409": { description: "Order is closed or changed concurrently" }, ...standardErrors } }
+    },
+    "/maintenances": {
+      get: { tags: ["Maintenance"], security: bearer, summary: "List authorized maintenance records and schedules", parameters: [{ name: "vehicleId", in: "query", schema: { type: "string" } }, { name: "status", in: "query", schema: { type: "string", enum: ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] } }], responses: { "200": { description: "Records include source/integrity metadata; schedules are identified with recordType=MAINTENANCE_SCHEDULE" }, ...standardErrors } },
+      post: { tags: ["Maintenance"], security: bearer, summary: "Create a schedule or a trust-service maintenance declaration", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/MaintenanceCompatibilityInput" } } } }, responses: { "201": { description: "Schedule or maintenance record created and audited; COMPLETED records are finalized with hashes" }, ...standardErrors } }
+    },
+    "/maintenances/{id}": {
+      get: { tags: ["Maintenance"], security: bearer, summary: "Read an authorized maintenance record or schedule", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Record or schedule DTO with its recordType" }, ...standardErrors } },
+      patch: { tags: ["Maintenance"], security: bearer, summary: "Update an owned schedule; maintenance records are immutable", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/MaintenanceScheduleUpdateInput" } } } }, responses: { "200": { description: "Updated schedule" }, "409": { description: "Maintenance record is immutable; use finalize/corrections" }, ...standardErrors } },
+      delete: { tags: ["Maintenance"], security: bearer, summary: "Reject ordinary deletion and audit the attempt", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "409": { description: "Audited history and schedules cannot be deleted" }, ...standardErrors } }
+    },
     "/auth/register": {
       post: { tags: ["Authentication"], summary: "Register and create a session", requestBody: { required: true, content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/AuthInput" }], properties: { name: { type: "string" } } } } } }, responses: { "201": { description: "Account and session created" }, "409": { description: "Email exists" }, "429": { description: "Rate limited" } } }
     },

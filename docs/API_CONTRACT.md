@@ -638,6 +638,33 @@ La revisión admite `CONFIRMED`, `CORRECTED`, `ESCALATED`; valores y motivo se a
 
 Variables: `TYPESAFE_API_KEY`, `TYPESAFE_MODEL=jev-latest`, `JEV_TIMEOUT_MS=5000`, `JEV_MIN_CONFIDENCE=0.75`, `JEV_ROAD_RISK_THRESHOLD=0.80`, `JEV_CRITICAL_URGENCY_THRESHOLD=0.65` y `JEV_ALLOW_DEMO_FALLBACK`. `OPENROUTER_API_KEY` y `AI_GATEWAY_API_KEY` son espacios reservados: sus adaptadores no están implementados y las credenciales no son intercambiables. Se bloquea el envío ante prompt injection o fuente `SIMULADOR`. No se envían VIN, placa, IDs, identidad, organización, grants, historial o binarios. DeepSeek y los agentes existentes permanecen independientes.
 
+## Órdenes de trabajo y mantenimiento
+
+Las rutas de órdenes requieren JWT. Los roles admitidos son `VEHICLE_OWNER`, `MECHANIC`, `WORKSHOP_ADMIN` y `SUPER_ADMIN`; cada consulta vuelve a comprobar el acceso al vehículo y, para talleres, la membresía activa en la organización exacta. Crear o actualizar una orden requiere además un grant `SERVICE` o `MANAGE`. Las órdenes no certifican por sí solas que el procedimiento se ejecutó.
+
+| Método y ruta | Acceso | Entrada | Respuestas |
+| --- | --- | --- | --- |
+| `GET /work-orders?vehicleId?&workshopId?&status?` | Dueño/grant con acceso al vehículo; miembro activo del taller de la orden; `SUPER_ADMIN` | Filtros opcionales; máximo 100 resultados | `200`, `401`, `403`, `422` |
+| `POST /work-orders` | `MECHANIC`/`WORKSHOP_ADMIN` miembro activo del taller; `SUPER_ADMIN`; grant `SERVICE`/`MANAGE` al vehículo | `vehicleId`, `title`, `workshopId?`, `description?`, `status?` (`DRAFT`, `SCHEDULED`, `IN_PROGRESS`) | `201`, `403`, `404`, `422` |
+| `GET /work-orders/:id` | Acceso al vehículo y, para taller, membresía activa de su organización | CUID `id` | `200`, `404` |
+| `PATCH /work-orders/:id` | Miembro activo de ese taller con grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `status?`, `title?`, `description?`, `closedAt?` | `200`, `403`, `404`, `409`, `422` |
+
+El servidor genera `reference` y asigna `closedAt` cuando el estado pasa a `COMPLETED` o `CANCELLED`; ignora el valor de fecha enviado por el cliente. Una orden terminal no se puede volver a editar. Las altas y cambios generan `AuditLog`; las escrituras concurrentes se detectan y responden `409 WORK_ORDER_CHANGED`. `workshopId` se puede omitir si la sesión activa tiene un único taller pertinente; si hay varios, la API exige indicarlo. La recepción de vehículos del frontend usa esta selección única.
+
+`/maintenances` es una interfaz de compatibilidad para el frontend que persiste los datos en `MaintenanceRecord` y `MaintenanceSchedule` de Prisma. Nunca se usa un modelo separado `Maintenance`.
+
+| Método y ruta | Acceso | Entrada | Respuestas |
+| --- | --- | --- | --- |
+| `GET /maintenances?vehicleId?&status?` | Dueño/grant vigente o `SUPER_ADMIN`; talleres requieren grant vigente | Filtros opcionales | `200`, `401`, `403`, `404`, `422` |
+| `POST /maintenances` | Dueño o actor autorizado con grant `SERVICE`/`MANAGE` | `vehicleId`, `title`, `description?`, `status?`, `dueDate?`, `completedAt?`, `mileageKm?`, `workshopId?`, `workOrderId?` | `201`, `403`, `404`, `409`, `422` |
+| `GET /maintenances/:id` | Acceso al vehículo asociado | CUID `id` | `200`, `404` |
+| `PATCH /maintenances/:id` | Autor de un horario activo o `SUPER_ADMIN`; requiere acceso `SERVICE`/`MANAGE` | Campos de horario `title?`, `dueDate?`, `mileageKm?`, `status?` | `200`, `403`, `404`, `409`, `422` |
+| `DELETE /maintenances/:id` | Requiere sesión; el intento autorizado se audita | CUID `id` | `409 AUDITED_RECORD_IMMUTABLE` o `409 SCHEDULE_NOT_DELETABLE` |
+
+`status: SCHEDULED` crea un `MaintenanceSchedule`; `IN_PROGRESS` crea un `MaintenanceRecord` en borrador; `COMPLETED` crea y finaliza un `MaintenanceRecord` por medio del servicio de confianza. `dueDate` sólo aplica a horarios. La procedencia la asigna el servidor: propietarios generan `OWNER_DECLARED`; miembros de taller sólo generan `WORKSHOP_RECORDED` con membresía y grant del taller comprobados. Si hay varios talleres autorizados, se exige `workshopId` o `workOrderId`. `recordType` distingue `MAINTENANCE_SCHEDULE` de `MAINTENANCE_RECORD`; las respuestas de registros incluyen procedencia, integridad, evidencia e identidad por separado.
+
+Los mantenimientos nunca se borran ni se actualizan directamente por estas rutas. La modificación de un registro histórico responde `409 AUDITED_RECORD_IMMUTABLE`; para finalizar un borrador se usa `POST /maintenance-records/:id/finalize`, y para corregir uno finalizado se crea una versión mediante `POST /maintenance-records/:id/corrections`. Un horario puede pausarse con `status: IN_PROGRESS` o marcarse completado; su eliminación ordinaria responde `409` y se audita.
+
 ## Engrain AI Agents
 
 Todas las rutas usan `/api/v1`, JWT y sesión activa. El selector de intención es determinista y devuelve uno de seis especialistas: `vehicle-diagnostic`, `maintenance`, `vehicle-history`, `vehicle-research`, `workshop-assistant` o `vehicle-purchase-advisor`. El rol filtra el catálogo visible; `workshop-assistant` está limitado a `SUPER_ADMIN`, `WORKSHOP_ADMIN` y `MECHANIC`. Los cinco agentes vehiculares requieren `vehicleId` autorizado por propietario o grant vigente. Una conversación sólo puede reutilizarse por su creador y en el mismo contexto de vehículo/organización; la API vuelve a verificar acceso en cada lectura.

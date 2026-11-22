@@ -1,0 +1,167 @@
+import type { NextFunction, Request, Response, RequestHandler } from "express";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { servicePrismaMock, vehicleServiceMock } = vi.hoisted(() => ({
+  servicePrismaMock: {
+    workshop: { findUnique: vi.fn() },
+    organizationMember: { findFirst: vi.fn(), findMany: vi.fn() },
+    vehicleAccessGrant: { findFirst: vi.fn(), findMany: vi.fn() },
+    workOrder: { findMany: vi.fn(), create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
+    auditLog: { create: vi.fn() },
+    $transaction: vi.fn()
+  },
+  vehicleServiceMock: { list: vi.fn(), accessFor: vi.fn() }
+}));
+
+vi.mock("../../lib/prisma", () => ({ servicePrisma: servicePrismaMock }));
+vi.mock("../vehicles/vehicle.service", () => ({ vehicleService: vehicleServiceMock }));
+
+import { AppError } from "../../shared/errors/app-error";
+import { createWorkOrder, listWorkOrders } from "./work-order.controller";
+
+const cuid = `c${"a".repeat(24)}`;
+const workshopCuid = `c${"d".repeat(24)}`;
+
+const invoke = async (handler: RequestHandler, options: {
+  actor: { id: string; role: string; sessionId: string };
+  body?: unknown;
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+}) => new Promise<{ status?: number; body?: unknown; error?: unknown }>((resolve) => {
+  const response = {
+    locals: { auth: options.actor, requestId: "request-test" },
+    status(code: number) { this.statusCode = code; return this; },
+    json(body: unknown) { resolve({ status: this.statusCode ?? 200, body }); },
+    statusCode: undefined as number | undefined
+  } as unknown as Response;
+  const request = {
+    body: options.body ?? {},
+    params: options.params ?? {},
+    query: options.query ?? {}
+  } as unknown as Request;
+  const next = ((error?: unknown) => resolve({ error })) as NextFunction;
+  handler(request, response, next);
+});
+
+describe("work-order controller authorization", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    servicePrismaMock.$transaction.mockImplementation((callback: (client: typeof servicePrismaMock) => unknown) => callback(servicePrismaMock));
+    servicePrismaMock.auditLog.create.mockResolvedValue({ id: "audit-1" });
+    servicePrismaMock.workshop.findUnique.mockResolvedValue({
+      id: workshopCuid,
+      organizationId: "org-a",
+      isActive: true,
+      organization: { id: "org-a", type: "WORKSHOP", isActive: true }
+    });
+    servicePrismaMock.organizationMember.findFirst.mockResolvedValue({ id: "membership-a" });
+    servicePrismaMock.organizationMember.findMany.mockResolvedValue([{
+      organizationId: "org-a",
+      organization: { workshop: { id: workshopCuid, isActive: true } }
+    }]);
+    servicePrismaMock.vehicleAccessGrant.findFirst.mockResolvedValue({ id: "grant-a" });
+    vehicleServiceMock.accessFor.mockResolvedValue("SERVICE");
+    vehicleServiceMock.list.mockResolvedValue([{ id: cuid }]);
+  });
+
+  it("creates using schema fields and audits the workshop-scoped action", async () => {
+    servicePrismaMock.workOrder.create.mockResolvedValue({
+      id: cuid,
+      reference: "WO-test",
+      vehicleId: cuid,
+      workshopId: workshopCuid,
+      organizationId: "org-a",
+      createdByUserId: "mechanic-1",
+      status: "DRAFT",
+      title: "Oil service",
+      description: null,
+      openedAt: new Date("2026-11-22T12:00:00.000Z"),
+      closedAt: null,
+      createdAt: new Date("2026-11-22T12:00:00.000Z"),
+      updatedAt: new Date("2026-11-22T12:00:00.000Z")
+    });
+
+    const result = await invoke(createWorkOrder, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      body: { vehicleId: cuid, workshopId: workshopCuid, title: "Oil service" }
+    });
+
+    expect(result.status).toBe(201);
+    expect(servicePrismaMock.workOrder.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        vehicleId: cuid,
+        workshopId: workshopCuid,
+        organizationId: "org-a",
+        createdByUserId: "mechanic-1",
+        title: "Oil service",
+        status: "DRAFT",
+        reference: expect.stringMatching(/^WO-/)
+      })
+    });
+    expect(servicePrismaMock.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: "CREATE", entityType: "WorkOrder", organizationId: "org-a" })
+    });
+    expect((result.body as { data: { createdById: string } }).data.createdById).toBe("mechanic-1");
+  });
+
+  it("does not create a work order for a user without membership in the selected workshop", async () => {
+    servicePrismaMock.organizationMember.findFirst.mockResolvedValue(null);
+
+    const result = await invoke(createWorkOrder, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      body: { vehicleId: cuid, workshopId: workshopCuid, title: "Oil service" }
+    });
+
+    expect(result.error).toBeInstanceOf(AppError);
+    expect((result.error as AppError).statusCode).toBe(404);
+    expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("infers the sole authorized workshop for the frontend reception flow", async () => {
+    vehicleServiceMock.accessFor.mockResolvedValue("OWNER");
+    servicePrismaMock.workOrder.create.mockResolvedValue({
+      id: cuid,
+      reference: "WO-test",
+      vehicleId: cuid,
+      workshopId: workshopCuid,
+      organizationId: "org-a",
+      createdByUserId: "mechanic-1",
+      status: "IN_PROGRESS",
+      title: "Reception",
+      description: null,
+      openedAt: new Date(),
+      closedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
+    const result = await invoke(createWorkOrder, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      body: { vehicleId: cuid, title: "Reception", status: "IN_PROGRESS" }
+    });
+
+    expect(result.status).toBe(201);
+    expect(servicePrismaMock.workOrder.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ workshopId: workshopCuid, organizationId: "org-a" })
+    });
+  });
+
+  it("scopes list queries to active workshop organizations and drops inaccessible rows", async () => {
+    servicePrismaMock.workOrder.findMany.mockResolvedValue([
+      { id: "order-a", vehicleId: cuid, organizationId: "org-a", createdByUserId: "mechanic-1" },
+      { id: "order-b", vehicleId: "vehicle-b", organizationId: "org-b", createdByUserId: "mechanic-2" }
+    ]);
+    servicePrismaMock.organizationMember.findFirst.mockImplementation(({ where }: { where: { organizationId: string } }) =>
+      where.organizationId === "org-a" ? { id: "membership-a" } : null
+    );
+
+    const result = await invoke(listWorkOrders, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" }
+    });
+
+    expect(servicePrismaMock.workOrder.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ organizationId: { in: ["org-a"] } })
+    }));
+    expect((result.body as { data: Array<{ id: string }> }).data.map((row) => row.id)).toEqual(["order-a"]);
+  });
+});

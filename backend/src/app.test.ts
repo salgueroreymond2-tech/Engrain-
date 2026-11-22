@@ -33,6 +33,10 @@ describe("GET /api/v1/health", () => {
     expect(response.body.paths).toHaveProperty("/triage-vehicular/{id}/review");
     expect(response.body.paths).toHaveProperty("/ai/jev/status");
     expect(response.body.paths).toHaveProperty("/governance/models/{id}/approval");
+    expect(response.body.paths).toHaveProperty("/work-orders");
+    expect(response.body.paths).toHaveProperty("/work-orders/{id}");
+    expect(response.body.paths).toHaveProperty("/maintenances");
+    expect(response.body.paths).toHaveProperty("/maintenances/{id}");
   });
 
   it("requires a JWT session before accessing vehicle triage", async () => {
@@ -48,6 +52,12 @@ describe("GET /api/v1/health", () => {
   it("requires a JWT session before reading Jev execution status", async () => {
     const response = await request(app).get("/api/v1/ai/jev/status").expect(401);
     expect(response.body.error.code).toBe("AUTHENTICATION_REQUIRED");
+  });
+
+  it("requires a JWT session before accessing maintenance or work-order routes", async () => {
+    await request(app).get("/api/v1/maintenances").expect(401);
+    await request(app).delete("/api/v1/maintenances/caaaaaaaaaaaaaaaaaaaaaaaa").expect(401);
+    await request(app).get("/api/v1/work-orders").expect(401);
   });
 
   it("allows the configured frontend origin through CORS", async () => {

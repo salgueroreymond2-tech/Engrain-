@@ -1,25 +1,31 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-// Schema for route param :id (uuid string)
-export const maintenanceIdSchema = z.object({
-  id: z.string().uuid(),
-});
+const maintenanceStatus = z.enum(["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]);
 
-// Schema for query parameters on list endpoint
+export const maintenanceIdSchema = z.object({ id: z.string().cuid() });
+
 export const listMaintenancesQuerySchema = z.object({
-  vehicleId: z.string().uuid().optional(),
-  status: z.string().optional(), // could be refined with enum if needed
-});
+  vehicleId: z.string().cuid().optional(),
+  status: maintenanceStatus.optional()
+}).strict();
 
-// Schema for creating a maintenance record
 export const createMaintenanceSchema = z.object({
-  vehicleId: z.string().uuid(),
-  title: z.string().min(1),
-  description: z.string().optional(),
-  dueDate: z.string().optional(), // ISO date string; will be parsed in controller
-  mileageKm: z.number().int().nonnegative().optional(),
-  status: z.string().optional(),
-});
+  vehicleId: z.string().cuid(),
+  title: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(10_000).optional(),
+  dueDate: z.string().datetime().optional(),
+  completedAt: z.string().datetime().optional(),
+  mileageKm: z.number().int().min(0).max(5_000_000).optional(),
+  status: maintenanceStatus.optional(),
+  workshopId: z.string().cuid().optional(),
+  workOrderId: z.string().cuid().optional()
+}).strict();
 
-// Schema for updating a maintenance record; all fields optional
-export const updateMaintenanceSchema = createMaintenanceSchema.partial();
+export const updateMaintenanceSchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
+  dueDate: z.string().datetime().optional(),
+  mileageKm: z.number().int().min(0).max(5_000_000).optional(),
+  status: maintenanceStatus.optional()
+}).strict().refine((input) => Object.keys(input).length > 0, {
+  message: "At least one schedule field is required."
+});

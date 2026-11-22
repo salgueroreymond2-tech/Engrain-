@@ -1,119 +1,321 @@
-import { Request, Response, NextFunction } from "express";
-import { prisma } from "../../lib/prisma";
+import { randomUUID } from "node:crypto";
+import type { RequestHandler, Response } from "express";
+import type { Prisma, WorkOrderStatus } from "../../../generated/service-verification-client";
+
+import { servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
-import { AuthenticatedUser } from "../../shared/types/auth";
+import { asyncHandler } from "../../shared/utils/async-handler";
+import type { AuthenticatedUser } from "../../shared/types/auth";
+import { mayServiceVehicle, type ResolvedVehicleAccess } from "../vehicles/vehicle-access.policy";
+import { vehicleService } from "../vehicles/vehicle.service";
+import { createWorkOrderSchema, listWorkOrdersQuerySchema, updateWorkOrderSchema, workOrderIdSchema } from "./work-order.schemas";
 
-// Helper to get auth info
-function getAuth(req: Request): AuthenticatedUser {
-  return req.res?.locals?.auth;
-}
+const workshopRoles = ["WORKSHOP_ADMIN", "MECHANIC"] as const;
+const terminalStatuses = new Set<WorkOrderStatus>(["COMPLETED", "CANCELLED"]);
 
-export const listWorkOrders = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { vehicleId, workshopId, status } = req.query as any;
+const getActor = (response: Response): AuthenticatedUser => {
+  const actor = response.locals.auth as AuthenticatedUser | undefined;
+  if (!actor) throw new AppError(401, "AUTHENTICATION_REQUIRED", "An active session is required.");
+  return actor;
+};
 
-    const where: any = {};
-    if (vehicleId) where.vehicleId = vehicleId;
-    if (workshopId) where.workshopId = workshopId;
-    if (status) where.status = status;
+const isWorkshopRole = (role: AuthenticatedUser["role"]): boolean => workshopRoles.includes(role as typeof workshopRoles[number]);
 
-    // Authorization filter
-    if (auth.role === "OWNER") {
-      // Owner can only see orders for their vehicles
-      const vehicles = await prisma.vehicle.findMany({ where: { ownerId: auth.id }, select: { id: true } });
-      const vehicleIds = vehicles.map(v => v.id);
-      where.vehicleId = { in: vehicleIds };
-    } else if (auth.role === "TECHNICIAN" || auth.role === "WORKSHOP_ADMIN") {
-      // Member of workshop: need to be part of workshop
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Not a workshop member");
-      where.workshopId = member.workshopId;
+const requireWorkshop = async (workshopId: string) => {
+  const workshop = await servicePrisma.workshop.findUnique({
+    where: { id: workshopId },
+    select: {
+      id: true,
+      organizationId: true,
+      isActive: true,
+      organization: { select: { id: true, type: true, isActive: true } }
     }
+  });
 
-    const workOrders = await prisma.workOrder.findMany({ where });
-    res.json({ success: true, data: workOrders });
-  } catch (e) {
-    next(e);
+  if (!workshop || !workshop.isActive || !workshop.organization.isActive || workshop.organization.type !== "WORKSHOP") {
+    throw new AppError(404, "WORKSHOP_NOT_FOUND", "The requested active workshop does not exist.");
+  }
+  return workshop;
+};
+
+const requireWorkshopMembership = async (organizationId: string, actor: AuthenticatedUser) => {
+  if (actor.role === "SUPER_ADMIN") return;
+  if (!isWorkshopRole(actor.role)) {
+    throw new AppError(403, "FORBIDDEN", "An active workshop membership is required.");
+  }
+
+  const membership = await servicePrisma.organizationMember.findFirst({
+    where: {
+      organizationId,
+      userId: actor.id,
+      status: "ACTIVE",
+      role: { in: [...workshopRoles] },
+      organization: { is: { type: "WORKSHOP", isActive: true } }
+    },
+    select: { id: true }
+  });
+
+  if (!membership) {
+    throw new AppError(404, "WORKSHOP_NOT_FOUND", "The requested workshop does not exist.");
   }
 };
 
-export const createWorkOrder = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { vehicleId, workshopId, title, description, status } = req.body as any;
+const requireVehicleServiceAccess = async (vehicleId: string, actor: AuthenticatedUser) => {
+  const access = await vehicleService.accessFor(vehicleId, actor);
+  if (!mayServiceVehicle(access)) {
+    throw new AppError(403, "VEHICLE_SERVICE_GRANT_REQUIRED", "An active SERVICE or MANAGE vehicle grant is required.");
+  }
+  return access;
+};
 
-    // Verify vehicle belongs to owner (if owner) or exists
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
-    if (!vehicle) throw new AppError(404, "NOT_FOUND", "Vehicle not found");
-    if (auth.role === "OWNER" && vehicle.ownerId !== auth.id) {
-      throw new AppError(403, "FORBIDDEN", "Vehicle not owned");
+const requireWorkshopGrant = async (vehicleId: string, context: { workshopId: string; organizationId: string }) => {
+  const grant = await servicePrisma.vehicleAccessGrant.findFirst({
+    where: {
+      vehicleId,
+      status: "ACTIVE",
+      permission: { in: ["SERVICE", "MANAGE"] },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      AND: [{ OR: [{ workshopId: context.workshopId }, { organizationId: context.organizationId }] }]
+    },
+    select: { id: true }
+  });
+  if (!grant) {
+    throw new AppError(403, "VEHICLE_SERVICE_GRANT_REQUIRED", "The selected workshop has no active SERVICE or MANAGE grant for this vehicle.");
+  }
+};
+
+const resolveWorkshop = async (
+  vehicleId: string,
+  actor: AuthenticatedUser,
+  requestedWorkshopId: string | undefined,
+  vehicleAccess: ResolvedVehicleAccess
+) => {
+  if (requestedWorkshopId) {
+    const workshop = await requireWorkshop(requestedWorkshopId);
+    await requireWorkshopMembership(workshop.organizationId, actor);
+    if (actor.role !== "SUPER_ADMIN" && vehicleAccess !== "OWNER") {
+      await requireWorkshopGrant(vehicleId, { workshopId: workshop.id, organizationId: workshop.organizationId });
     }
+    return workshop;
+  }
 
-    // Verify workshop membership for tech/admin
-    if (auth.role !== "OWNER") {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id, workshopId } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Not member of workshop");
-    }
+  if (actor.role === "SUPER_ADMIN") {
+    throw new AppError(422, "WORKSHOP_CONTEXT_REQUIRED", "A super administrator must supply workshopId.");
+  }
 
-    const workOrder = await prisma.workOrder.create({
-      data: {
+  const memberships = await servicePrisma.organizationMember.findMany({
+    where: {
+      userId: actor.id,
+      status: "ACTIVE",
+      role: { in: [...workshopRoles] },
+      organization: { is: { type: "WORKSHOP", isActive: true } }
+    },
+    select: { organizationId: true, organization: { select: { workshop: { select: { id: true, isActive: true } } } } }
+  });
+  const contexts = memberships
+    .filter((membership) => membership.organization.workshop?.isActive)
+    .map((membership) => ({ workshopId: membership.organization.workshop!.id, organizationId: membership.organizationId }));
+  if (contexts.length === 0) {
+    throw new AppError(403, "WORKSHOP_MEMBERSHIP_REQUIRED", "An active workshop membership is required.");
+  }
+
+  const grants = vehicleAccess === "OWNER"
+    ? []
+    : await servicePrisma.vehicleAccessGrant.findMany({
+      where: {
         vehicleId,
-        workshopId,
-        createdById: auth.id,
-        title,
-        description,
-        status: status ?? "DRAFT",
+        status: "ACTIVE",
+        permission: { in: ["SERVICE", "MANAGE"] },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }]
       },
+      select: { workshopId: true, organizationId: true }
     });
-    res.status(201).json({ success: true, data: workOrder });
-  } catch (e) {
-    next(e);
+  const candidates = contexts.filter((context) => vehicleAccess === "OWNER" || grants.some((grant) =>
+    grant.workshopId === context.workshopId || grant.organizationId === context.organizationId
+  ));
+  if (candidates.length === 0) {
+    throw new AppError(403, "VEHICLE_SERVICE_GRANT_REQUIRED", "No active workshop grant authorizes this vehicle.");
+  }
+  if (candidates.length > 1) {
+    throw new AppError(422, "WORKSHOP_CONTEXT_REQUIRED", "Supply workshopId when more than one workshop can service this vehicle.");
+  }
+  return { id: candidates[0].workshopId, organizationId: candidates[0].organizationId };
+};
+
+const assertCanRead = async (vehicleId: string, organizationId: string, actor: AuthenticatedUser) => {
+  await vehicleService.accessFor(vehicleId, actor);
+  if (isWorkshopRole(actor.role)) await requireWorkshopMembership(organizationId, actor);
+  else if (actor.role !== "VEHICLE_OWNER" && actor.role !== "SUPER_ADMIN") {
+    throw new AppError(403, "FORBIDDEN", "This role cannot read work orders.");
   }
 };
 
-export const getWorkOrder = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { id } = req.params as any;
-    const workOrder = await prisma.workOrder.findUnique({ where: { id } });
-    if (!workOrder) throw new AppError(404, "NOT_FOUND", "Work order not found");
+const serializeWorkOrder = <T extends { createdByUserId: string }>(workOrder: T) => {
+  const { createdByUserId, ...workOrderData } = workOrder;
+  return { ...workOrderData, createdById: createdByUserId };
+};
 
-    // Authorization check
-    if (auth.role === "OWNER") {
-      const vehicle = await prisma.vehicle.findUnique({ where: { id: workOrder.vehicleId } });
-      if (!vehicle || vehicle.ownerId !== auth.id) {
-        throw new AppError(403, "FORBIDDEN", "Access denied");
+export const listWorkOrders: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const filters = listWorkOrdersQuerySchema.parse(request.query);
+  const where: Prisma.WorkOrderWhereInput = {
+    ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
+    ...(filters.workshopId ? { workshopId: filters.workshopId } : {}),
+    ...(filters.status ? { status: filters.status } : {})
+  };
+
+  if (actor.role === "SUPER_ADMIN") {
+    // Super administrators can inspect work orders after authentication.
+  } else if (isWorkshopRole(actor.role)) {
+    const memberships = await servicePrisma.organizationMember.findMany({
+      where: {
+        userId: actor.id,
+        status: "ACTIVE",
+        role: { in: [...workshopRoles] },
+        organization: { is: { type: "WORKSHOP", isActive: true } }
+      },
+      select: { organizationId: true }
+    });
+    const organizationIds = [...new Set(memberships.map((membership) => membership.organizationId))];
+    if (organizationIds.length === 0) {
+      throw new AppError(403, "FORBIDDEN", "An active workshop membership is required.");
+    }
+    where.organizationId = { in: organizationIds };
+  } else if (actor.role === "VEHICLE_OWNER") {
+    const vehicles = await vehicleService.list(actor);
+    const vehicleIds = vehicles.map((vehicle) => vehicle.id);
+    where.vehicleId = filters.vehicleId
+      ? { in: vehicleIds.includes(filters.vehicleId) ? [filters.vehicleId] : [] }
+      : { in: vehicleIds };
+  } else {
+    throw new AppError(403, "FORBIDDEN", "This role cannot read work orders.");
+  }
+
+  const workOrders = await servicePrisma.workOrder.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: 100
+  });
+
+  const visible: typeof workOrders = [];
+  for (const workOrder of workOrders) {
+    try {
+      await assertCanRead(workOrder.vehicleId, workOrder.organizationId, actor);
+      visible.push(workOrder);
+    } catch (error) {
+      if (error instanceof AppError && error.statusCode === 404) continue;
+      throw error;
+    }
+  }
+
+  response.status(200).json({ success: true, data: visible.map(serializeWorkOrder) });
+});
+
+export const createWorkOrder: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const input = createWorkOrderSchema.parse(request.body);
+  const vehicleAccess = await requireVehicleServiceAccess(input.vehicleId, actor);
+  const workshop = await resolveWorkshop(input.vehicleId, actor, input.workshopId, vehicleAccess);
+
+  const status = input.status ?? "DRAFT";
+  if (terminalStatuses.has(status)) {
+    throw new AppError(422, "INVALID_INITIAL_WORK_ORDER_STATUS", "A work order must be created before it can be completed or cancelled.");
+  }
+
+  const workOrder = await servicePrisma.$transaction(async (transaction) => {
+    const created = await transaction.workOrder.create({
+      data: {
+        reference: `WO-${randomUUID()}`,
+        vehicleId: input.vehicleId,
+        workshopId: workshop.id,
+        organizationId: workshop.organizationId,
+        createdByUserId: actor.id,
+        title: input.title,
+        description: input.description,
+        status
       }
-    } else {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id, workshopId: workOrder.workshopId } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Access denied");
-    }
-    res.json({ success: true, data: workOrder });
-  } catch (e) {
-    next(e);
+    });
+    await transaction.auditLog.create({
+      data: {
+        actorUserId: actor.id,
+        organizationId: workshop.organizationId,
+        vehicleId: input.vehicleId,
+        action: "CREATE",
+        entityType: "WorkOrder",
+        entityId: created.id,
+        requestId: response.locals.requestId as string | undefined,
+        metadata: { status: created.status, reference: created.reference }
+      }
+    });
+    return created;
+  });
+
+  response.status(201).json({ success: true, data: serializeWorkOrder(workOrder) });
+});
+
+export const getWorkOrder: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const { id } = workOrderIdSchema.parse(request.params);
+  const workOrder = await servicePrisma.workOrder.findUnique({ where: { id } });
+  if (!workOrder) throw new AppError(404, "WORK_ORDER_NOT_FOUND", "The requested work order does not exist.");
+
+  await assertCanRead(workOrder.vehicleId, workOrder.organizationId, actor);
+  response.status(200).json({ success: true, data: serializeWorkOrder(workOrder) });
+});
+
+export const updateWorkOrder: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const { id } = workOrderIdSchema.parse(request.params);
+  const input = updateWorkOrderSchema.parse(request.body);
+  const workOrder = await servicePrisma.workOrder.findUnique({ where: { id } });
+  if (!workOrder) throw new AppError(404, "WORK_ORDER_NOT_FOUND", "The requested work order does not exist.");
+
+  if (actor.role !== "SUPER_ADMIN" && !isWorkshopRole(actor.role)) {
+    throw new AppError(403, "FORBIDDEN", "Only an active workshop member may update a work order.");
   }
-};
+  if (actor.role !== "SUPER_ADMIN") await requireWorkshopMembership(workOrder.organizationId, actor);
+  await requireVehicleServiceAccess(workOrder.vehicleId, actor);
 
-export const updateWorkOrder = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { id } = req.params as any;
-    const updates = req.body as any;
-
-    const workOrder = await prisma.workOrder.findUnique({ where: { id } });
-    if (!workOrder) throw new AppError(404, "NOT_FOUND", "Work order not found");
-
-    // Only technician or admin of the workshop can update
-    if (auth.role !== "TECHNICIAN" && auth.role !== "WORKSHOP_ADMIN") {
-      throw new AppError(403, "FORBIDDEN", "Insufficient role");
-    }
-    const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id, workshopId: workOrder.workshopId } });
-    if (!member) throw new AppError(403, "FORBIDDEN", "Not a member of workshop");
-
-    const updated = await prisma.workOrder.update({ where: { id }, data: updates });
-    res.json({ success: true, data: updated });
-  } catch (e) {
-    next(e);
+  if (terminalStatuses.has(workOrder.status)) {
+    throw new AppError(409, "WORK_ORDER_CLOSED", "A completed or cancelled work order cannot be edited.");
   }
-};
+
+  const nextStatus = input.status ?? workOrder.status;
+  const changes = {
+    ...(input.title !== undefined ? { title: input.title } : {}),
+    ...(input.description !== undefined ? { description: input.description } : {}),
+    ...(input.status !== undefined ? { status: input.status } : {}),
+    closedAt: terminalStatuses.has(nextStatus) ? new Date() : null
+  } satisfies Prisma.WorkOrderUpdateManyMutationInput;
+  const changedFields = Object.keys(input).filter((field) => field !== "closedAt").sort();
+
+  if (changedFields.length === 0) {
+    throw new AppError(422, "EMPTY_UPDATE", "At least one work order field must be supplied.");
+  }
+
+  const updated = await servicePrisma.$transaction(async (transaction) => {
+    const result = await transaction.workOrder.updateMany({
+      where: { id: workOrder.id, updatedAt: workOrder.updatedAt },
+      data: changes
+    });
+    if (result.count !== 1) {
+      throw new AppError(409, "WORK_ORDER_CHANGED", "The work order changed during this request. Reload it and retry.");
+    }
+    const current = await transaction.workOrder.findUniqueOrThrow({ where: { id: workOrder.id } });
+    await transaction.auditLog.create({
+      data: {
+        actorUserId: actor.id,
+        organizationId: workOrder.organizationId,
+        vehicleId: workOrder.vehicleId,
+        action: "UPDATE",
+        entityType: "WorkOrder",
+        entityId: workOrder.id,
+        requestId: response.locals.requestId as string | undefined,
+        metadata: { changedFields, status: current.status, closedAtSetByServer: terminalStatuses.has(current.status) }
+      }
+    });
+    return current;
+  });
+
+  response.status(200).json({ success: true, data: serializeWorkOrder(updated) });
+});

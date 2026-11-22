@@ -1,4 +1,4 @@
-import type { Prisma, RecordSource, UserRole } from "../../../generated/service-verification-client";
+import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../../generated/service-verification-client";
 
 import { servicePrisma as prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -16,6 +16,7 @@ type MaintenanceInput = {
   description?: string;
   performedAt?: Date;
   mileageKm?: number;
+  status?: MaintenanceStatus;
   workOrderId?: string;
   workshopId?: string;
   organizationId?: string;
@@ -175,9 +176,9 @@ export const trustService = {
         data: {
           vehicleId, workOrderId: input.workOrderId, workshopId: input.workshopId, organizationId: input.organizationId,
           createdByUserId: actor.id, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm,
-          recordSource: input.recordSource, identityStatus, evidenceStatus,
+          status: input.status ?? "SCHEDULED", recordSource: input.recordSource, identityStatus, evidenceStatus,
           isSimulated, contentHashVersion: 2,
-          contentHash: hashRecord({ vehicleId, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm, recordSource: input.recordSource, contentHashVersion: 2, evidenceHashes: evidences.map((item) => item.sha256).sort(), parts: partsSnapshot }),
+          contentHash: hashRecord({ vehicleId, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm, status: input.status ?? "SCHEDULED", recordSource: input.recordSource, contentHashVersion: 2, evidenceHashes: evidences.map((item) => item.sha256).sort(), parts: partsSnapshot }),
           parts: { create: input.parts }
         },
         include: { parts: true }
