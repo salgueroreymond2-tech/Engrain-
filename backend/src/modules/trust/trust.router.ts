@@ -5,8 +5,9 @@ import { authenticate, authorize } from "../../middlewares/authenticate";
 import { validate } from "../../middlewares/validate";
 import { trustQueryRateLimit } from "../trust-engine/trust-rate-limit";
 import { createMaintenance, correctMaintenance, finalizeMaintenance, listOwnershipHistory, listVehicleEvents, recordMileage } from "./trust.controller";
-import { correctionSchema, createMaintenanceSchema, createMileageLogSchema, disputeCreateSchema, disputeIdSchema, disputeReviewSchema, evidenceIdSchema, evidenceReviewSchema, recordIdSchema, vehicleIdSchema, workshopVerificationCreateSchema, workshopVerificationReviewSchema } from "./trust.schemas";
+import { correctionSchema, createMaintenanceSchema, createMileageLogSchema, disputeCreateSchema, disputeIdSchema, disputeReviewSchema, evidenceIdSchema, evidenceReviewSchema, independentInspectionSchema, maintenanceDisputeSchema, ownerReceiptSchema, recordIdSchema, thirdPartyCorroborationSchema, vehicleIdSchema, workshopVerificationCreateSchema, workshopVerificationReviewSchema } from "./trust.schemas";
 import { createEvidenceLink, createVehicleDispute, createWorkshopVerification, denyMaintenanceMutation, getVehicleTrust, listVehicleDisputes, listVehicleTrustSignals, reviewEvidence, reviewVehicleDispute, reviewWorkshopVerification, uploadVehicleEvidence } from "../trust-engine/trust-engine.controller";
+import { analyzeMaintenanceConsistency, assessEvidenceDuplicates, assessMaintenanceConsistency, confirmMaintenanceReceipt, corroborateMaintenance, disputeMaintenance, getMaintenanceServiceVerification, inspectMaintenance } from "../service-verification/service-verification.controller";
 
 export const vehicleTrustRouter = Router();
 export const maintenanceTrustRouter = Router();
@@ -28,10 +29,18 @@ maintenanceTrustRouter.put("/:id", validate(recordIdSchema, "params"), denyMaint
 maintenanceTrustRouter.delete("/:id", validate(recordIdSchema, "params"), denyMaintenanceMutation);
 maintenanceTrustRouter.post("/:id/finalize", validate(recordIdSchema, "params"), finalizeMaintenance);
 maintenanceTrustRouter.post("/:id/corrections", validate(recordIdSchema, "params"), validate(correctionSchema), correctMaintenance);
+maintenanceTrustRouter.get("/:id/service-verification", trustQueryRateLimit, validate(recordIdSchema, "params"), getMaintenanceServiceVerification);
+maintenanceTrustRouter.get("/:id/consistency", trustQueryRateLimit, validate(recordIdSchema, "params"), assessMaintenanceConsistency);
+maintenanceTrustRouter.post("/:id/owner-receipt", trustQueryRateLimit, validate(recordIdSchema, "params"), validate(ownerReceiptSchema), confirmMaintenanceReceipt);
+maintenanceTrustRouter.post("/:id/corroborations", trustQueryRateLimit, validate(recordIdSchema, "params"), validate(thirdPartyCorroborationSchema), corroborateMaintenance);
+maintenanceTrustRouter.post("/:id/independent-inspections", trustQueryRateLimit, validate(recordIdSchema, "params"), validate(independentInspectionSchema), inspectMaintenance);
+maintenanceTrustRouter.post("/:id/disputes", trustQueryRateLimit, validate(recordIdSchema, "params"), validate(maintenanceDisputeSchema), disputeMaintenance);
+maintenanceTrustRouter.post("/:id/consistency-analysis", trustQueryRateLimit, validate(recordIdSchema, "params"), analyzeMaintenanceConsistency);
 
 export const evidenceTrustRouter = Router();
 evidenceTrustRouter.use(authenticate);
 evidenceTrustRouter.get("/:id/link", trustQueryRateLimit, validate(evidenceIdSchema, "params"), createEvidenceLink);
+evidenceTrustRouter.get("/:id/duplicate-check", trustQueryRateLimit, validate(evidenceIdSchema, "params"), assessEvidenceDuplicates);
 
 export const trustReviewRouter = Router();
 trustReviewRouter.post("/organizations/:id/workshop-verifications", authenticate, validate(vehicleIdSchema, "params"), validate(workshopVerificationCreateSchema), createWorkshopVerification);

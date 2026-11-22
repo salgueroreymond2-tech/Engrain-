@@ -5,10 +5,15 @@ import { asyncHandler } from "../../shared/utils/async-handler";
 import { EvidenceVerificationService, VehicleDisputeService, VehicleTrustService, WorkshopIdentityService } from "./trust-engine.service";
 import { evidenceUploadHeadersSchema } from "../trust/trust.schemas";
 import { trustService } from "../trust/trust.service";
+import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 
 export const getVehicleTrust: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   const report = await VehicleTrustService.get(id, response.locals.auth!);
+  const verificationByRecord = await ServiceVerificationProjections.forVehicle(id);
+  report.timeline = report.timeline.map((event) => event.type === "MAINTENANCE"
+    ? { ...event, serviceVerification: verificationByRecord.get(event.id) ?? null }
+    : event);
   response.setHeader("Cache-Control", "private, no-store");
   response.status(200).json({ success: true, data: { report } });
 });

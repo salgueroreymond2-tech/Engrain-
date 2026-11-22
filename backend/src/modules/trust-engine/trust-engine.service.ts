@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, UserRole, VehicleTrustSignalType } from "@prisma/client";
 
-import { prisma } from "../../lib/prisma";
+import { prisma, servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { hashRecord } from "../../shared/security/integrity";
 import { writeAudit } from "../../shared/services/audit.service";
@@ -43,7 +43,7 @@ export const FraudSignalService = {
   async detect(vehicleId: string) {
     const [mileage, maintenance, evidence, externalRecords, events, latestAudit] = await Promise.all([
       prisma.vehicleMileageLog.findMany({ where: { vehicleId }, orderBy: [{ recordedAt: "asc" }, { createdAt: "asc" }] }),
-      prisma.maintenanceRecord.findMany({ where: { vehicleId }, orderBy: [{ performedAt: "asc" }, { createdAt: "asc" }], include: { evidences: { select: { id: true, sha256: true } } } }),
+      servicePrisma.maintenanceRecord.findMany({ where: { vehicleId }, orderBy: [{ performedAt: "asc" }, { createdAt: "asc" }], include: { evidences: { select: { id: true, sha256: true } }, parts: { select: { name: true, partNumber: true, quantity: true, unitCostCents: true } } } }),
       prisma.serviceEvidence.findMany({ where: { vehicleId }, select: { id: true, sha256: true, createdAt: true } }),
       prisma.vehicleExternalRecord.findMany({ where: { vehicleId }, orderBy: { retrievedAt: "asc" } }),
       prisma.vehicleEvent.findMany({ where: { vehicleId }, orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }], select: { id: true, occurredAt: true, source: true } }),
@@ -59,7 +59,7 @@ export const FraudSignalService = {
 
     const seenRecords = new Map<string, string>();
     for (const record of maintenance) {
-      if (record.integrityStatus === "FINALIZED" && !finalizedMaintenanceHashesMatch({ ...record, evidenceHashes: record.evidences.map((item) => item.sha256) })) {
+      if (record.integrityStatus === "FINALIZED" && !finalizedMaintenanceHashesMatch({ ...record, evidenceHashes: record.evidences.map((item) => item.sha256), parts: record.parts })) {
         candidates.push({ vehicleId, type: "TAMPERED_HISTORY", entityType: "MaintenanceRecord", entityId: record.id, details: { version: record.version, note: "The finalized record digest does not match its currently stored content." } });
       }
       const key = [record.title.trim().toLocaleLowerCase(), record.performedAt?.toISOString().slice(0, 10) ?? "unknown-date", record.mileageKm ?? "unknown-mileage", record.organizationId ?? "none"].join("|");
@@ -116,7 +116,7 @@ export const VehicleTrustService = {
     await FraudSignalService.detect(vehicleId);
     const [vehicle, maintenance, mileage, scans, events, disputes, signals, externalRecords, chain] = await Promise.all([
       prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, make: true, model: true, year: true, isSimulated: true, createdAt: true } }),
-      prisma.maintenanceRecord.findMany({ where: { vehicleId }, include: { evidences: { include: { verifications: { orderBy: { createdAt: "desc" }, take: 1, select: { type: true, result: true } } } }, organization: { select: { id: true, type: true } } }, orderBy: { performedAt: "asc" } }),
+      servicePrisma.maintenanceRecord.findMany({ where: { vehicleId }, include: { evidences: { include: { verifications: { orderBy: { createdAt: "desc" }, take: 1, select: { type: true, result: true } } } }, organization: { select: { id: true, type: true } }, parts: { select: { name: true, partNumber: true, quantity: true, unitCostCents: true } } }, orderBy: { performedAt: "asc" } }),
       prisma.vehicleMileageLog.findMany({ where: { vehicleId }, orderBy: [{ recordedAt: "asc" }, { createdAt: "asc" }] }),
       prisma.diagnosticScan.findMany({ where: { vehicleId }, include: { troubleCodes: { select: { code: true, status: true, severity: true } }, evidences: { select: { id: true, sha256: true, createdAt: true } } }, orderBy: { scannedAt: "asc" } }),
       prisma.vehicleEvent.findMany({ where: { vehicleId }, include: { evidences: { select: { id: true, type: true, sha256: true, createdAt: true } } }, orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }] }),
@@ -129,7 +129,7 @@ export const VehicleTrustService = {
     const { entries: auditEntries, ...auditChain } = chain;
     const disputedTargets = new Set(disputes.filter((item) => item.status === "OPEN" || item.status === "UNDER_REVIEW").map((item) => `${item.targetEntityType}:${item.targetEntityId}`));
     const timeline = [
-      ...maintenance.map((item) => ({ id: item.id, type: "MAINTENANCE" as const, occurredAt: item.performedAt ?? item.createdAt, recordedAt: item.createdAt, authorId: item.createdByUserId, organizationId: item.organizationId, source: item.recordSource, trustState: trustStateFor({ source: item.recordSource, simulated: vehicle.isSimulated, disputed: disputedTargets.has(`MaintenanceRecord:${item.id}`), evidenceCount: item.evidences.length, independentlyReviewed: item.evidences.some((e) => e.verifications.some((v) => v.type === "HUMAN_REVIEW" && v.result === "SUPPORTED")) }), evidence: item.evidences.map(({ id, type, sha256, createdAt, verifications }) => ({ id, type, sha256, createdAt, latestReview: verifications[0] ?? null })), record: { title: item.title, description: item.description, mileageKm: item.mileageKm, status: item.status, integrityStatus: item.integrityStatus, integrityHashValid: item.integrityStatus !== "FINALIZED" || finalizedMaintenanceHashesMatch({ ...item, evidenceHashes: item.evidences.map((evidence) => evidence.sha256) }), contentHash: item.contentHash, finalizedHash: item.finalizedHash, version: item.version, workshop: item.organization?.type === "WORKSHOP" ? item.organization.id : null } })),
+      ...maintenance.map((item) => ({ id: item.id, type: "MAINTENANCE" as const, occurredAt: item.performedAt ?? item.createdAt, recordedAt: item.createdAt, authorId: item.createdByUserId, organizationId: item.organizationId, source: item.recordSource, trustState: trustStateFor({ source: item.recordSource, simulated: vehicle.isSimulated || item.isSimulated, disputed: disputedTargets.has(`MaintenanceRecord:${item.id}`), evidenceCount: item.evidences.length, independentlyReviewed: item.evidences.some((e) => e.verifications.some((v) => v.type === "HUMAN_REVIEW" && v.result === "SUPPORTED")) }), evidence: item.evidences.map(({ id, type, sha256, createdAt, verifications }) => ({ id, type, sha256, createdAt, latestReview: verifications[0] ?? null })), record: { title: item.title, description: item.description, mileageKm: item.mileageKm, status: item.status, integrityStatus: item.integrityStatus, integrityHashValid: item.integrityStatus !== "FINALIZED" || finalizedMaintenanceHashesMatch({ ...item, evidenceHashes: item.evidences.map((evidence) => evidence.sha256), parts: item.parts }), contentHash: item.contentHash, contentHashVersion: item.contentHashVersion, finalizedHash: item.finalizedHash, version: item.version, parts: item.parts, isSimulated: item.isSimulated || vehicle.isSimulated, workshop: item.organization?.type === "WORKSHOP" ? item.organization.id : null } })),
       ...mileage.map((item) => ({ id: item.id, type: "MILEAGE" as const, occurredAt: item.recordedAt, recordedAt: item.createdAt, authorId: item.recordedByUserId, organizationId: item.organizationId, source: item.recordSource, trustState: trustStateFor({ source: item.recordSource, simulated: vehicle.isSimulated, disputed: disputedTargets.has(`VehicleMileageLog:${item.id}`), evidenceCount: 0 }), evidence: [], record: { mileageKm: item.mileageKm, inconsistencyDetected: item.inconsistencyDetected, inconsistencyReason: item.inconsistencyReason } })),
       ...scans.map((item) => ({ id: item.id, type: "DIAGNOSTIC" as const, occurredAt: item.scannedAt, recordedAt: item.createdAt, authorId: item.performedByUserId, organizationId: item.organizationId, source: item.recordSource, trustState: trustStateFor({ source: item.recordSource, simulated: item.isSimulated, disputed: disputedTargets.has(`DiagnosticScan:${item.id}`), evidenceCount: item.evidences.length }), evidence: item.evidences, record: { status: item.status, mileageKm: item.mileageKm, troubleCodes: item.troubleCodes } })),
       ...events.map((item) => ({ id: item.id, type: "EVENT" as const, occurredAt: item.occurredAt, recordedAt: item.createdAt, authorId: item.authorUserId, organizationId: item.organizationId, source: item.source, trustState: trustStateFor({ source: item.source, simulated: item.source === "SIMULATED" || vehicle.isSimulated, disputed: disputedTargets.has(`VehicleEvent:${item.id}`), evidenceCount: item.evidences.length }), evidence: item.evidences, record: { eventType: item.type, summary: item.summary, identityStatus: item.identityStatus, integrityStatus: item.integrityStatus, contentHash: item.contentHash, finalizedHash: item.finalizedHash, version: item.version } })),
@@ -249,8 +249,12 @@ export const WorkshopIdentityService = {
 };
 
 export const VehicleDisputeService = {
-  async open(vehicleId: string, actor: Actor, input: { reason: string; description: string; targetEntityType?: string; targetEntityId?: string }, requestId?: string) {
+  async open(vehicleId: string, actor: Actor, input: { reason: string; description: string; targetEntityType?: string; targetEntityId?: string; evidenceIds?: string[] }, requestId?: string) {
     await authorizeVehicleRead(vehicleId, actor);
+    const evidenceIds = [...new Set(input.evidenceIds ?? [])];
+    if (evidenceIds.length !== (input.evidenceIds ?? []).length) throw new AppError(422, "DUPLICATE_EVIDENCE_ID", "The dispute evidence list contains duplicate IDs.");
+    const evidence = evidenceIds.length ? await servicePrisma.serviceEvidence.findMany({ where: { id: { in: evidenceIds }, vehicleId }, select: { id: true, sha256: true } }) : [];
+    if (evidence.length !== evidenceIds.length) throw new AppError(422, "DISPUTE_EVIDENCE_UNAUTHORIZED", "Dispute evidence must belong to the authorized vehicle.");
     if (input.targetEntityType && input.targetEntityId) {
       const target = input.targetEntityType === "MaintenanceRecord" ? await prisma.maintenanceRecord.findFirst({ where: { id: input.targetEntityId, vehicleId }, select: { id: true } })
         : input.targetEntityType === "VehicleEvent" ? await prisma.vehicleEvent.findFirst({ where: { id: input.targetEntityId, vehicleId }, select: { id: true } })
@@ -260,10 +264,29 @@ export const VehicleDisputeService = {
         : null;
       if (!target) throw new AppError(422, "DISPUTE_TARGET_INVALID", "The disputed record type is not supported or does not belong to this vehicle.");
     }
-    const dispute = await prisma.$transaction(async (transaction) => {
-      const created = await transaction.vehicleDispute.create({ data: { vehicleId, openedByUserId: actor.id, reason: input.reason, description: input.description, targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId } });
-      await VehicleHistoryAuditService.append(transaction, { vehicleId, actorUserId: actor.id, action: "DISPUTE_OPENED", entityType: "VehicleDispute", entityId: created.id, snapshotHash: hashRecord({ vehicleId, disputeId: created.id, reason: input.reason, descriptionHash: hashRecord(input.description), targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId, createdAt: created.createdAt }) });
-      await writeAudit({ actorUserId: actor.id, vehicleId, action: "CREATE", entityType: "VehicleDispute", entityId: created.id, requestId, metadata: { reason: input.reason, targetEntityType: input.targetEntityType } }, transaction);
+    const dispute = await servicePrisma.$transaction(async (transaction) => {
+      const created = await transaction.vehicleDispute.create({ data: {
+        vehicleId, openedByUserId: actor.id, reason: input.reason, description: input.description,
+        targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId,
+        ...(evidenceIds.length ? { evidence: { create: evidenceIds.map((evidenceId) => ({ evidence: { connect: { id: evidenceId } } })) } } : {})
+      } });
+      await VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, { vehicleId, actorUserId: actor.id, action: "DISPUTE_OPENED", entityType: "VehicleDispute", entityId: created.id, snapshotHash: hashRecord({ vehicleId, disputeId: created.id, reason: input.reason, descriptionHash: hashRecord(input.description), targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId, createdAt: created.createdAt }) });
+      if (input.targetEntityType === "MaintenanceRecord" && input.targetEntityId) {
+        const verification = await transaction.maintenanceServiceVerification.create({
+          data: {
+            maintenanceRecordId: input.targetEntityId,
+            vehicleId,
+            actorUserId: actor.id,
+            vehicleDisputeId: created.id,
+            kind: "DISPUTE",
+            outcome: "DISCREPANCY",
+            note: "A vehicle participant opened a dispute. The original maintenance declaration remains unchanged.",
+            ...(evidenceIds.length ? { evidences: { create: evidenceIds.map((evidenceId) => ({ evidence: { connect: { id: evidenceId } } })) } } : {})
+          }
+        });
+        await VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, { vehicleId, actorUserId: actor.id, action: "SERVICE_DISPUTE_RECORDED", entityType: "MaintenanceServiceVerification", entityId: verification.id, snapshotHash: hashRecord({ disputeId: created.id, verificationId: verification.id, maintenanceRecordId: input.targetEntityId, evidenceHashes: evidence.map((item) => item.sha256).sort(), createdAt: verification.createdAt }) });
+      }
+      await writeAudit({ actorUserId: actor.id, vehicleId, action: "CREATE", entityType: "VehicleDispute", entityId: created.id, requestId, metadata: { reason: input.reason, targetEntityType: input.targetEntityType, evidenceCount: evidenceIds.length } }, transaction as unknown as import("@prisma/client").PrismaClient);
       return created;
     });
     if (input.targetEntityType && input.targetEntityId) await FraudSignalService.record({ vehicleId, type: "SOURCE_CONFLICT", entityType: input.targetEntityType, entityId: input.targetEntityId, suffix: dispute.id, details: { disputeId: dispute.id, status: dispute.status } });

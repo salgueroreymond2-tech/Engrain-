@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -53,6 +54,99 @@ describeSupabase("Supabase trust integration", () => {
       .set("Authorization", `Bearer ${salesAgent.accessToken}`)
       .expect(404);
   }, 30_000);
+
+  it("keeps service declarations distinct from evidence, disputes, and independent inspection", async () => {
+    const [owner, mechanic, workshopAdmin, superAdmin, outsider] = await Promise.all([
+      login("owner@engrain.test"), login("mechanic@engrain.test"), login("workshop.admin@engrain.test"), login("admin@engrain.test"), login("sales@engrain.test")
+    ]);
+    const [ownerUser, mechanicUser, workshopAdminUser] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { email: "owner@engrain.test" }, select: { id: true } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "mechanic@engrain.test" }, select: { id: true } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "workshop.admin@engrain.test" }, select: { id: true } })
+    ]);
+    const sourceOrg = await prisma.organization.create({
+      data: {
+        name: `Verification origin ${Date.now()}`, type: "WORKSHOP",
+        members: { create: [{ userId: mechanicUser.id, role: "MECHANIC" }] },
+        workshop: { create: { name: "Verification origin" } }
+      }, include: { workshop: true }
+    });
+    const verifierOrg = await prisma.organization.create({
+      data: {
+        name: `Verification inspector ${Date.now()}`, type: "WORKSHOP",
+        members: { create: [{ userId: workshopAdminUser.id, role: "WORKSHOP_ADMIN" }] },
+        workshop: { create: { name: "Verification inspector" } }
+      }, include: { workshop: true }
+    });
+    const vinSuffix = randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+    const vehicleResponse = await request(app).post("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).send({
+      vin: `1HGCM82633C${vinSuffix}`, make: "Toyota", model: "Corolla", year: 2022, mileageKm: 0, dataSource: "MANUAL"
+    }).expect(201);
+    const vehicleId = vehicleResponse.body.data.vehicle.id as string;
+    const secondVehicleResponse = await request(app).post("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).send({
+      vin: `1HGCM82633D${vinSuffix}`, make: "Toyota", model: "Yaris", year: 2021, mileageKm: 0, dataSource: "MANUAL"
+    }).expect(201);
+    const secondVehicleId = secondVehicleResponse.body.data.vehicle.id as string;
+    for (const workshopId of [sourceOrg.workshop!.id, verifierOrg.workshop!.id]) {
+      await request(app).post(`/api/v1/vehicles/${vehicleId}/access-grants`).set("Authorization", `Bearer ${owner.accessToken}`).send({ workshopId, permission: "SERVICE" }).expect(201);
+    }
+
+    const at = Date.now();
+    const noEvidenceMaintenance = await request(app).post(`/api/v1/vehicles/${vehicleId}/maintenance-records`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({
+      title: "Cambio de aceite declarado", performedAt: new Date(at - 86_400_000).toISOString(), mileageKm: 90_000,
+      recordSource: "WORKSHOP_RECORDED", workshopId: sourceOrg.workshop!.id, organizationId: sourceOrg.id
+    }).expect(201);
+    const declaredId = noEvidenceMaintenance.body.data.maintenance.id as string;
+    await request(app).post(`/api/v1/maintenance-records/${declaredId}/owner-receipt`).set("Authorization", `Bearer ${owner.accessToken}`).send({ outcome: "RECEIVED", note: "El propietario confirma que recibió el registro." }).expect(201);
+    const declaredDossier = await request(app).get(`/api/v1/maintenance-records/${declaredId}/service-verification`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(declaredDossier.body.data.dossier.verificationState).toBe("DECLARED");
+    expect(declaredDossier.body.data.dossier.evidence).toHaveLength(0);
+    await request(app).get(`/api/v1/maintenance-records/${declaredId}/service-verification`).set("Authorization", `Bearer ${outsider.accessToken}`).expect(404);
+    await request(app).post(`/api/v1/maintenance-records/${declaredId}/independent-inspections`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({
+      organizationId: sourceOrg.id, outcome: "SUPPORTED", inspectedAt: new Date().toISOString(), note: "El taller de origen intenta aprobar su propio registro.", evidenceIds: ["cl00000000000000000000000"]
+    }).expect(409);
+
+    const before = new Date(at - 2 * 86_400_000).toISOString();
+    const after = new Date(at).toISOString();
+    await request(app).post(`/api/v1/vehicles/${vehicleId}/mileage-logs`).set("Authorization", `Bearer ${owner.accessToken}`).send({ mileageKm: 100_000, recordedAt: before }).expect(201);
+    await request(app).post(`/api/v1/vehicles/${vehicleId}/mileage-logs`).set("Authorization", `Bearer ${owner.accessToken}`).send({ mileageKm: 90_000, recordedAt: after }).expect(201);
+    const consistency = await request(app).get(`/api/v1/maintenance-records/${declaredId}/consistency`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(consistency.body.data.assessment.issues.map((item: { code: string }) => item.code)).toContain("MILEAGE_CONTRADICTION");
+
+    const sharedHash = createHash("sha256").update(`service-verification-shared-evidence-${Date.now()}`).digest("hex");
+    const evidenceRows = await Promise.all([
+      prisma.serviceEvidence.create({ data: { vehicleId, uploadedByUserId: ownerUser.id, type: "INVOICE", storageKey: `verification/${vehicleId}/invoice.pdf`, fileName: "invoice.pdf", mimeType: "application/pdf", sizeBytes: 256, sha256: sharedHash } }),
+      prisma.serviceEvidence.create({ data: { vehicleId: secondVehicleId, uploadedByUserId: ownerUser.id, type: "INVOICE", storageKey: `verification/${secondVehicleId}/invoice.pdf`, fileName: "invoice.pdf", mimeType: "application/pdf", sizeBytes: 256, sha256: sharedHash } }),
+      prisma.serviceEvidence.create({ data: { vehicleId, uploadedByUserId: ownerUser.id, type: "IMAGE", storageKey: `verification/${vehicleId}/photo-copy.jpg`, fileName: "photo-copy.jpg", mimeType: "image/jpeg", sizeBytes: 256, sha256: sharedHash } })
+    ]);
+    const duplicate = await request(app).get(`/api/v1/evidences/${evidenceRows[0].id}/duplicate-check`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(duplicate.body.data.assessment).toMatchObject({ duplicate: true, reusedAcrossVehicles: true, occurrenceCount: 3 });
+
+    const disputed = await request(app).post(`/api/v1/maintenance-records/${declaredId}/disputes`).set("Authorization", `Bearer ${owner.accessToken}`).send({
+      reason: "Servicio no recibido", description: "El propietario disputa la constancia de mantenimiento.", evidenceIds: [evidenceRows[0].id]
+    }).expect(201);
+    expect(disputed.body.data.dispute).toBeDefined();
+    const disputedDossier = await request(app).get(`/api/v1/maintenance-records/${declaredId}/service-verification`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(disputedDossier.body.data.dossier.verificationState).toBe("DISPUTED");
+
+    const verificationRequest = await request(app).post(`/api/v1/organizations/${verifierOrg.id}/workshop-verifications`).set("Authorization", `Bearer ${workshopAdmin.accessToken}`).send({ method: "Manual service-verification test" }).expect(201);
+    await request(app).post(`/api/v1/workshop-verifications/${verificationRequest.body.data.verification.id}/review`).set("Authorization", `Bearer ${superAdmin.accessToken}`).send({
+      status: "VERIFIED", note: "Identidad revisada para el escenario de integración.", validUntil: new Date(Date.now() + 365 * 86_400_000).toISOString()
+    }).expect(200);
+    const inspectedMaintenance = await request(app).post(`/api/v1/vehicles/${vehicleId}/maintenance-records`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({
+      title: "Inspección documental de prueba", performedAt: new Date(Date.now() - 3_600_000).toISOString(),
+      recordSource: "WORKSHOP_RECORDED", workshopId: sourceOrg.workshop!.id, organizationId: sourceOrg.id
+    }).expect(201);
+    const inspectionEvidence = await prisma.serviceEvidence.create({ data: {
+      vehicleId, maintenanceRecordId: inspectedMaintenance.body.data.maintenance.id, uploadedByUserId: workshopAdminUser.id,
+      type: "INVOICE", storageKey: `verification/${vehicleId}/inspection-evidence.pdf`, fileName: "inspection-evidence.pdf", mimeType: "application/pdf", sizeBytes: 256, sha256: "b".repeat(64)
+    } });
+    const inspection = await request(app).post(`/api/v1/maintenance-records/${inspectedMaintenance.body.data.maintenance.id}/independent-inspections`).set("Authorization", `Bearer ${workshopAdmin.accessToken}`).send({
+      organizationId: verifierOrg.id, outcome: "SUPPORTED", inspectedAt: new Date().toISOString(), note: "Inspección documental independiente para probar el flujo.", evidenceIds: [inspectionEvidence.id]
+    }).expect(201);
+    expect(inspection.body.data.verificationState).toBe("INDEPENDENTLY_INSPECTED");
+    expect(inspection.body.data.note).toContain("does not guarantee");
+  }, 90_000);
 
   it("reports provenance, serializes concurrent mileage, rejects silent mutation, and surfaces neutral review signals", async () => {
     const [owner, mechanic, workshopAdmin, superAdmin, outsider] = await Promise.all([

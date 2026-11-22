@@ -294,6 +294,39 @@ Esta API añade procedencia, evidencia, señales neutrales, disputas e historial
 | `POST /maintenance-records/:id/corrections` | JWT y permiso SERVICE/MANAGE; taller también requiere membresía/grant | `{ correctionReason, title?, description?, performedAt?, mileageKm?, recordSource?, evidenceIds[]? }` | `201` nueva versión; conserva el original. |
 | `PATCH/PUT/DELETE /maintenance-records/:id` | JWT | Las mutaciones directas no se aceptan | `409 AUDITED_RECORD_IMMUTABLE`, auditoría y señal. Usar corrección versionada o disputa. |
 
+### Engrain Service Verification
+
+Cada expediente de mantenimiento muestra el estado de evidencia y revisión que existe en Engrain; ningún estado certifica que el trabajo se ejecutó correctamente. IDs CUID, fechas ISO-8601 UTC y SHA-256 hexadecimal minúsculo calculado por servidor. Verificaciones y vínculos de evidencia append-only. Todos los endpoints privados requieren JWT vigente, sesión activa y autorización sobre el vehículo, comprobada otra vez en el servicio. Se aplica el límite Trust Engine de 40 consultas por actor cada 15 minutos.
+
+| Método/ruta | Permisos | Parámetros/body | Respuestas |
+| --- | --- | --- | --- |
+| `GET /maintenance-records/:id/service-verification` | Propietario, grant vigente o SUPER_ADMIN con acceso | `id` CUID | `200 { success, data: { dossier } }`; `404` recurso no visible; `429` límite. Autor/organización, fechas, procedencia, estado, evidencias, hashes, disputas, verificaciones y versiones. |
+| `GET /maintenance-records/:id/consistency` | Igual | `id` CUID | `200 { assessment: { issues, duplicateEvidence, limitations } }`; fechas y kilometrajes contradictorios, evidencia repetida, datos simulados y coincidencias aproximadas son señales neutrales. |
+| `GET /evidences/:id/duplicate-check` | Acceso vigente al vehículo | `id` CUID | `200 { assessment: { duplicate, reusedAcrossVehicles, occurrenceCount, sha256, note } }`; bytes iguales no demuestran autenticidad. `404` evidencia/vehículo no visible. |
+| `POST /maintenance-records/:id/owner-receipt` | Propietario actual registrado | `{ outcome: "RECEIVED"|"NOT_RECEIVED", note? }` | `201 { verification, verificationState, note }`; `403` no es propietario; `409` registro simulado. Confirma recepción, no el trabajo. |
+| `POST /maintenance-records/:id/corroborations` | WORKSHOP_ADMIN/MECHANIC de organización distinta, identidad del taller vigente y grant SERVICE/MANAGE | `{ organizationId, outcome: "SUPPORTED"|"DISCREPANCY"|"INSUFFICIENT", note, evidenceIds[] }` | `201`; `403` membresía/identidad/grant/evidencia inválidos; `409 INSPECTOR_NOT_INDEPENDENT`. Evidencia del vehículo cargada por verificador. |
+| `POST /maintenance-records/:id/independent-inspections` | Mismas reglas de tercero autorizado | `{ organizationId, outcome, inspectedAt, note, evidenceIds[] }` | `201`; `422` fecha/evidencia inconsistente; `409` autoverificación. Registro de declaración de inspección, no certificación mecánica. |
+| `POST /maintenance-records/:id/disputes` | Participante con acceso activo al vehículo | `{ reason, description, evidenceIds[]? }` | `201`; `422` evidencia ajena; no altera el mantenimiento original, enlaza reclamación/evidencias y deriva `DISPUTED`. |
+| `POST /maintenance-records/:id/consistency-analysis` | Igual a lectura | Sin body | `200 { analysis }`; IA opcional sólo si el modelo está `ACTIVE` en Trust Center, hay credencial y no se detecta prompt injection. No certifica mecánica ni fraude. |
+
+Estados específicos, con `isSimulated` independiente: `DECLARED` (sin evidencia), `DOCUMENTED` (evidencia adjunta), `CORROBORATED` (evidencia, recibo del propietario y corroboración de tercero), `INDEPENDENTLY_INSPECTED` (declaración de inspección independiente autorizada) y `DISPUTED` (reclamación abierta, prevalece). Dueño y mecánico coincidiendo sin evidencia de tercero permanecen `DECLARED`. `SIMULATED` es procedencia, no estado de verificación. Hash, firma, foto, factura, recibo, integridad de bytes e identidad verificada no prueban que el procedimiento ocurriera. Correcciones crean nueva versión y preservan original. Errores frecuentes: `CURRENT_VEHICLE_OWNER_REQUIRED` (`403`), `INDEPENDENT_INSPECTOR_REQUIRED`/`INDEPENDENT_SERVICE_GRANT_REQUIRED`/`VERIFIED_INDEPENDENT_WORKSHOP_REQUIRED` (`403`), `INSPECTOR_NOT_INDEPENDENT` (`409`), `SIMULATED_RECORD_REVIEW_BLOCKED` (`409`), `INSPECTION_DATE_INCONSISTENT`/`VERIFICATION_EVIDENCE_UNAUTHORIZED`/`DUPLICATE_EVIDENCE_ID` (`422`); todos usan el sobre de error estándar `{ success: false, error: { code, message, details? } }.
+
+Ejemplo de respuesta:
+
+```json
+{
+  "success": true,
+  "data": {
+    "dossier": {
+      "maintenance": { "id": "clmaintenance123456789012", "performedAt": "2026-11-20T15:00:00.000Z", "serverRecordedAt": "2026-11-21T12:00:00.000Z", "source": "WORKSHOP_RECORDED", "isSimulated": false },
+      "verificationState": "DECLARED",
+      "evidence": [],
+      "consistency": [],
+      "limitations": ["A registered, signed, photographed, corroborated or inspected entry alone does not prove work occurred or was performed correctly."]
+    }
+  }
+}
+```
 Fuentes: `OBD2_DEVICE`, `WORKSHOP_RECORDED`, `EVIDENCE_BACKED`, `OWNER_DECLARED`, `SIMULATED`. Estados por registro: `NOT_AVAILABLE`, `OWNER_DECLARED`, `WORKSHOP_RECORDED`, `EVIDENCE_BACKED`, `INDEPENDENTLY_VERIFIED`, `DISPUTED`, `SIMULATED`. No son una calificación mecánica. Un revisor separado puede aprobar consistencia documental; esto no autentica el archivo ni certifica el trabajo.
 
 Señales: `MILEAGE_INCONSISTENCY`, `DUPLICATE_RECORD`, `REUSED_EVIDENCE`, `SOURCE_CONFLICT`, `STALE_SOURCE`, `DOCUMENTATION_GAP`, `UNVERIFIED_WORKSHOP`, `PROTECTED_MUTATION_ATTEMPT`, `UNAUTHORIZED_ACCESS`, `TAMPERED_HISTORY`. Son indicios para revisión. La ventana inicial de documentación/frescura es 180 días; no implica que el vehículo requiriera mantenimiento.

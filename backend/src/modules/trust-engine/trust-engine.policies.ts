@@ -55,11 +55,16 @@ export type FinalizedMaintenanceSnapshot = {
   id: string; vehicleId: string; version: number; recordSource: string; title: string; description: string | null;
   performedAt: Date | null; mileageKm: number | null; contentHash: string | null; finalizedHash: string | null;
   finalizedAt: Date | null; createdByUserId: string; organizationId: string | null; evidenceHashes: string[];
+  contentHashVersion?: number;
+  parts?: Array<{ name: string; partNumber: string | null; quantity: number; unitCostCents: number | null }>;
 };
 
 export const finalizedMaintenanceHashesMatch = (record: FinalizedMaintenanceSnapshot): boolean => {
   if (!record.contentHash || !record.finalizedHash || !record.finalizedAt) return false;
-  const contentHash = hashRecord({ id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: [...record.evidenceHashes].sort() });
+  const base = { id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: [...record.evidenceHashes].sort() };
+  const contentHash = (record.contentHashVersion ?? 1) >= 2
+    ? hashRecord({ ...base, contentHashVersion: 2, parts: [...(record.parts ?? [])].map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((a, b) => `${a.partNumber ?? ""}:${a.name}`.localeCompare(`${b.partNumber ?? ""}:${b.name}`)) })
+    : hashRecord(base);
   const finalizedHash = hashRecord({ contentHash, finalizedAt: record.finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
   return contentHash === record.contentHash && finalizedHash === record.finalizedHash;
 };

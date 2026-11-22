@@ -78,6 +78,9 @@ User ──< OrganizationMember >── Organization ──1 Workshop
 | `diagnostic_trouble_codes` | `DiagnosticTroubleCode` | DTCs únicos por scan. |
 | `work_orders` | `WorkOrder` | Orden trazable de taller con referencia única. |
 | `maintenance_records` | `MaintenanceRecord` | Intervención técnica del vehículo. |
+| `maintenance_service_verifications` | `MaintenanceServiceVerification` | Recibos, corroboraciones, inspecciones, análisis de consistencia y disputas vinculados a un mantenimiento; append-only. |
+| `maintenance_verification_evidence` | `MaintenanceVerificationEvidence` | Vínculos append-only entre verificación y evidencia vehicular. |
+| `vehicle_dispute_evidence` | `VehicleDisputeEvidence` | Evidencia append-only adjunta a una reclamación vehicular. |
 | `service_procedures` | `ServiceProcedure` | Mano de obra/procedimientos del mantenimiento. |
 | `service_parts` | `ServicePart` | Repuestos utilizados. |
 | `service_evidence` | `ServiceEvidence` | Metadatos y hash de evidencia; no binarios. |

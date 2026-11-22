@@ -37,3 +37,17 @@ Esta tabla amplía el registro de IA con fraude documental y abuso de recursos. 
 | `TRUST-RAG-DOCUMENT` | Prompt injection/malware en documento | Media | Alto | Filtro RAG y bloqueo proveedor, contexto no confiable, tools read-only | No antivirus y patrón no cubre ofuscación/imagen | Parcial |
 
 Consultar la evaluación detallada, supuestos, controles y límites en `docs/security/THREAT_MODEL.md`, `FRAUD_RISKS.md` y `TRUST_CONTROLS.md`. Las tareas de revisión formal/operativa deben asignarse antes del despliegue.
+
+## Riesgos de Service Verification (21 de noviembre de 2026)
+
+| Riesgo | Probabilidad estimada | Impacto | Controles aplicados | Riesgo residual / estado |
+| --- | --- | --- | --- | --- |
+| Colusión entre propietario y taller / servicio inexistente | Media | Alto | Autor y organización persistidos; dueño sólo confirma recepción; inspección exige actor/organización diferente, verificación del taller, grant vigente y evidencia propia | Una coalición de terceros puede presentar información falsa; sin acceso a la ejecución física no hay prueba concluyente. Parcial. |
+| Facturas o imágenes repetidas, incluso entre vehículos | Media | Alto | SHA-256 de servidor, detección global por bytes, señales neutrales y revisión humana | Bytes iguales señalan reutilización; no determinan falsedad. Formatos transformados evaden el hash exacto. Parcial. |
+| Kilometraje o fechas inconsistentes | Media | Alto | Comparación determinista con lecturas cronológicas y fechas de registro/procedimiento | Cambios de odómetro, error humano o zona horaria requieren contexto. Parcial. |
+| Auto-verificación / identidad falsa de taller | Media | Alto | Membresía, grant de servicio, identidad manual vigente y bloqueo por organización/autores iguales | La validación institucional es manual y no elimina la suplantación. Parcial. |
+| Reclamación o corrección altera historia previa | Baja | Alto | Verificaciones y relaciones a evidencias append-only, original no se reemplaza, correcciones versionadas y auditadas | Administrador de base privilegiado podría intervenir tablas; no existe ancla WORM externa. Mitigado en API, parcial a nivel operativo. |
+| Sobreconfianza en sello, IA o estado de inspección | Media | Alto | Estados separados, limitaciones en expediente/pasaporte/RAG, IA sólo como sugerencia si registro de modelo está ACTIVE | Usuario puede interpretar mal la evidencia; requiere revisión humana continua. Parcial. |
+| Modelo externo o documento manipulado | Media | Alto | Contexto mínimo, análisis bloqueado ante prompt injection o modelo no aprobado, logs con hashes/metadatos, herramientas read-only | Filtros de patrones no detectan toda ofuscación; DeepSeek sigue pendiente de habilitación gobernada. Parcial. |
+
+Probabilidades cualitativas, no derivadas de estadísticas de producción. Ninguna mitigación confirma que un mantenimiento ocurrió.

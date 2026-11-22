@@ -6,6 +6,7 @@ import { AppError } from "../../shared/errors/app-error";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { promptInjectionSignals } from "./text-extraction.service";
 import type { RetrievedSource } from "./citation.service";
+import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 
 type Actor = { id: string; role: UserRole };
 type RetrievalInput = { question: string; actor: Actor; vehicleId?: string; organizationId?: string };
@@ -54,6 +55,7 @@ export class RetrievalService {
   }
 
   private async historySources(vehicleId: string, question: string): Promise<{ sources: RetrievedSource[]; filtered: number }> {
+    const verificationByRecord = await ServiceVerificationProjections.forVehicle(vehicleId);
     const [maintenances, workOrders, diagnostics, evidences, studySources] = await Promise.all([
       prisma.maintenanceRecord.findMany({
         where: { vehicleId },
@@ -79,8 +81,9 @@ export class RetrievalService {
 
     const candidates: RetrievedSource[] = [
       ...maintenances.map((record) => {
-        const text = [record.title, record.description, `status ${record.status}`, record.mileageKm ? `${record.mileageKm} km` : "", ...record.procedures.flatMap((item) => [item.name, item.description ?? ""]), ...record.parts.flatMap((item) => [item.name, item.partNumber ?? ""])].filter(Boolean).join(". ");
-        return { sourceEntityType: "MaintenanceRecord", sourceEntityId: record.id, title: record.title, sourceType: "MAINTENANCE_RECORD", excerpt: excerpt(text), score: overlapScore(question, text), metadata: { performedAt: record.performedAt?.toISOString(), status: record.status } };
+        const verification = verificationByRecord.get(record.id);
+        const text = [record.title, record.description, `status ${record.status}`, `verification ${verification?.state ?? "DECLARED"}`, verification?.isSimulated ? "SIMULATED demonstration data" : "not marked simulated", record.mileageKm ? `${record.mileageKm} km` : "", ...record.procedures.flatMap((item) => [item.name, item.description ?? ""]), ...record.parts.flatMap((item) => [item.name, item.partNumber ?? ""])].filter(Boolean).join(". ");
+        return { sourceEntityType: "MaintenanceRecord", sourceEntityId: record.id, title: record.title, sourceType: "MAINTENANCE_RECORD", excerpt: excerpt(text), score: overlapScore(question, text), metadata: { performedAt: record.performedAt?.toISOString(), status: record.status, serviceVerificationState: verification?.state ?? "DECLARED", isSimulated: verification?.isSimulated ?? false, evidenceCount: verification?.evidenceCount ?? 0, lastVerifiedAt: verification?.lastVerifiedAt?.toISOString() ?? null } };
       }),
       ...workOrders.map((order) => {
         const text = [order.reference, order.title, order.description, order.status].filter(Boolean).join(". ");

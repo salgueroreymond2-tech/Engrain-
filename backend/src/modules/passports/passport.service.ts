@@ -10,6 +10,7 @@ import { writeAudit } from "../../shared/services/audit.service";
 import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { vehicleStudyService } from "../vehicle-studies/vehicle-study.service";
+import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 
 type Actor = { id: string; role: UserRole };
 type CreatePassportInput = { vehicleId: string; expiresAt?: Date; snapshot?: Record<string, unknown> };
@@ -82,7 +83,7 @@ const passportInclude = {
   }
 } satisfies Prisma.VehiclePassportInclude;
 
-const publicPassportView = (passport: Prisma.VehiclePassportGetPayload<{ include: typeof passportInclude }>) => {
+const publicPassportView = (passport: Prisma.VehiclePassportGetPayload<{ include: typeof passportInclude }>, verificationByRecord = new Map()) => {
   const vehicle = passport.vehicle;
   const maintenances = vehicle.maintenanceRecords.map((record) => ({
     id: record.id,
@@ -96,6 +97,7 @@ const publicPassportView = (passport: Prisma.VehiclePassportGetPayload<{ include
     evidenceStatus: record.evidenceStatus,
     integrityStatus: record.integrityStatus,
     finalizedAt: record.finalizedAt,
+    serviceVerification: verificationByRecord.get(record.id) ?? { state: record.evidences.length ? "DOCUMENTED" : "DECLARED", isSimulated: record.recordSource === "SIMULATED", evidenceCount: record.evidences.length, lastVerifiedAt: null, limitations: ["This state describes recorded evidence only; it does not prove that work occurred or was performed correctly."] },
     workshop: record.workshop ? { name: record.workshop.name } : null,
     procedures: record.procedures,
     parts: record.parts,
@@ -247,6 +249,7 @@ export const passportService = {
     });
     if (!passport) throw new AppError(404, "PASSPORT_NOT_FOUND", "The shared passport is unavailable.");
     await writeAudit({ vehicleId: passport.vehicleId, action: "PASSPORT_VIEWED", entityType: "VehiclePassport", entityId: passport.id, requestId, ipAddress });
-    return publicPassportView(passport);
+    const verificationByRecord = await ServiceVerificationProjections.forVehicle(passport.vehicleId);
+    return publicPassportView(passport, verificationByRecord);
   }
 };

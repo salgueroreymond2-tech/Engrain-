@@ -10,6 +10,7 @@ import { retrievalService } from "../rag/retrieval.service";
 import type { RetrievedSource } from "../rag/citation.service";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { agentById, type AgentId } from "./agent.catalog";
+import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 
 export type AgentActor = { id: string; role: UserRole };
 export type AgentToolContext = { actor: AgentActor; vehicleId?: string; organizationId?: string; question: string };
@@ -87,14 +88,15 @@ const maintenanceRecords: AgentTool["run"] = async (_args, context) => {
     select: { id: true, title: true, description: true, status: true, recordSource: true, identityStatus: true, evidenceStatus: true, integrityStatus: true, performedAt: true, mileageKm: true, workshop: { select: { name: true } }, procedures: { select: { name: true } }, parts: { select: { name: true } } },
     orderBy: [{ performedAt: "desc" }, { createdAt: "desc" }], take: 30
   });
+  const verificationByRecord = await ServiceVerificationProjections.forVehicle(vehicleId);
   const results = records.map((record) => ({
     id: record.id, title: record.title, description: redactProviderText(record.description ?? ""), status: record.status, recordSource: record.recordSource,
     identityStatus: record.identityStatus, evidenceStatus: record.evidenceStatus, integrityStatus: record.integrityStatus,
     performedAt: record.performedAt?.toISOString() ?? null, mileageKm: record.mileageKm, workshop: record.workshop?.name ?? null,
-    procedures: record.procedures.map((item) => item.name), parts: record.parts.map((item) => item.name), isSimulated: record.recordSource === "SIMULATED"
+    procedures: record.procedures.map((item) => item.name), parts: record.parts.map((item) => item.name), ...verificationByRecord.get(record.id), isSimulated: verificationByRecord.get(record.id)?.isSimulated ?? record.recordSource === "SIMULATED"
   }));
   const sources = results.length
-    ? results.map((record) => source("MaintenanceRecord", record.id, record.title, `${record.title}; estado ${record.status}; fecha ${record.performedAt ?? "no indicada"}; kilometraje ${record.mileageKm ?? "no indicado"}; fuente ${record.recordSource}; taller ${record.workshop ?? "no identificado"}; procedimientos ${record.procedures.join(", ") || "no detallados"}; repuestos ${record.parts.join(", ") || "no detallados"}${record.isSimulated ? "; SIMULADO" : ""}.`, { recordSource: record.recordSource, identityStatus: record.identityStatus, evidenceStatus: record.evidenceStatus, integrityStatus: record.integrityStatus, isSimulated: record.isSimulated }))
+    ? results.map((record) => source("MaintenanceRecord", record.id, record.title, `${record.title}; estado ${record.status}; verificación ${record.state ?? "DECLARED"}; fecha ${record.performedAt ?? "no indicada"}; kilometraje ${record.mileageKm ?? "no indicado"}; fuente ${record.recordSource}; taller ${record.workshop ?? "no identificado"}; procedimientos ${record.procedures.join(", ") || "no detallados"}; repuestos ${record.parts.join(", ") || "no detallados"}${record.isSimulated ? "; SIMULADO" : ""}. La documentación no demuestra por sí sola que el trabajo ocurrió.`, { recordSource: record.recordSource, serviceVerificationState: record.state ?? "DECLARED", evidenceCount: record.evidenceCount ?? 0, lastVerifiedAt: record.lastVerifiedAt ?? null, identityStatus: record.identityStatus, evidenceStatus: record.evidenceStatus, integrityStatus: record.integrityStatus, isSimulated: record.isSimulated }))
     : [source("MaintenanceRecordQuery", vehicleId, "Consulta de mantenimientos Engrain", "La consulta autorizada no encontró registros de mantenimiento Engrain para este vehículo. Esto no demuestra que no existan servicios registrados fuera de Engrain.")];
   return { result: { records: results, count: results.length, isSimulated: results.some((record) => record.isSimulated) }, sources };
 };

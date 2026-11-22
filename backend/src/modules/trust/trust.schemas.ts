@@ -21,7 +21,13 @@ const maintenanceFields = {
   workshopId: z.string().cuid().optional(),
   organizationId: z.string().cuid().optional(),
   recordSource: source.default("OWNER_DECLARED"),
-  evidenceIds: z.array(z.string().cuid()).max(12).default([])
+  evidenceIds: z.array(z.string().cuid()).max(12).default([]),
+  parts: z.array(z.object({
+    partNumber: z.string().trim().max(120).optional(),
+    name: z.string().trim().min(2).max(160),
+    quantity: z.number().int().min(1).max(10_000).default(1),
+    unitCostCents: z.number().int().min(0).max(100_000_000).optional()
+  })).max(50).default([])
 };
 
 export const createMaintenanceSchema = z.object(maintenanceFields).superRefine((value, context) => {
@@ -40,7 +46,13 @@ export const correctionSchema = z.object({
   performedAt: maintenanceFields.performedAt,
   mileageKm: maintenanceFields.mileageKm,
   recordSource: source.optional(),
-  evidenceIds: z.array(z.string().cuid()).max(12).default([])
+  evidenceIds: z.array(z.string().cuid()).max(12).default([]),
+  parts: z.array(z.object({
+    partNumber: z.string().trim().max(120).optional(),
+    name: z.string().trim().min(2).max(160),
+    quantity: z.number().int().min(1).max(10_000).default(1),
+    unitCostCents: z.number().int().min(0).max(100_000_000).optional()
+  })).max(50).optional()
 });
 
 export const evidenceUploadHeadersSchema = z.object({
@@ -55,7 +67,8 @@ export const disputeCreateSchema = z.object({
   reason: z.string().trim().min(3).max(120),
   description: z.string().trim().min(10).max(4_000),
   targetEntityType: z.enum(["MaintenanceRecord", "VehicleEvent", "VehicleMileageLog", "DiagnosticScan", "ServiceEvidence"]).optional(),
-  targetEntityId: z.string().cuid().optional()
+  targetEntityId: z.string().cuid().optional(),
+  evidenceIds: z.array(z.string().cuid()).max(12).default([])
 }).superRefine((value, context) => {
   if (Boolean(value.targetEntityType) !== Boolean(value.targetEntityId)) context.addIssue({ code: "custom", message: "targetEntityType and targetEntityId must be supplied together." });
 });
@@ -63,3 +76,29 @@ export const disputeIdSchema = z.object({ id: z.string().cuid() });
 export const disputeReviewSchema = z.object({ status: z.enum(["UNDER_REVIEW", "RESOLVED", "DISMISSED"]), reviewSummary: z.string().trim().min(10).max(2_000) });
 export const workshopVerificationCreateSchema = z.object({ method: z.string().trim().min(3).max(80), referenceHash: z.string().regex(/^[a-f0-9]{64}$/i).optional() });
 export const workshopVerificationReviewSchema = z.object({ status: z.enum(["VERIFIED", "REJECTED"]), note: z.string().trim().min(10).max(2_000), validUntil: z.coerce.date().optional() });
+
+export const ownerReceiptSchema = z.object({
+  outcome: z.enum(["RECEIVED", "NOT_RECEIVED"]),
+  note: z.string().trim().max(1_000).optional()
+});
+
+export const thirdPartyCorroborationSchema = z.object({
+  organizationId: z.string().cuid(),
+  outcome: z.enum(["SUPPORTED", "DISCREPANCY", "INSUFFICIENT"]),
+  note: z.string().trim().min(10).max(2_000),
+  evidenceIds: z.array(z.string().cuid()).min(1).max(12)
+});
+
+export const independentInspectionSchema = z.object({
+  organizationId: z.string().cuid(),
+  outcome: z.enum(["SUPPORTED", "DISCREPANCY", "INSUFFICIENT"]),
+  inspectedAt: z.coerce.date(),
+  note: z.string().trim().min(10).max(2_000),
+  evidenceIds: z.array(z.string().cuid()).min(1).max(12)
+});
+
+export const maintenanceDisputeSchema = z.object({
+  reason: z.string().trim().min(3).max(120),
+  description: z.string().trim().min(10).max(4_000),
+  evidenceIds: z.array(z.string().cuid()).max(12).default([])
+});
