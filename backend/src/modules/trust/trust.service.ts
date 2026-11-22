@@ -6,9 +6,11 @@ import { hashRecord } from "../../shared/security/integrity";
 import { writeAudit } from "../../shared/services/audit.service";
 import { mayServiceVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
+import { authorizeVehicleRead, FraudSignalService, WorkshopIdentityService } from "../trust-engine/trust-engine.service";
+import { assessMileage } from "../trust-engine/trust-engine.policies";
+import { VehicleHistoryAuditService } from "../trust-engine/vehicle-history-audit.service";
 
 type Actor = { id: string; role: UserRole };
-type EvidenceInput = { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; type: "IMAGE" | "VIDEO" | "PDF" | "INVOICE" | "OBD_REPORT" };
 type MaintenanceInput = {
   title: string;
   description?: string;
@@ -18,15 +20,16 @@ type MaintenanceInput = {
   workshopId?: string;
   organizationId?: string;
   recordSource: RecordSource;
-  identityStatus: "UNKNOWN" | "DECLARED" | "ORGANIZATION_IDENTIFIED" | "VERIFIED";
-  evidences: EvidenceInput[];
+  evidenceIds: string[];
 };
-type CorrectionInput = Pick<MaintenanceInput, "title" | "description" | "performedAt" | "mileageKm" | "recordSource" | "identityStatus" | "evidences"> & { correctionReason: string };
+type CorrectionInput = Pick<MaintenanceInput, "title" | "description" | "performedAt" | "mileageKm" | "recordSource" | "evidenceIds"> & { correctionReason: string };
 type Transaction = Prisma.TransactionClient;
 
 const requireServiceAccess = async (vehicleId: string, actor: Actor) => {
-  const access = await vehicleService.accessFor(vehicleId, actor);
+  const access = await authorizeVehicleRead(vehicleId, actor);
   if (!mayServiceVehicle(access)) {
+    await FraudSignalService.record({ vehicleId, type: "UNAUTHORIZED_ACCESS", entityType: "Vehicle", entityId: vehicleId, suffix: actor.id, details: { attemptedPermission: "SERVICE", outcome: "DENIED" } });
+    await writeAudit({ actorUserId: actor.id, vehicleId, action: "UPDATE", entityType: "Vehicle", entityId: vehicleId, metadata: { accessAttempt: "SERVICE_DENIED" } });
     throw new AppError(403, "FORBIDDEN", "A service or manage grant is required for this vehicle action.");
   }
 };
@@ -35,20 +38,34 @@ const validateSourceAuthority = async (source: RecordSource, organizationId: str
   if (source === "SIMULATED" && actor.role !== "SUPER_ADMIN") {
     throw new AppError(403, "FORBIDDEN", "Only a super administrator may create simulated records.");
   }
-  if (source !== "WORKSHOP_RECORDED") return;
+  if (source !== "WORKSHOP_RECORDED") {
+    if (organizationId && actor.role !== "SUPER_ADMIN") {
+      const membership = await prisma.organizationMember.findFirst({ where: { organizationId, userId: actor.id, status: "ACTIVE" }, select: { id: true } });
+      if (!membership) throw new AppError(403, "FORBIDDEN", "The submitted organization is not authorized for this record.");
+    }
+    return;
+  }
   if (!organizationId || (requireWorkshop && !workshopId)) {
     throw new AppError(422, "VALIDATION_ERROR", "Workshop records require an organization context and, when applicable, a workshop.");
   }
+  if (actor.role !== "SUPER_ADMIN" && actor.role !== "WORKSHOP_ADMIN" && actor.role !== "MECHANIC") {
+    throw new AppError(403, "WORKSHOP_IDENTITY_REQUIRED", "Only an authenticated workshop member may submit workshop-reported records.");
+  }
   if (actor.role === "SUPER_ADMIN") return;
   const membership = await prisma.organizationMember.findFirst({
-    where: { organizationId, userId: actor.id, status: "ACTIVE" },
+    where: { organizationId, userId: actor.id, status: "ACTIVE", role: { in: ["WORKSHOP_ADMIN", "MECHANIC"] } },
     select: { id: true }
   });
-  const workshop = workshopId ? await prisma.workshop.findFirst({ where: { id: workshopId, organizationId, isActive: true }, select: { id: true } }) : { id: "organization-context" };
-  if (!membership || !workshop) {
+  const [workshop, organization] = await Promise.all([
+    prisma.workshop.findFirst({ where: { ...(workshopId ? { id: workshopId } : {}), organizationId, isActive: true }, select: { id: true } }),
+    prisma.organization.findFirst({ where: { id: organizationId, type: "WORKSHOP", isActive: true }, select: { id: true } })
+  ]);
+  if (!membership || !workshop || !organization) {
     throw new AppError(403, "FORBIDDEN", "The workshop organization context is not authorized.");
   }
 };
+
+const identityForSource = (source: RecordSource) => source === "WORKSHOP_RECORDED" ? "ORGANIZATION_IDENTIFIED" as const : source === "OWNER_DECLARED" || source === "EVIDENCE_BACKED" ? "DECLARED" as const : "UNKNOWN" as const;
 
 const createFinalizedEvent = async (transaction: Transaction, input: {
   vehicleId: string;
@@ -82,7 +99,7 @@ const createFinalizedEvent = async (transaction: Transaction, input: {
   });
 };
 
-const evidenceStatusFor = (evidences: EvidenceInput[]) => evidences.length > 0 ? "AVAILABLE" as const : "NONE" as const;
+const evidenceStatusFor = (evidenceIds: string[]) => evidenceIds.length > 0 ? "AVAILABLE" as const : "NONE" as const;
 
 export const evaluateMileageInconsistency = (previousMileageKm: number | undefined, reportedMileageKm: number) => {
   if (previousMileageKm === undefined || reportedMileageKm >= previousMileageKm) {
@@ -95,63 +112,75 @@ export const evaluateMileageInconsistency = (previousMileageKm: number | undefin
 };
 
 export const trustService = {
-  async recordMileage(vehicleId: string, actor: Actor, input: { mileageKm: number; recordedAt?: Date; recordSource: RecordSource; identityStatus: "UNKNOWN" | "DECLARED" | "ORGANIZATION_IDENTIFIED" | "VERIFIED"; organizationId?: string }, requestId?: string) {
+  async recordMileage(vehicleId: string, actor: Actor, input: { mileageKm: number; recordedAt?: Date; recordSource: RecordSource; organizationId?: string }, requestId?: string) {
     await requireServiceAccess(vehicleId, actor);
     await validateSourceAuthority(input.recordSource, input.organizationId, undefined, actor);
     const recordedAt = input.recordedAt ?? new Date();
-    const previous = await prisma.vehicleMileageLog.findFirst({
-      where: { vehicleId, recordedAt: { lte: recordedAt } },
-      orderBy: [{ recordedAt: "desc" }, { createdAt: "desc" }],
-      select: { mileageKm: true }
-    });
-    const inconsistency = evaluateMileageInconsistency(previous?.mileageKm, input.mileageKm);
-
-    return prisma.$transaction(async (transaction) => {
+    const identityStatus = identityForSource(input.recordSource);
+    const result = await prisma.$transaction(async (transaction) => {
+      // Serialize reads and inserts for this vehicle so simultaneous requests cannot both miss an anomaly.
+      await transaction.$queryRaw`SELECT "id" FROM "vehicles" WHERE "id" = ${vehicleId} FOR UPDATE`;
+      const readings = await transaction.vehicleMileageLog.findMany({ where: { vehicleId }, select: { id: true, mileageKm: true, recordedAt: true } });
+      const inconsistency = assessMileage(readings, { mileageKm: input.mileageKm, recordedAt });
       const log = await transaction.vehicleMileageLog.create({
-        data: { vehicleId, recordedByUserId: actor.id, organizationId: input.organizationId, mileageKm: input.mileageKm, recordSource: input.recordSource, identityStatus: input.identityStatus, inconsistencyDetected: inconsistency.detected, inconsistencyReason: inconsistency.reason, recordedAt }
+        data: { vehicleId, recordedByUserId: actor.id, organizationId: input.organizationId, mileageKm: input.mileageKm, recordSource: input.recordSource, identityStatus, inconsistencyDetected: inconsistency.detected, inconsistencyReason: inconsistency.reasons.join(" ") || null, recordedAt }
       });
       await createFinalizedEvent(transaction, {
         vehicleId, type: "MILEAGE_RECORDED", source: input.recordSource, authorUserId: actor.id, organizationId: input.organizationId,
-        summary: `Mileage recorded: ${input.mileageKm} km`, identityStatus: input.identityStatus, mileageLogId: log.id,
+        summary: `Mileage recorded: ${input.mileageKm} km`, identityStatus, mileageLogId: log.id,
         metadata: { mileageKm: input.mileageKm, inconsistencyDetected: inconsistency.detected }, occurredAt: recordedAt
       });
       if (inconsistency.detected) {
         await createFinalizedEvent(transaction, {
           vehicleId, type: "MILEAGE_INCONSISTENCY_DETECTED", source: input.recordSource, authorUserId: actor.id, organizationId: input.organizationId,
-          summary: "Mileage inconsistency requires review", identityStatus: input.identityStatus, mileageLogId: log.id,
-          metadata: { reason: inconsistency.reason, previousMileageKm: previous?.mileageKm, reportedMileageKm: input.mileageKm }, occurredAt: recordedAt
+          summary: "Mileage inconsistency requires review", identityStatus, mileageLogId: log.id,
+          metadata: { reasons: inconsistency.reasons, reportedMileageKm: input.mileageKm }, occurredAt: recordedAt
         });
       }
+      if (!inconsistency.detected) {
+        const latest = readings.reduce<Date | null>((max, item) => !max || item.recordedAt > max ? item.recordedAt : max, null);
+        if (!latest || recordedAt >= latest) await transaction.vehicle.update({ where: { id: vehicleId }, data: { mileageKm: input.mileageKm } });
+      }
+      await VehicleHistoryAuditService.append(transaction, { vehicleId, actorUserId: actor.id, organizationId: input.organizationId, action: "MILEAGE_RECORDED", entityType: "VehicleMileageLog", entityId: log.id, snapshotHash: hashRecord({ vehicleId, mileageKm: input.mileageKm, recordedAt, source: input.recordSource, inconsistency: inconsistency.detected }) });
       await writeAudit({ actorUserId: actor.id, organizationId: input.organizationId, vehicleId, action: "CREATE", entityType: "VehicleMileageLog", entityId: log.id, requestId, metadata: { inconsistencyDetected: inconsistency.detected } }, transaction);
       return { log, inconsistency };
     });
+    if (result.inconsistency.detected) await FraudSignalService.record({ vehicleId, type: "MILEAGE_INCONSISTENCY", entityType: "VehicleMileageLog", entityId: result.log.id, details: { reasons: result.inconsistency.reasons } });
+    return result;
   },
 
   async createMaintenance(vehicleId: string, actor: Actor, input: MaintenanceInput, requestId?: string) {
     await requireServiceAccess(vehicleId, actor);
     await validateSourceAuthority(input.recordSource, input.organizationId, input.workshopId, actor, true);
-    const evidenceStatus = evidenceStatusFor(input.evidences);
+    if (input.recordSource === "OBD2_DEVICE") throw new AppError(422, "INVALID_RECORD_SOURCE", "OBD2 readings must be recorded as diagnostic scans, not maintenance records.");
+    const evidenceStatus = evidenceStatusFor(input.evidenceIds);
     const performedAt = input.performedAt ?? new Date();
+    const identityStatus = identityForSource(input.recordSource);
+    const workshopIdentityStatus = input.recordSource === "WORKSHOP_RECORDED" && input.organizationId ? await WorkshopIdentityService.status(input.organizationId) : undefined;
 
     return prisma.$transaction(async (transaction) => {
+      const evidences = input.evidenceIds.length === 0 ? [] : await transaction.serviceEvidence.findMany({ where: { id: { in: input.evidenceIds }, vehicleId, uploadedByUserId: actor.id, maintenanceRecordId: null, workOrderId: null, diagnosticScanId: null, vehicleEventId: null } });
+      if (evidences.length !== new Set(input.evidenceIds).size) throw new AppError(422, "EVIDENCE_NOT_ATTACHABLE", "Evidence must be uploaded to this vehicle by the current user and cannot be silently reassigned.");
       const record = await transaction.maintenanceRecord.create({
         data: {
           vehicleId, workOrderId: input.workOrderId, workshopId: input.workshopId, organizationId: input.organizationId,
           createdByUserId: actor.id, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm,
-          recordSource: input.recordSource, identityStatus: input.identityStatus, evidenceStatus,
-          contentHash: hashRecord({ vehicleId, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm, recordSource: input.recordSource, evidenceHashes: input.evidences.map((item) => item.sha256) })
+          recordSource: input.recordSource, identityStatus, evidenceStatus,
+          contentHash: hashRecord({ vehicleId, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm, recordSource: input.recordSource, evidenceHashes: evidences.map((item) => item.sha256).sort() })
         }
       });
-      if (input.evidences.length > 0) {
-        await transaction.serviceEvidence.createMany({ data: input.evidences.map((item) => ({ ...item, maintenanceRecordId: record.id, uploadedByUserId: actor.id })) });
+      if (evidences.length > 0) {
+        const attached = await transaction.serviceEvidence.updateMany({ where: { id: { in: evidences.map((item) => item.id) }, maintenanceRecordId: null, vehicleId, uploadedByUserId: actor.id }, data: { maintenanceRecordId: record.id } });
+        if (attached.count !== evidences.length) throw new AppError(409, "EVIDENCE_ALREADY_ATTACHED", "Another request attached evidence concurrently; retry with current evidence IDs.");
       }
       await transaction.vehicleEvent.create({
         data: {
           vehicleId, type: "MAINTENANCE_RECORDED", source: input.recordSource, authorUserId: actor.id, organizationId: input.organizationId,
-          summary: `Maintenance recorded: ${record.title}`, identityStatus: input.identityStatus, evidenceStatus,
-          maintenanceRecordId: record.id, metadata: { version: record.version, evidenceCount: input.evidences.length }, occurredAt: performedAt
+          summary: `Maintenance recorded: ${record.title}`, identityStatus, evidenceStatus,
+          maintenanceRecordId: record.id, metadata: { version: record.version, evidenceCount: input.evidenceIds.length }, occurredAt: performedAt
         }
       });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId, actorUserId: actor.id, organizationId: input.organizationId, action: "MAINTENANCE_CREATED", entityType: "MaintenanceRecord", entityId: record.id, snapshotHash: hashRecord({ vehicleId, title: record.title, performedAt, mileageKm: record.mileageKm, source: record.recordSource, evidenceHashes: evidences.map((item) => item.sha256).sort() }) });
       await writeAudit({ actorUserId: actor.id, organizationId: input.organizationId, vehicleId, action: "CREATE", entityType: "MaintenanceRecord", entityId: record.id, requestId, metadata: { source: input.recordSource, version: 1 } }, transaction);
       return record;
     });
@@ -169,12 +198,15 @@ export const trustService = {
     const finalizedHash = hashRecord({ contentHash, finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
 
     return prisma.$transaction(async (transaction) => {
-      const finalized = await transaction.maintenanceRecord.update({ where: { id: recordId }, data: { status: "COMPLETED", integrityStatus: "FINALIZED", contentHash, finalizedHash, finalizedAt } });
+      const updated = await transaction.maintenanceRecord.updateMany({ where: { id: recordId, integrityStatus: "DRAFT" }, data: { status: "COMPLETED", integrityStatus: "FINALIZED", contentHash, finalizedHash, finalizedAt } });
+      if (updated.count !== 1) throw new AppError(409, "RECORD_FINALIZED", "Another request finalized this record; finalized records cannot be overwritten.");
+      const finalized = await transaction.maintenanceRecord.findUniqueOrThrow({ where: { id: recordId } });
       await createFinalizedEvent(transaction, {
         vehicleId: record.vehicleId, type: "MAINTENANCE_FINALIZED", source: record.recordSource, authorUserId: actor.id, organizationId: record.organizationId ?? undefined,
         summary: `Maintenance finalized: ${record.title}`, identityStatus: record.identityStatus, evidenceStatus: record.evidenceStatus,
         maintenanceRecordId: record.id, metadata: { contentHash, finalizedHash, version: record.version }, occurredAt: finalizedAt
       });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: record.vehicleId, actorUserId: actor.id, organizationId: record.organizationId ?? undefined, action: "MAINTENANCE_FINALIZED", entityType: "MaintenanceRecord", entityId: record.id, snapshotHash: hashRecord({ id: record.id, contentHash, finalizedHash, version: record.version, finalizedAt }) });
       await writeAudit({ actorUserId: actor.id, organizationId: record.organizationId ?? undefined, vehicleId: record.vehicleId, action: "UPDATE", entityType: "MaintenanceRecord", entityId: record.id, requestId, metadata: { integrityStatus: "FINALIZED", finalizedHash } }, transaction);
       return finalized;
     });
@@ -188,33 +220,52 @@ export const trustService = {
       throw new AppError(409, "RECORD_NOT_FINALIZED", "Use the draft record directly; correction versions are reserved for finalized records.");
     }
     const source = input.recordSource ?? original.recordSource;
+    if (source === "OBD2_DEVICE") throw new AppError(422, "INVALID_RECORD_SOURCE", "OBD2 readings must be recorded as diagnostic scans, not maintenance records.");
     await validateSourceAuthority(source, original.organizationId ?? undefined, original.workshopId ?? undefined, actor, true);
-    const evidences = input.evidences;
-    const evidenceStatus = evidences.length > 0 ? evidenceStatusFor(evidences) : original.evidenceStatus;
+    const identityStatus = identityForSource(source);
+    const evidenceStatus = evidenceStatusFor(input.evidenceIds);
     const performedAt = input.performedAt ?? original.performedAt ?? new Date();
 
     return prisma.$transaction(async (transaction) => {
+      const evidences = input.evidenceIds.length === 0 ? [] : await transaction.serviceEvidence.findMany({ where: { id: { in: input.evidenceIds }, vehicleId: original.vehicleId, uploadedByUserId: actor.id, maintenanceRecordId: null, workOrderId: null, diagnosticScanId: null, vehicleEventId: null } });
+      if (evidences.length !== new Set(input.evidenceIds).size) throw new AppError(422, "EVIDENCE_NOT_ATTACHABLE", "Evidence must be uploaded to this vehicle by the current user and cannot be silently reassigned.");
       const correction = await transaction.maintenanceRecord.create({
         data: {
           vehicleId: original.vehicleId, workOrderId: original.workOrderId, workshopId: original.workshopId, organizationId: original.organizationId,
           createdByUserId: actor.id, title: input.title ?? original.title, description: input.description ?? original.description,
           performedAt, mileageKm: input.mileageKm ?? original.mileageKm, status: "IN_PROGRESS", recordSource: source,
-          identityStatus: input.identityStatus ?? original.identityStatus, evidenceStatus, version: original.version + 1,
+          identityStatus, evidenceStatus, version: original.version + 1,
           supersedesId: original.id, correctionReason: input.correctionReason,
-          contentHash: hashRecord({ supersedesId: original.id, version: original.version + 1, title: input.title ?? original.title, description: input.description ?? original.description, performedAt, mileageKm: input.mileageKm ?? original.mileageKm, source, evidenceHashes: evidences.map((item) => item.sha256) })
+          contentHash: hashRecord({ supersedesId: original.id, version: original.version + 1, title: input.title ?? original.title, description: input.description ?? original.description, performedAt, mileageKm: input.mileageKm ?? original.mileageKm, source, evidenceHashes: evidences.map((item) => item.sha256).sort() })
         }
       });
       if (evidences.length > 0) {
-        await transaction.serviceEvidence.createMany({ data: evidences.map((item) => ({ ...item, maintenanceRecordId: correction.id, uploadedByUserId: actor.id })) });
+        const attached = await transaction.serviceEvidence.updateMany({ where: { id: { in: evidences.map((item) => item.id) }, maintenanceRecordId: null, vehicleId: original.vehicleId, uploadedByUserId: actor.id }, data: { maintenanceRecordId: correction.id } });
+        if (attached.count !== evidences.length) throw new AppError(409, "EVIDENCE_ALREADY_ATTACHED", "Another request attached evidence concurrently; retry with current evidence IDs.");
       }
       await createFinalizedEvent(transaction, {
         vehicleId: original.vehicleId, type: "MAINTENANCE_CORRECTED", source, authorUserId: actor.id, organizationId: original.organizationId ?? undefined,
         summary: `Correction v${correction.version} created for maintenance ${original.id}`, identityStatus: correction.identityStatus, evidenceStatus,
         maintenanceRecordId: correction.id, metadata: { supersedesId: original.id, correctionReason: input.correctionReason, version: correction.version }, occurredAt: new Date()
       });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: original.vehicleId, actorUserId: actor.id, organizationId: original.organizationId ?? undefined, action: "MAINTENANCE_CORRECTED", entityType: "MaintenanceRecord", entityId: correction.id, snapshotHash: hashRecord({ supersedesId: original.id, correctionId: correction.id, version: correction.version, reason: input.correctionReason, contentHash: correction.contentHash }) });
       await writeAudit({ actorUserId: actor.id, organizationId: original.organizationId ?? undefined, vehicleId: original.vehicleId, action: "CREATE", entityType: "MaintenanceCorrection", entityId: correction.id, requestId, metadata: { supersedesId: original.id, version: correction.version } }, transaction);
       return correction;
     });
+  },
+
+  async denyMaintenanceMutation(recordId: string, actor: Actor, method: "UPDATE" | "DELETE", requestId?: string) {
+    const record = await prisma.maintenanceRecord.findUnique({ where: { id: recordId }, select: { id: true, vehicleId: true, organizationId: true } });
+    if (!record) throw new AppError(404, "MAINTENANCE_NOT_FOUND", "The maintenance record does not exist.");
+    const access = await authorizeVehicleRead(record.vehicleId, actor);
+    if (!mayServiceVehicle(access)) {
+      await FraudSignalService.record({ vehicleId: record.vehicleId, type: "UNAUTHORIZED_ACCESS", entityType: "MaintenanceRecord", entityId: recordId, suffix: actor.id, details: { outcome: "DENIED" } });
+      await writeAudit({ actorUserId: actor.id, vehicleId: record.vehicleId, action: method, entityType: "MaintenanceRecord", entityId: recordId, requestId, metadata: { outcome: "DENIED_INSUFFICIENT_PERMISSION" } });
+      throw new AppError(403, "FORBIDDEN", "Service or manage access is required for this record.");
+    }
+    await FraudSignalService.record({ vehicleId: record.vehicleId, type: "PROTECTED_MUTATION_ATTEMPT", entityType: "MaintenanceRecord", entityId: recordId, suffix: actor.id, details: { outcome: "DENIED" } });
+    await writeAudit({ actorUserId: actor.id, organizationId: record.organizationId ?? undefined, vehicleId: record.vehicleId, action: method, entityType: "MaintenanceRecord", entityId: recordId, requestId, metadata: { outcome: "DENIED_PROTECTED_RECORD" } });
+    throw new AppError(409, "AUDITED_RECORD_IMMUTABLE", "Audited maintenance cannot be modified or deleted directly; submit a correction version or dispute.");
   },
 
   async events(vehicleId: string, actor: Actor) {

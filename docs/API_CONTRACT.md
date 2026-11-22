@@ -272,6 +272,51 @@ Con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_WORKERS_AI_TOKEN` configurados, el ada
 
 Las decisiones se conservan en `DecisionRecord` con hash SHA-256 de la entrada, versión de política, estado y auditoría `DECISION_REQUESTED`. No existe `PATCH` ni `DELETE`; la única mutación permitida es una revisión humana terminal, auditada como `DECISION_REVIEWED`.
 
+## Engrain Trust Engine
+
+Esta API añade procedencia, evidencia, señales neutrales, disputas e historial append-only sobre Supabase/PostgreSQL, según la excepción vigente de `AGENTS.md`. Fechas son ISO-8601 UTC, IDs son CUID y SHA-256 es hexadecimal minúscula de 64 caracteres. Los registros técnicos pertenecen al vehículo, aunque cambie el propietario.
+
+| Método/ruta | Permisos | Body/headers | Respuestas / reglas |
+| --- | --- | --- | --- |
+| `GET /vehicles/:id/trust` | JWT + propietario, grant VIEW/SERVICE/MANAGE o SUPER_ADMIN | `id` CUID | `200`; `404` invisible; `429` 40/15 min por actor. Sin historia técnica: `NOT_AVAILABLE`, nunca historial limpio. |
+| `GET /vehicles/:id/trust/signals` | Igual que trust | `id` | `200` señales abiertas; son indicios, no conclusiones de fraude. |
+| `POST /vehicles/:id/mileage-logs` | Propietario o grant SERVICE/MANAGE | `{ mileageKm, recordedAt?, recordSource?, organizationId? }` | `201`; detecta regresiones anteriores y posteriores. No permite `identityStatus` del cliente. Una lectura contradictoria no reemplaza kilometraje actual. |
+| `POST /vehicles/:id/maintenance-records` | Propietario o grant SERVICE/MANAGE; WORKSHOP_RECORDED requiere rol/membresía de taller y grant | `{ title, description?, performedAt?, mileageKm?, workOrderId?, workshopId?, organizationId?, recordSource?, evidenceIds[]? }` | `201` borrador; `422` fuente/evidencia/taller inválido. No acepta storageKey ni hash proporcionados por cliente. |
+| `POST /vehicles/:id/evidences` | Propietario o grant SERVICE/MANAGE | `application/octet-stream`; `X-Evidence-Filename`, `X-Evidence-Mime-Type`, `X-Evidence-Type`; máx. 10 MB | `201` hash server-side, sin storageKey; `413`, `422`, `503`. Private Supabase Storage. |
+| `GET /evidences/:id/link` | JWT y autorización vigente del vehículo | `id` CUID | `200 { url, expiresAt }`, respuesta no-cache; link firmado temporal y acceso auditado. `404` no revela archivo ajeno. |
+| `POST /evidences/:id/reviews` | SUPER_ADMIN distinto de uploader | `{ result: SUPPORTED\|DISCREPANCY\|INSUFFICIENT, note }` | `201` append-only; `409` autor no independiente. SUPPORTED evalúa consistencia documental, no que el procedimiento ocurrió. |
+| `POST /vehicles/:id/disputes` | JWT y autorización vigente del vehículo | `{ reason, description, targetEntityType?, targetEntityId? }` | `201`; target limitado a MaintenanceRecord, VehicleEvent, VehicleMileageLog, DiagnosticScan o ServiceEvidence del vehículo; `422` target inválido. No modifica el registro original. |
+| `GET /vehicles/:id/disputes` | JWT y acceso al vehículo | `id` | `200` disputas. |
+| `POST /vehicle-disputes/:id/review` | SUPER_ADMIN distinto del autor | `{ status: UNDER_REVIEW\|RESOLVED\|DISMISSED, reviewSummary }` | `200`; `409` revisor no independiente/caso cerrado. |
+| `POST /organizations/:id/workshop-verifications` | WORKSHOP_ADMIN activo del taller; SUPER_ADMIN | `{ method, referenceHash? }` | `201 PENDING_REVIEW`; solicitar no equivale a verificar. |
+| `POST /workshop-verifications/:id/review` | SUPER_ADMIN distinto del solicitante | `{ status: VERIFIED\|REJECTED, note, validUntil? }` | `200`; VERIFIED caduca en un año por defecto y exige revisión manual fuera de banda. |
+| `POST /maintenance-records/:id/finalize` | JWT y permiso SERVICE/MANAGE | sin body | `200`; hash final. Carrera o doble finalización `409`. |
+| `POST /maintenance-records/:id/corrections` | JWT y permiso SERVICE/MANAGE; taller también requiere membresía/grant | `{ correctionReason, title?, description?, performedAt?, mileageKm?, recordSource?, evidenceIds[]? }` | `201` nueva versión; conserva el original. |
+| `PATCH/PUT/DELETE /maintenance-records/:id` | JWT | Las mutaciones directas no se aceptan | `409 AUDITED_RECORD_IMMUTABLE`, auditoría y señal. Usar corrección versionada o disputa. |
+
+Fuentes: `OBD2_DEVICE`, `WORKSHOP_RECORDED`, `EVIDENCE_BACKED`, `OWNER_DECLARED`, `SIMULATED`. Estados por registro: `NOT_AVAILABLE`, `OWNER_DECLARED`, `WORKSHOP_RECORDED`, `EVIDENCE_BACKED`, `INDEPENDENTLY_VERIFIED`, `DISPUTED`, `SIMULATED`. No son una calificación mecánica. Un revisor separado puede aprobar consistencia documental; esto no autentica el archivo ni certifica el trabajo.
+
+Señales: `MILEAGE_INCONSISTENCY`, `DUPLICATE_RECORD`, `REUSED_EVIDENCE`, `SOURCE_CONFLICT`, `STALE_SOURCE`, `DOCUMENTATION_GAP`, `UNVERIFIED_WORKSHOP`, `PROTECTED_MUTATION_ATTEMPT`, `UNAUTHORIZED_ACCESS`, `TAMPERED_HISTORY`. Son indicios para revisión. La ventana inicial de documentación/frescura es 180 días; no implica que el vehículo requiriera mantenimiento.
+
+Ejemplo de historia vacía:
+
+```json
+{
+  "success": true,
+  "data": {
+    "report": {
+      "status": "NOT_AVAILABLE",
+      "timeline": [],
+      "limitations": ["No Engrain technical history is available. This does not mean the vehicle has a clean history."]
+    }
+  }
+}
+```
+
+Errores comunes: `AUTHENTICATION_REQUIRED` (401), `FORBIDDEN` (403), `VEHICLE_NOT_FOUND`/`EVIDENCE_NOT_FOUND` (404), `VALIDATION_ERROR` (422), `AUDITED_RECORD_IMMUTABLE`/`EVIDENCE_ALREADY_ATTACHED` (409), `EVIDENCE_STORAGE_NOT_CONFIGURED` (503), `TRUST_QUERY_RATE_LIMITED` (429). Sobre común: `{ "success": false, "error": { "code": "...", "message": "..." }, "meta": { "requestId": "..." } }`.
+
+La carga valida firma mágica básica, no antivirus ni emisor. El hash compara bytes con una versión guardada, no prueba autenticidad. La cadena de Postgres no resiste un administrador privilegiado que cambie tabla y trigger; no hay ancla externa. Más: [Threat Model](security/THREAT_MODEL.md), [Trust Controls](security/TRUST_CONTROLS.md), [Security Tests](security/SECURITY_TESTS.md).
+
 ## Engrain Trust Center
 
 Trust Center es una superficie de gobernanza para administración de plataforma. Todos sus endpoints requieren JWT y el rol global `SUPER_ADMIN`; no existe acceso por organización, taller ni grant vehicular. Las consultas devuelven hashes y metadatos minimizados: no exponen prompts, respuestas completas de IA, IPs, binarios, secretos, sesiones ni claves de almacenamiento.

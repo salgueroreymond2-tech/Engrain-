@@ -1,15 +1,6 @@
 import { z } from "zod";
 
 const source = z.enum(["OBD2_DEVICE", "WORKSHOP_RECORDED", "EVIDENCE_BACKED", "OWNER_DECLARED", "SIMULATED"]);
-const identityStatus = z.enum(["UNKNOWN", "DECLARED", "ORGANIZATION_IDENTIFIED", "VERIFIED"]);
-const evidence = z.object({
-  storageKey: z.string().trim().min(3).max(255),
-  fileName: z.string().trim().min(1).max(255),
-  mimeType: z.string().trim().min(3).max(127),
-  sizeBytes: z.coerce.number().int().positive().max(50_000_000),
-  sha256: z.string().trim().toLowerCase().regex(/^[a-f0-9]{64}$/, "sha256 must be a 64-character hexadecimal digest."),
-  type: z.enum(["IMAGE", "VIDEO", "PDF", "INVOICE", "OBD_REPORT"])
-});
 
 export const vehicleIdSchema = z.object({ id: z.string().cuid() });
 export const recordIdSchema = z.object({ id: z.string().cuid() });
@@ -18,7 +9,6 @@ export const createMileageLogSchema = z.object({
   mileageKm: z.coerce.number().int().min(0).max(5_000_000),
   recordedAt: z.coerce.date().optional(),
   recordSource: source.default("OWNER_DECLARED"),
-  identityStatus: identityStatus.default("DECLARED"),
   organizationId: z.string().cuid().optional()
 });
 
@@ -31,13 +21,12 @@ const maintenanceFields = {
   workshopId: z.string().cuid().optional(),
   organizationId: z.string().cuid().optional(),
   recordSource: source.default("OWNER_DECLARED"),
-  identityStatus: identityStatus.default("DECLARED"),
-  evidences: z.array(evidence).max(12).default([])
+  evidenceIds: z.array(z.string().cuid()).max(12).default([])
 };
 
 export const createMaintenanceSchema = z.object(maintenanceFields).superRefine((value, context) => {
-  if (value.recordSource === "EVIDENCE_BACKED" && value.evidences.length === 0) {
-    context.addIssue({ code: "custom", path: ["evidences"], message: "EVIDENCE_BACKED records require at least one evidence item." });
+  if (value.recordSource === "EVIDENCE_BACKED" && value.evidenceIds.length === 0) {
+    context.addIssue({ code: "custom", path: ["evidenceIds"], message: "EVIDENCE_BACKED records require at least one server-uploaded evidence ID." });
   }
   if (value.recordSource === "WORKSHOP_RECORDED" && (!value.workshopId || !value.organizationId)) {
     context.addIssue({ code: "custom", message: "WORKSHOP_RECORDED records require workshopId and organizationId." });
@@ -51,6 +40,26 @@ export const correctionSchema = z.object({
   performedAt: maintenanceFields.performedAt,
   mileageKm: maintenanceFields.mileageKm,
   recordSource: source.optional(),
-  identityStatus: identityStatus.optional(),
-  evidences: z.array(evidence).max(12).default([])
+  evidenceIds: z.array(z.string().cuid()).max(12).default([])
 });
+
+export const evidenceUploadHeadersSchema = z.object({
+  fileName: z.string().trim().min(1).max(180).regex(/^[^/\\\u0000-\u001f]+$/),
+  mimeType: z.enum(["application/pdf", "image/jpeg", "image/png", "image/webp"]),
+  type: z.enum(["IMAGE", "PDF", "INVOICE", "OBD_REPORT"])
+});
+
+export const evidenceIdSchema = z.object({ id: z.string().cuid() });
+export const evidenceReviewSchema = z.object({ result: z.enum(["SUPPORTED", "DISCREPANCY", "INSUFFICIENT"]), note: z.string().trim().min(10).max(2_000) });
+export const disputeCreateSchema = z.object({
+  reason: z.string().trim().min(3).max(120),
+  description: z.string().trim().min(10).max(4_000),
+  targetEntityType: z.enum(["MaintenanceRecord", "VehicleEvent", "VehicleMileageLog", "DiagnosticScan", "ServiceEvidence"]).optional(),
+  targetEntityId: z.string().cuid().optional()
+}).superRefine((value, context) => {
+  if (Boolean(value.targetEntityType) !== Boolean(value.targetEntityId)) context.addIssue({ code: "custom", message: "targetEntityType and targetEntityId must be supplied together." });
+});
+export const disputeIdSchema = z.object({ id: z.string().cuid() });
+export const disputeReviewSchema = z.object({ status: z.enum(["UNDER_REVIEW", "RESOLVED", "DISMISSED"]), reviewSummary: z.string().trim().min(10).max(2_000) });
+export const workshopVerificationCreateSchema = z.object({ method: z.string().trim().min(3).max(80), referenceHash: z.string().regex(/^[a-f0-9]{64}$/i).optional() });
+export const workshopVerificationReviewSchema = z.object({ status: z.enum(["VERIFIED", "REJECTED"]), note: z.string().trim().min(10).max(2_000), validUntil: z.coerce.date().optional() });

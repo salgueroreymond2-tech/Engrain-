@@ -7,6 +7,7 @@ import { resetAuthRateLimitForTests } from "./middlewares/auth-rate-limit";
 import { resetExternalQueryRateLimitForTests } from "./modules/external-data/external-query-rate-limit";
 import { resetVehicleStudyRateLimitForTests } from "./modules/vehicle-studies/vehicle-study-rate-limit";
 import { deepSeekProvider } from "./modules/ai/deepseek.provider";
+import { resetTrustQueryRateLimitForTests } from "./modules/trust-engine/trust-rate-limit";
 
 const describeSupabase = process.env.RUN_INTEGRATION_TESTS === "true" ? describe : describe.skip;
 const demoPassword = "EngrainDemo!2026";
@@ -23,6 +24,7 @@ beforeEach(() => {
   resetAuthRateLimitForTests();
   resetExternalQueryRateLimitForTests();
   resetVehicleStudyRateLimitForTests();
+  resetTrustQueryRateLimitForTests();
 });
 
 describeSupabase("Supabase trust integration", () => {
@@ -51,6 +53,86 @@ describeSupabase("Supabase trust integration", () => {
       .set("Authorization", `Bearer ${salesAgent.accessToken}`)
       .expect(404);
   }, 30_000);
+
+  it("reports provenance, serializes concurrent mileage, rejects silent mutation, and surfaces neutral review signals", async () => {
+    const [owner, mechanic, workshopAdmin, superAdmin, outsider] = await Promise.all([
+      login("owner@engrain.test"), login("mechanic@engrain.test"), login("workshop.admin@engrain.test"), login("admin@engrain.test"), login("sales@engrain.test")
+    ]);
+    const [ownerUser, mechanicUser, workshopAdminUser] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { email: "owner@engrain.test" }, select: { id: true } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "mechanic@engrain.test" }, select: { id: true } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "workshop.admin@engrain.test" }, select: { id: true } })
+    ]);
+    const workshopOrganization = await prisma.organization.create({
+      data: {
+        name: `Trust test workshop ${Date.now()}`,
+        type: "WORKSHOP",
+        members: { create: [
+          { userId: mechanicUser.id, role: "MECHANIC" },
+          { userId: workshopAdminUser.id, role: "WORKSHOP_ADMIN" }
+        ] },
+        workshop: { create: { name: "Trust test workshop" } }
+      },
+      include: { workshop: true }
+    });
+    const workshop = workshopOrganization.workshop;
+    const created = await request(app).post("/api/v1/vehicles").set("Authorization", `Bearer ${owner.accessToken}`).send({
+      vin: `1HGCM82633B${String(Date.now()).slice(-6)}`, make: "Toyota", model: "Corolla", year: 2022, mileageKm: 0, dataSource: "MANUAL"
+    }).expect(201);
+    const vehicle = created.body.data.vehicle as { id: string };
+
+    const empty = await request(app).get(`/api/v1/vehicles/${vehicle.id}/trust`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(empty.body.data.report.status).toBe("NOT_AVAILABLE");
+    expect(empty.body.data.report.limitations.join(" ")).toContain("does not mean the vehicle has a clean history");
+    await request(app).patch(`/api/v1/vehicles/${vehicle.id}`).set("Authorization", `Bearer ${owner.accessToken}`).send({ plate: "TRUST-DEMO" }).expect(200);
+    const afterVehicleEdit = await request(app).get(`/api/v1/vehicles/${vehicle.id}/trust`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(afterVehicleEdit.body.data.report.status).toBe("NOT_AVAILABLE");
+    expect(afterVehicleEdit.body.data.report.auditChain.valid).toBe(true);
+    await request(app).get(`/api/v1/vehicles/${vehicle.id}/trust`).set("Authorization", `Bearer ${outsider.accessToken}`).expect(404);
+    await request(app).patch(`/api/v1/vehicles/${vehicle.id}`).set("Authorization", `Bearer ${owner.accessToken}`).send({ mileageKm: 120_000 }).expect(422);
+
+    await request(app).post(`/api/v1/vehicles/${vehicle.id}/access-grants`).set("Authorization", `Bearer ${owner.accessToken}`).send({ workshopId: workshop.id, permission: "SERVICE" }).expect(201);
+    const sameDate = "2026-11-22T10:00:00.000Z";
+    const concurrent = await Promise.all([
+      request(app).post(`/api/v1/vehicles/${vehicle.id}/mileage-logs`).set("Authorization", `Bearer ${owner.accessToken}`).send({ mileageKm: 100_000, recordedAt: sameDate }),
+      request(app).post(`/api/v1/vehicles/${vehicle.id}/mileage-logs`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({ mileageKm: 100_000, recordedAt: sameDate, recordSource: "WORKSHOP_RECORDED", organizationId: workshopOrganization.id })
+    ]);
+    expect(concurrent.map((result) => result.status)).toEqual([201, 201]);
+    const contradictory = await request(app).post(`/api/v1/vehicles/${vehicle.id}/mileage-logs`).set("Authorization", `Bearer ${owner.accessToken}`).send({ mileageKm: 90_000, recordedAt: "2026-11-23T10:00:00.000Z" }).expect(201);
+    expect(contradictory.body.data.inconsistency.detected).toBe(true);
+
+    const maintenance = await request(app).post(`/api/v1/vehicles/${vehicle.id}/maintenance-records`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({
+      title: "Cambio de aceite", performedAt: "2026-11-23T11:00:00.000Z", mileageKm: 90_000, recordSource: "WORKSHOP_RECORDED", workshopId: workshop.id, organizationId: workshopOrganization.id
+    }).expect(201);
+    const maintenanceId = maintenance.body.data.maintenance.id as string;
+    await request(app).post(`/api/v1/maintenance-records/${maintenanceId}/finalize`).set("Authorization", `Bearer ${mechanic.accessToken}`).expect(200);
+    await request(app).post(`/api/v1/maintenance-records/${maintenanceId}/finalize`).set("Authorization", `Bearer ${mechanic.accessToken}`).expect(409);
+    await request(app).patch(`/api/v1/maintenance-records/${maintenanceId}`).set("Authorization", `Bearer ${mechanic.accessToken}`).send({ title: "Cambio silencioso" }).expect(409);
+    await request(app).delete(`/api/v1/maintenance-records/${maintenanceId}`).set("Authorization", `Bearer ${owner.accessToken}`).expect(409);
+
+    const reusedHash = "c".repeat(64);
+    for (const [index, fileName] of ["invoice-one.pdf", "invoice-two.pdf"].entries()) {
+      await prisma.serviceEvidence.create({ data: { vehicleId: vehicle.id, uploadedByUserId: ownerUser.id, type: "INVOICE", storageKey: `test/${vehicle.id}/${index}.pdf`, fileName, mimeType: "application/pdf", sizeBytes: 120, sha256: reusedHash } });
+    }
+    const trust = await request(app).get(`/api/v1/vehicles/${vehicle.id}/trust`).set("Authorization", `Bearer ${owner.accessToken}`).expect(200);
+    expect(trust.body.data.report.signals).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "MILEAGE_INCONSISTENCY", status: "OPEN" }),
+      expect.objectContaining({ type: "UNVERIFIED_WORKSHOP", status: "OPEN" }),
+      expect.objectContaining({ type: "REUSED_EVIDENCE", status: "OPEN" })
+    ]));
+    expect(trust.body.data.report.auditChain.valid).toBe(true);
+
+    const dispute = await request(app).post(`/api/v1/vehicles/${vehicle.id}/disputes`).set("Authorization", `Bearer ${owner.accessToken}`).send({
+      reason: "Kilometraje requiere revisión", description: "Esta lectura no coincide con la documentación que conserva el propietario.", targetEntityType: "VehicleMileageLog", targetEntityId: contradictory.body.data.log.id
+    }).expect(201);
+    const disputeId = dispute.body.data.dispute.id as string;
+    await request(app).post(`/api/v1/vehicle-disputes/${disputeId}/review`).set("Authorization", `Bearer ${superAdmin.accessToken}`).send({ status: "UNDER_REVIEW", reviewSummary: "Se inicia revisión humana del documento y la fecha de lectura." }).expect(200);
+
+    const verificationRequest = await request(app).post(`/api/v1/organizations/${workshopOrganization.id}/workshop-verifications`).set("Authorization", `Bearer ${workshopAdmin.accessToken}`).send({ method: "Revisión documental manual" }).expect(201);
+    expect(verificationRequest.body.data.verification.status).toBe("PENDING_REVIEW");
+    const verification = await request(app).post(`/api/v1/workshop-verifications/${verificationRequest.body.data.verification.id}/review`).set("Authorization", `Bearer ${superAdmin.accessToken}`).send({ status: "VERIFIED", note: "La organización y el taller fueron revisados manualmente.", validUntil: "2027-11-21T00:00:00.000Z" }).expect(200);
+    expect(verification.body.data.verification.status).toBe("VERIFIED");
+  }, 60_000);
 
   it("stores explicitly simulated OBD2 diagnostics and keeps them inside vehicle authorization", async () => {
     const [superAdmin, owner, salesAgent] = await Promise.all([

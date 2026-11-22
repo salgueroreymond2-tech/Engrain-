@@ -148,8 +148,7 @@ export class DiagnosticService {
       await trustService.recordMileage(vehicleId, actor, {
         mileageKm: reading.mileageKm,
         recordedAt: reading.capturedAt,
-        recordSource,
-        identityStatus: reading.isSimulated ? "DECLARED" : "UNKNOWN"
+        recordSource
       }, requestId);
     }
     return scan;

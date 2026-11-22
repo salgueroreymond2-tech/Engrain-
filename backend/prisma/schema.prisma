@@ -140,6 +140,62 @@ enum EvidenceVerificationStatus {
   HASH_VERIFIED
 }
 
+enum VehicleTrustState {
+  NOT_AVAILABLE
+  OWNER_DECLARED
+  WORKSHOP_RECORDED
+  EVIDENCE_BACKED
+  INDEPENDENTLY_VERIFIED
+  DISPUTED
+  SIMULATED
+}
+
+enum EvidenceVerificationType {
+  SERVER_HASH
+  HUMAN_REVIEW
+}
+
+enum EvidenceVerificationResult {
+  MATCH
+  MISMATCH
+  SUPPORTED
+  DISCREPANCY
+  INSUFFICIENT
+}
+
+enum WorkshopIdentityStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum VehicleTrustSignalType {
+  MILEAGE_INCONSISTENCY
+  DUPLICATE_RECORD
+  REUSED_EVIDENCE
+  SOURCE_CONFLICT
+  STALE_SOURCE
+  DOCUMENTATION_GAP
+  UNVERIFIED_WORKSHOP
+  PROTECTED_MUTATION_ATTEMPT
+  UNAUTHORIZED_ACCESS
+  TAMPERED_HISTORY
+}
+
+enum VehicleTrustSignalStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  DISMISSED
+}
+
+enum VehicleDisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
 enum RecordIntegrityStatus {
   DRAFT
   FINALIZED
@@ -148,6 +204,7 @@ enum RecordIntegrityStatus {
 
 enum VehicleEventType {
   VEHICLE_REGISTERED
+  VEHICLE_UPDATED
   OWNERSHIP_RECORDED
   ACCESS_GRANTED
   MILEAGE_RECORDED
@@ -556,54 +613,60 @@ enum GovernancePolicyStatus {
 }
 
 model User {
-  id                         String                    @id @default(cuid())
-  name                       String                    @db.VarChar(120)
-  email                      String                    @unique @db.VarChar(254)
-  passwordHash               String                    @db.VarChar(255)
-  role                       UserRole                  @default(VEHICLE_OWNER)
-  isActive                   Boolean                   @default(true)
-  createdAt                  DateTime                  @default(now())
-  updatedAt                  DateTime                  @updatedAt
+  id                         String                         @id @default(cuid())
+  name                       String                         @db.VarChar(120)
+  email                      String                         @unique @db.VarChar(254)
+  passwordHash               String                         @db.VarChar(255)
+  role                       UserRole                       @default(VEHICLE_OWNER)
+  isActive                   Boolean                        @default(true)
+  createdAt                  DateTime                       @default(now())
+  updatedAt                  DateTime                       @updatedAt
   sessions                   AuthSession[]
   organizationMemberships    OrganizationMember[]
-  vehicleOwnerships          VehicleOwnership[]        @relation("OwnershipUser")
-  receivedAccessGrants       VehicleAccessGrant[]      @relation("GrantToUser")
-  grantedAccessGrants        VehicleAccessGrant[]      @relation("GrantByUser")
-  registeredDevices          Device[]                  @relation("DeviceRegisteredBy")
-  diagnosticScans            DiagnosticScan[]          @relation("DiagnosticPerformedBy")
-  workOrdersCreated          WorkOrder[]               @relation("WorkOrderCreatedBy")
-  assignedWorkOrders         WorkOrder[]               @relation("WorkOrderAssignedTo")
-  maintenanceRecords         MaintenanceRecord[]       @relation("MaintenanceCreatedBy")
-  maintenanceSchedules       MaintenanceSchedule[]     @relation("ScheduleCreatedBy")
-  mileageLogs                VehicleMileageLog[]       @relation("MileageLoggedBy")
-  initiatedTransfers         VehicleTransfer[]         @relation("TransferInitiatedBy")
-  transfersFrom              VehicleTransfer[]         @relation("TransferFromUser")
-  transfersTo                VehicleTransfer[]         @relation("TransferToUser")
-  passportsCreated           VehiclePassport[]         @relation("PassportCreatedBy")
-  passportsRevoked           VehiclePassport[]         @relation("PassportRevokedBy")
-  auditLogs                  AuditLog[]                @relation("AuditActor")
-  uploadedEvidence           ServiceEvidence[]         @relation("EvidenceUploadedBy")
-  vehicleEvents              VehicleEvent[]            @relation("VehicleEventAuthor")
+  vehicleOwnerships          VehicleOwnership[]             @relation("OwnershipUser")
+  receivedAccessGrants       VehicleAccessGrant[]           @relation("GrantToUser")
+  grantedAccessGrants        VehicleAccessGrant[]           @relation("GrantByUser")
+  registeredDevices          Device[]                       @relation("DeviceRegisteredBy")
+  diagnosticScans            DiagnosticScan[]               @relation("DiagnosticPerformedBy")
+  workOrdersCreated          WorkOrder[]                    @relation("WorkOrderCreatedBy")
+  assignedWorkOrders         WorkOrder[]                    @relation("WorkOrderAssignedTo")
+  maintenanceRecords         MaintenanceRecord[]            @relation("MaintenanceCreatedBy")
+  maintenanceSchedules       MaintenanceSchedule[]          @relation("ScheduleCreatedBy")
+  mileageLogs                VehicleMileageLog[]            @relation("MileageLoggedBy")
+  initiatedTransfers         VehicleTransfer[]              @relation("TransferInitiatedBy")
+  transfersFrom              VehicleTransfer[]              @relation("TransferFromUser")
+  transfersTo                VehicleTransfer[]              @relation("TransferToUser")
+  passportsCreated           VehiclePassport[]              @relation("PassportCreatedBy")
+  passportsRevoked           VehiclePassport[]              @relation("PassportRevokedBy")
+  auditLogs                  AuditLog[]                     @relation("AuditActor")
+  uploadedEvidence           ServiceEvidence[]              @relation("EvidenceUploadedBy")
+  vehicleEvents              VehicleEvent[]                 @relation("VehicleEventAuthor")
   notifications              Notification[]
-  externalQueries            VehicleExternalQuery[]    @relation("ExternalQueryRequestedBy")
-  externalVerificationLogs   ExternalVerificationLog[] @relation("ExternalVerificationActor")
-  knowledgeDocuments         KnowledgeDocument[]       @relation("KnowledgeDocumentUploadedBy")
-  aiConversations            AIConversation[]          @relation("AIConversationOwner")
-  aiQueryLogs                AIQueryLog[]              @relation("AIQueryRequestedBy")
-  decisionsRequested         DecisionRecord[]          @relation("DecisionRequestedBy")
-  decisionsReviewed          DecisionRecord[]          @relation("DecisionReviewedBy")
-  governanceModelsApproved   AIModelRegistry[]         @relation("GovernanceModelApprovedBy")
-  governancePoliciesApproved GovernancePolicy[]        @relation("GovernancePolicyApprovedBy")
-  aiDecisionLogsRequested    AIDecisionLog[]           @relation("AIDecisionRequestedBy")
-  aiHumanReviews             AIHumanReview[]           @relation("AIHumanReviewReviewer")
-  governanceRisksOwned       RiskRegistry[]            @relation("GovernanceRiskOwner")
-  catalogImports             VehicleCatalogImport[]    @relation("CatalogImportActor")
-  catalogSourcesCreated      VehicleCatalogSource[]    @relation("CatalogSourceAuthor")
-  catalogModelsCreated       VehicleCatalogModel[]     @relation("CatalogModelAuthor")
-  catalogModelsReviewed      VehicleCatalogModel[]     @relation("CatalogModelReviewer")
-  catalogVehiclesLinked      Vehicle[]                 @relation("VehicleCatalogLinkActor")
-  vehicleStudiesCreated     VehicleStudy[]            @relation("VehicleStudyRequestedBy")
-  vehicleStudySharesCreated VehicleStudyShare[]       @relation("VehicleStudyShareCreatedBy")
+  externalQueries            VehicleExternalQuery[]         @relation("ExternalQueryRequestedBy")
+  externalVerificationLogs   ExternalVerificationLog[]      @relation("ExternalVerificationActor")
+  knowledgeDocuments         KnowledgeDocument[]            @relation("KnowledgeDocumentUploadedBy")
+  aiConversations            AIConversation[]               @relation("AIConversationOwner")
+  aiQueryLogs                AIQueryLog[]                   @relation("AIQueryRequestedBy")
+  decisionsRequested         DecisionRecord[]               @relation("DecisionRequestedBy")
+  decisionsReviewed          DecisionRecord[]               @relation("DecisionReviewedBy")
+  governanceModelsApproved   AIModelRegistry[]              @relation("GovernanceModelApprovedBy")
+  governancePoliciesApproved GovernancePolicy[]             @relation("GovernancePolicyApprovedBy")
+  aiDecisionLogsRequested    AIDecisionLog[]                @relation("AIDecisionRequestedBy")
+  aiHumanReviews             AIHumanReview[]                @relation("AIHumanReviewReviewer")
+  governanceRisksOwned       RiskRegistry[]                 @relation("GovernanceRiskOwner")
+  catalogImports             VehicleCatalogImport[]         @relation("CatalogImportActor")
+  catalogSourcesCreated      VehicleCatalogSource[]         @relation("CatalogSourceAuthor")
+  catalogModelsCreated       VehicleCatalogModel[]          @relation("CatalogModelAuthor")
+  catalogModelsReviewed      VehicleCatalogModel[]          @relation("CatalogModelReviewer")
+  catalogVehiclesLinked      Vehicle[]                      @relation("VehicleCatalogLinkActor")
+  vehicleStudiesCreated      VehicleStudy[]                 @relation("VehicleStudyRequestedBy")
+  vehicleStudySharesCreated  VehicleStudyShare[]            @relation("VehicleStudyShareCreatedBy")
+  trustAudits                VehicleHistoryAudit[]          @relation("TrustAuditActor")
+  evidenceReviews            EvidenceVerification[]         @relation("EvidenceVerificationReviewer")
+  workshopVerificationsAsked WorkshopIdentityVerification[] @relation("WorkshopVerificationRequester")
+  workshopVerificationsDone  WorkshopIdentityVerification[] @relation("WorkshopVerificationReviewer")
+  disputesOpened             VehicleDispute[]               @relation("VehicleDisputeOpenedBy")
+  disputesReviewed           VehicleDispute[]               @relation("VehicleDisputeReviewedBy")
 
   @@map("users")
 }
@@ -625,34 +688,36 @@ model AuthSession {
 }
 
 model Organization {
-  id                   String               @id @default(cuid())
-  name                 String               @db.VarChar(160)
-  type                 OrganizationType
-  taxId                String?              @unique @db.VarChar(64)
-  email                String?              @db.VarChar(254)
-  phone                String?              @db.VarChar(40)
-  address              String?              @db.Text
-  isActive             Boolean              @default(true)
-  createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
-  members              OrganizationMember[]
-  workshop             Workshop?
-  ownedVehicles        VehicleOwnership[]   @relation("OwnershipOrganization")
-  registeredVehicles   Vehicle[]            @relation("VehicleRegisteredByOrganization")
-  receivedAccessGrants VehicleAccessGrant[] @relation("GrantToOrganization")
-  devices              Device[]
-  diagnosticScans      DiagnosticScan[]
-  workOrders           WorkOrder[]
-  maintenanceRecords   MaintenanceRecord[]
-  mileageLogs          VehicleMileageLog[]
-  vehicleEvents        VehicleEvent[]
-  auditLogs            AuditLog[]
-  notifications        Notification[]
-  knowledgeDocuments   KnowledgeDocument[]
-  aiConversations      AIConversation[]
-  aiQueryLogs          AIQueryLog[]
-  decisionRecords      DecisionRecord[]
-  aiDecisionLogs       AIDecisionLog[]
+  id                    String                         @id @default(cuid())
+  name                  String                         @db.VarChar(160)
+  type                  OrganizationType
+  taxId                 String?                        @unique @db.VarChar(64)
+  email                 String?                        @db.VarChar(254)
+  phone                 String?                        @db.VarChar(40)
+  address               String?                        @db.Text
+  isActive              Boolean                        @default(true)
+  createdAt             DateTime                       @default(now())
+  updatedAt             DateTime                       @updatedAt
+  members               OrganizationMember[]
+  workshop              Workshop?
+  ownedVehicles         VehicleOwnership[]             @relation("OwnershipOrganization")
+  registeredVehicles    Vehicle[]                      @relation("VehicleRegisteredByOrganization")
+  receivedAccessGrants  VehicleAccessGrant[]           @relation("GrantToOrganization")
+  devices               Device[]
+  diagnosticScans       DiagnosticScan[]
+  workOrders            WorkOrder[]
+  maintenanceRecords    MaintenanceRecord[]
+  mileageLogs           VehicleMileageLog[]
+  vehicleEvents         VehicleEvent[]
+  auditLogs             AuditLog[]
+  notifications         Notification[]
+  knowledgeDocuments    KnowledgeDocument[]
+  aiConversations       AIConversation[]
+  aiQueryLogs           AIQueryLog[]
+  decisionRecords       DecisionRecord[]
+  aiDecisionLogs        AIDecisionLog[]
+  trustAudits           VehicleHistoryAudit[]
+  workshopVerifications WorkshopIdentityVerification[]
 
   @@index([type, isActive])
   @@map("organizations")
@@ -725,6 +790,11 @@ model Vehicle {
   decisionRecords          DecisionRecord[]
   aiDecisionLogs           AIDecisionLog[]
   vehicleStudies           VehicleStudy[]
+  trustSignals             VehicleTrustSignal[]
+  trustAudits              VehicleHistoryAudit[]
+  disputes                 VehicleDispute[]
+  evidence                 ServiceEvidence[]
+  evidenceVerifications    EvidenceVerification[]
 
   @@index([plate])
   @@index([catalogModelYearId, catalogTrimId])
@@ -991,30 +1061,142 @@ model ServicePart {
 }
 
 model ServiceEvidence {
-  id                  String             @id @default(cuid())
+  id                  String                 @id @default(cuid())
   maintenanceRecordId String?
   workOrderId         String?
   diagnosticScanId    String?
   vehicleEventId      String?
+  vehicleId           String?
   uploadedByUserId    String
   type                EvidenceType
-  storageKey          String             @unique @db.VarChar(255)
-  fileName            String             @db.VarChar(255)
-  mimeType            String             @db.VarChar(127)
+  storageKey          String                 @unique @db.VarChar(255)
+  fileName            String                 @db.VarChar(255)
+  mimeType            String                 @db.VarChar(127)
   sizeBytes           Int
-  sha256              String             @db.VarChar(64)
-  createdAt           DateTime           @default(now())
-  maintenanceRecord   MaintenanceRecord? @relation(fields: [maintenanceRecordId], references: [id], onDelete: Cascade)
-  workOrder           WorkOrder?         @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
-  diagnosticScan      DiagnosticScan?    @relation(fields: [diagnosticScanId], references: [id], onDelete: Cascade)
-  vehicleEvent        VehicleEvent?      @relation(fields: [vehicleEventId], references: [id], onDelete: Cascade)
-  uploadedBy          User               @relation("EvidenceUploadedBy", fields: [uploadedByUserId], references: [id])
+  sha256              String                 @db.VarChar(64)
+  createdAt           DateTime               @default(now())
+  maintenanceRecord   MaintenanceRecord?     @relation(fields: [maintenanceRecordId], references: [id], onDelete: Cascade)
+  workOrder           WorkOrder?             @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  diagnosticScan      DiagnosticScan?        @relation(fields: [diagnosticScanId], references: [id], onDelete: Cascade)
+  vehicleEvent        VehicleEvent?          @relation(fields: [vehicleEventId], references: [id], onDelete: Cascade)
+  vehicle             Vehicle?               @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  uploadedBy          User                   @relation("EvidenceUploadedBy", fields: [uploadedByUserId], references: [id])
+  verifications       EvidenceVerification[]
 
   @@index([maintenanceRecordId])
   @@index([workOrderId])
   @@index([diagnosticScanId])
   @@index([vehicleEventId])
+  @@index([vehicleId, createdAt])
+  @@index([sha256])
   @@map("service_evidence")
+}
+
+model EvidenceVerification {
+  id             String                     @id @default(cuid())
+  evidenceId     String
+  vehicleId      String
+  type           EvidenceVerificationType
+  result         EvidenceVerificationResult
+  observedSha256 String?                    @db.VarChar(64)
+  reviewerUserId String?
+  note           String?                    @db.Text
+  createdAt      DateTime                   @default(now())
+  evidence       ServiceEvidence            @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  vehicle        Vehicle                    @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  reviewer       User?                      @relation("EvidenceVerificationReviewer", fields: [reviewerUserId], references: [id], onDelete: SetNull)
+
+  @@index([evidenceId, createdAt])
+  @@index([vehicleId, createdAt])
+  @@map("evidence_verifications")
+}
+
+model WorkshopIdentityVerification {
+  id             String                 @id @default(cuid())
+  organizationId String
+  requestedById  String
+  reviewedById   String?
+  status         WorkshopIdentityStatus @default(PENDING_REVIEW)
+  method         String                 @db.VarChar(80)
+  referenceHash  String?                @db.VarChar(64)
+  note           String?                @db.Text
+  requestedAt    DateTime               @default(now())
+  reviewedAt     DateTime?
+  validUntil     DateTime?
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  requestedBy    User                   @relation("WorkshopVerificationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy     User?                  @relation("WorkshopVerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, validUntil])
+  @@index([requestedAt])
+  @@map("workshop_identity_verifications")
+}
+
+model VehicleTrustSignal {
+  id               String                   @id @default(cuid())
+  vehicleId        String
+  type             VehicleTrustSignalType
+  status           VehicleTrustSignalStatus @default(OPEN)
+  fingerprint      String                   @db.VarChar(64)
+  sourceEntityType String?                  @db.VarChar(80)
+  sourceEntityId   String?                  @db.VarChar(64)
+  details          Json?
+  firstSeenAt      DateTime                 @default(now())
+  lastSeenAt       DateTime                 @default(now())
+  occurrenceCount  Int                      @default(1)
+  vehicle          Vehicle                  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, fingerprint])
+  @@index([vehicleId, status, firstSeenAt])
+  @@index([type, firstSeenAt])
+  @@map("vehicle_trust_signals")
+}
+
+model VehicleDispute {
+  id               String               @id @default(cuid())
+  vehicleId        String
+  openedByUserId   String
+  organizationId   String?
+  targetEntityType String?              @db.VarChar(80)
+  targetEntityId   String?              @db.VarChar(64)
+  reason           String               @db.VarChar(120)
+  description      String               @db.Text
+  status           VehicleDisputeStatus @default(OPEN)
+  reviewedByUserId String?
+  reviewSummary    String?              @db.Text
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  reviewedAt       DateTime?
+  vehicle          Vehicle              @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  openedBy         User                 @relation("VehicleDisputeOpenedBy", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy       User?                @relation("VehicleDisputeReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId, status, createdAt])
+  @@index([targetEntityType, targetEntityId])
+  @@map("vehicle_disputes")
+}
+
+model VehicleHistoryAudit {
+  id             String        @id @default(cuid())
+  vehicleId      String
+  sequence       Int
+  actorUserId    String?
+  organizationId String?
+  action         String        @db.VarChar(80)
+  entityType     String        @db.VarChar(80)
+  entityId       String        @db.VarChar(64)
+  snapshotHash   String        @db.VarChar(64)
+  previousHash   String?       @db.VarChar(64)
+  entryHash      String        @unique @db.VarChar(64)
+  createdAt      DateTime      @default(now())
+  vehicle        Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  actor          User?         @relation("TrustAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@unique([vehicleId, sequence])
+  @@index([vehicleId, createdAt])
+  @@index([entityType, entityId])
+  @@map("vehicle_history_audits")
 }
 
 model MaintenanceSchedule {
@@ -1353,21 +1535,21 @@ model ExternalVerificationLog {
 }
 
 model VehiclePassport {
-  id              String             @id @default(cuid())
-  vehicleId       String
-  createdByUserId String
-  publicToken     String             @unique @db.VarChar(64)
-  visibility      PassportVisibility @default(PRIVATE)
-  status          PassportStatus     @default(ACTIVE)
-  expiresAt       DateTime
-  revokedAt       DateTime?
-  revokedByUserId String?
-  snapshot        Json?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  vehicle         Vehicle            @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  createdBy       User               @relation("PassportCreatedBy", fields: [createdByUserId], references: [id])
-  revokedBy       User?              @relation("PassportRevokedBy", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+  id                String             @id @default(cuid())
+  vehicleId         String
+  createdByUserId   String
+  publicToken       String             @unique @db.VarChar(64)
+  visibility        PassportVisibility @default(PRIVATE)
+  status            PassportStatus     @default(ACTIVE)
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revokedByUserId   String?
+  snapshot          Json?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  vehicle           Vehicle            @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdBy         User               @relation("PassportCreatedBy", fields: [createdByUserId], references: [id])
+  revokedBy         User?              @relation("PassportRevokedBy", fields: [revokedByUserId], references: [id], onDelete: SetNull)
   vehicleStudyShare VehicleStudyShare?
 
   @@index([vehicleId, status, visibility])
@@ -1376,18 +1558,18 @@ model VehiclePassport {
 }
 
 model VehicleStudy {
-  id                String             @id @default(cuid())
+  id                String                @id @default(cuid())
   vehicleId         String
   requestedByUserId String
-  plateHash         String             @db.VarChar(64)
-  mode              VehicleStudyMode   @default(MANUAL)
-  status            VehicleStudyStatus @default(IN_PROGRESS)
-  isSimulated       Boolean            @default(false)
+  plateHash         String                @db.VarChar(64)
+  mode              VehicleStudyMode      @default(MANUAL)
+  status            VehicleStudyStatus    @default(IN_PROGRESS)
+  isSimulated       Boolean               @default(false)
   completedAt       DateTime?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  vehicle           Vehicle            @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  requestedBy       User               @relation("VehicleStudyRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  vehicle           Vehicle               @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  requestedBy       User                  @relation("VehicleStudyRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
   sections          VehicleStudySection[]
   shares            VehicleStudyShare[]
 
