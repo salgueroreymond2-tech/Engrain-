@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build --configLoader runner",
     "preview": "vite preview",
     "lint": "npx tsc --noEmit",
-    "test": "vitest run",
-    "test:a11y": "vitest run src/components/accessibility src/components/qr",
+    "test": "vitest run --configLoader runner",
+    "test:a11y": "vitest run --configLoader runner src/components/accessibility src/components/qr",
     "test:e2e": "playwright test"
   },
   "dependencies": {

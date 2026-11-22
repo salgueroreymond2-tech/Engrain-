@@ -10,6 +10,7 @@ import { normalizePlate } from "../external-data/plate";
 import { ragService } from "../rag/rag.service";
 import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
+import { vehicleHistoryCoverageService } from "../history-coverage/history-coverage.service";
 import { detectMileageRegressions, findSourceConflicts } from "./vehicle-study.analysis";
 
 type Actor = { id: string; role: UserRole };
@@ -41,7 +42,7 @@ type SectionDraft = {
 
 const OFFICIAL_PROVIDERS = ["HACIENDA", "INS", "DEKRA", "COSEVI", "REGISTRO_NACIONAL"] as const;
 const ALL_SECTION_KEYS: VehicleStudySectionKey[] = [
-  "IDENTIFICATION", "REGISTRY", "TAX", "MARCHAMO", "INFRACTIONS", "INSPECTION", "MAINTENANCE", "REPAIRS", "DIAGNOSTICS", "MILEAGE", "INCONSISTENCIES", "ALERTS"
+  "IDENTIFICATION", "REGISTRY", "TAX", "MARCHAMO", "INFRACTIONS", "INSPECTION", "MAINTENANCE", "REPAIRS", "DIAGNOSTICS", "MILEAGE", "HISTORY_COVERAGE", "INCONSISTENCIES", "ALERTS"
 ];
 const sectionLabels: Record<VehicleStudySectionKey, string> = {
   IDENTIFICATION: "Identificación y ficha técnica",
@@ -54,6 +55,7 @@ const sectionLabels: Record<VehicleStudySectionKey, string> = {
   REPAIRS: "Órdenes de trabajo y reparaciones documentadas",
   DIAGNOSTICS: "Diagnósticos OBD2",
   MILEAGE: "Historial de kilometraje",
+  HISTORY_COVERAGE: "Cobertura y vacíos documentales del historial",
   INCONSISTENCIES: "Revisión de inconsistencias",
   ALERTS: "Alertas para revisión"
 };
@@ -68,6 +70,7 @@ const sectionSearchAliases: Record<VehicleStudySectionKey, string[]> = {
   REPAIRS: ["reparacion", "orden de trabajo", "taller"],
   DIAGNOSTICS: ["obd2", "diagnostico", "dtc", "codigo de falla"],
   MILEAGE: ["kilometraje", "odometro", "km"],
+  HISTORY_COVERAGE: ["cobertura del historial", "servicios esperados", "documentacion faltante", "periodos desconocidos"],
   INCONSISTENCIES: ["inconsistencia", "diferencia", "revision"],
   ALERTS: ["alerta", "advertencia", "comprar"]
 };
@@ -209,7 +212,7 @@ export class VehicleStudyService {
     return study;
   }
 
-  private async collectSections(vehicleId: string, mode: StudyMode, plate: string): Promise<SectionDraft[]> {
+  private async collectSections(vehicleId: string, mode: StudyMode, plate: string, actor: Actor): Promise<SectionDraft[]> {
     const checkedAt = new Date();
     const [vehicle, externalRecords, maintenance, workOrders, diagnostics, mileageLogs] = await Promise.all([
       prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, vin: true, plate: true, make: true, model: true, year: true, mileageKm: true, dataSource: true, createdAt: true, catalogMatchStatus: true, isSimulated: true } }),
@@ -295,6 +298,73 @@ export class VehicleStudyService {
     const repairsSection = makeLocalSection({ key: "REPAIRS", source: "ENGRAIN_WORK_ORDERS", checkedAt, observations: workOrderObservations, result: { records: workOrderObservations.map((item) => item.result), count: workOrderObservations.length }, warnings: ["Las órdenes de trabajo no certifican por sí solas la ejecución de una reparación."], hasHistory: workOrderObservations.length > 0 });
     const diagnosticsSection = makeLocalSection({ key: "DIAGNOSTICS", source: "ENGRAIN_DIAGNOSTIC_SCANS", checkedAt, observations: diagnosticObservations, result: { scans: diagnosticObservations.map((item) => item.result), count: diagnosticObservations.length }, warnings: ["Se muestran lecturas registradas; no es una certificación del estado actual ni sustituye una inspección.", ...simWarning], hasHistory: diagnosticObservations.length > 0 });
     const mileageSection = makeLocalSection({ key: "MILEAGE", source: "ENGRAIN_MILEAGE_HISTORY", checkedAt, observations: mileageObservations, result: { readings: points, count: points.length }, warnings: ["El kilometraje inicial de la ficha proviene de la declaración almacenada en Engrain; no equivale a una lectura verificada de odómetro."], hasHistory: points.length > 0 });
+    const historyCoverage = await vehicleHistoryCoverageService.analyze(vehicleId, actor);
+    const historyCoverageObservations: SectionDraft["observations"] = [
+      ...historyCoverage.documentedServices.map((record) => ({
+        sourceEntityType: "MaintenanceRecord",
+        sourceEntityId: record.id,
+        sourceName: record.name,
+        provenance: record.source,
+        availability: record.verificationState,
+        observedAt: record.occurredAt ? new Date(record.occurredAt) : undefined,
+        result: { verificationState: record.verificationState, evidenceCount: record.evidenceCount, mileageKm: record.mileageKm, recordSource: record.source },
+        isSimulated: false
+      })),
+      ...historyCoverage.expectedServices.map((service) => ({
+        sourceEntityType: "MaintenanceExpectation",
+        sourceEntityId: service.id,
+        sourceName: service.name,
+        provenance: service.sourceType,
+        availability: service.assessment,
+        observedAt: checkedAt,
+        result: service,
+        warnings: service.sourceVerified ? undefined : ["Intervalo personalizado del propietario; no es una recomendación oficial del fabricante."],
+        isSimulated: historyCoverage.isSimulated
+      })),
+      ...historyCoverage.missingDocumentation.map((gap) => ({
+        sourceEntityType: "MaintenanceExpectation",
+        sourceEntityId: gap.expectationId,
+        sourceName: gap.serviceName,
+        provenance: gap.sourceType,
+        availability: gap.status,
+        observedAt: gap.expectedAt ? new Date(gap.expectedAt) : checkedAt,
+        result: gap,
+        warnings: [gap.limitation],
+        isSimulated: historyCoverage.isSimulated
+      }))
+    ];
+    if (historyCoverageObservations.length === 0) historyCoverageObservations.push({
+      sourceEntityType: "HistoryCoverageQuery",
+      sourceEntityId: vehicleId,
+      sourceName: "Consulta de cobertura del historial Engrain",
+      provenance: "ENGRAIN_RECORDS_ONLY",
+      availability: "UNKNOWN_HISTORY",
+      observedAt: checkedAt,
+      result: historyCoverage.historyAvailability,
+      warnings: ["No hay información suficiente para evaluar el historial previo."],
+      isSimulated: historyCoverage.isSimulated
+    });
+    const historyCoverageSection = makeLocalSection({
+      key: "HISTORY_COVERAGE",
+      source: historyCoverage.calculationMethod,
+      checkedAt,
+      observations: historyCoverageObservations,
+      result: {
+        status: historyCoverage.status,
+        isSimulated: historyCoverage.isSimulated,
+        metrics: historyCoverage.metrics,
+        historyAvailability: historyCoverage.historyAvailability,
+        dataSources: historyCoverage.dataSources,
+        expectedServices: historyCoverage.expectedServices,
+        documentedServices: historyCoverage.documentedServices,
+        missingDocumentation: historyCoverage.missingDocumentation,
+        inconsistencies: historyCoverage.inconsistencies,
+        calculationMethod: historyCoverage.calculationMethod,
+        limitations: historyCoverage.limitations
+      },
+      warnings: historyCoverage.limitations,
+      hasHistory: historyCoverage.metrics.totalRecordCount > 0 || historyCoverage.expectedServices.length > 0
+    });
     const inconsistencySection = makeLocalSection({ key: "INCONSISTENCIES", source: "DETERMINISTIC_CROSS_SOURCE_CHECKS", checkedAt, observations: [...mileageObservations, ...maintenanceObservations, ...diagnosticObservations], result: { evaluatedReadings: points.length, detected: allInconsistencies, requiresHumanReview: allInconsistencies.length > 0 }, warnings: ["Las diferencias de kilometraje se presentan de forma neutral y no atribuyen fraude o culpabilidad.", "La evaluación sólo cubre lecturas documentadas disponibles en Engrain."], hasHistory: points.length >= 2 });
     const conflicts = externalSections.flatMap((section) => (asObject(section.result).conflicts as unknown[] | undefined ?? []).map((conflict) => ({ section: section.key, conflict })));
     const alerts = [
@@ -302,7 +372,7 @@ export class VehicleStudyService {
       ...conflicts.map((item) => ({ type: "SOURCE_DISCREPANCY", severity: "REVIEW", message: `Fuentes distintas discrepan en ${item.section}; consulte las versiones conservadas.` }))
     ];
     const alertSection = makeLocalSection({ key: "ALERTS", source: "DETERMINISTIC_STUDY_ALERTS", checkedAt, observations: [], result: { alerts, evaluationScope: "Available documented data only; no conclusion about unavailable fines, liens, accidents or defects." }, warnings: ["La ausencia de alertas no demuestra que el vehículo esté libre de multas, gravámenes, accidentes o defectos."], hasHistory: true });
-    return [identification, ...externalSections, maintenanceSection, repairsSection, diagnosticsSection, mileageSection, inconsistencySection, alertSection];
+    return [identification, ...externalSections, maintenanceSection, repairsSection, diagnosticsSection, mileageSection, historyCoverageSection, inconsistencySection, alertSection];
   }
 
   private async saveSections(studyId: string, drafts: SectionDraft[], versions?: Map<VehicleStudySectionKey, number>) {
@@ -342,7 +412,7 @@ export class VehicleStudyService {
     const study = await prisma.vehicleStudy.create({ data: { vehicleId: vehicle.id, requestedByUserId: actor.id, plateHash: sha256(plate.normalized), mode: input.mode, status: "IN_PROGRESS", isSimulated: studyIsSimulated } });
     try {
       await externalDataService.queryVehicle(vehicle.id, actor, { mode: input.mode, providers: input.mode === "SIMULATED" ? ["MOCK"] : [...OFFICIAL_PROVIDERS] }, requestId);
-      const sections = await this.collectSections(vehicle.id, input.mode, plate.normalized);
+      const sections = await this.collectSections(vehicle.id, input.mode, plate.normalized, actor);
       await this.saveSections(study.id, sections);
       await this.updateStudyStatus(study.id, studyIsSimulated);
       await writeAudit({ actorUserId: actor.id, vehicleId: vehicle.id, action: "CREATE", entityType: "VehicleStudy", entityId: study.id, requestId, metadata: { mode: input.mode, plateHash: study.plateHash, sectionCount: sections.length, isSimulated: studyIsSimulated } });
@@ -379,7 +449,7 @@ export class VehicleStudyService {
     if (["REGISTRY", "TAX", "MARCHAMO", "INFRACTIONS", "INSPECTION"].includes(key)) {
       await externalDataService.queryVehicle(study.vehicleId, actor, { mode, providers: mode === "SIMULATED" ? ["MOCK"] : [...OFFICIAL_PROVIDERS] }, requestId);
     }
-    const drafts = await this.collectSections(study.vehicleId, mode, normalizePlate({ number: study.vehicle.plate ?? "" }).normalized);
+    const drafts = await this.collectSections(study.vehicleId, mode, normalizePlate({ number: study.vehicle.plate ?? "" }).normalized, actor);
     const draft = drafts.find((item) => item.key === key);
     if (!draft) throw new AppError(422, "INVALID_STUDY_SECTION", "The requested section cannot be refreshed.");
     const latestVersion = Math.max(0, ...study.sections.filter((section) => section.key === key).map((section) => section.version));
@@ -426,7 +496,13 @@ export class VehicleStudyService {
     });
   }
 
-  private toPublicView(share: NonNullable<Awaited<ReturnType<VehicleStudyService["getShare"]>>>) {
+  private async sharedHistoryCoverage(share: NonNullable<Awaited<ReturnType<VehicleStudyService["getShare"]>>>) {
+    const allowed = Array.isArray(share.sectionKeys) ? share.sectionKeys : [];
+    if (!allowed.includes("HISTORY_COVERAGE")) return undefined;
+    return vehicleHistoryCoverageService.analyzePublic(share.study.vehicleId);
+  }
+
+  private toPublicView(share: NonNullable<Awaited<ReturnType<VehicleStudyService["getShare"]>>>, historyCoverage?: Awaited<ReturnType<typeof vehicleHistoryCoverageService.analyzePublic>>) {
     const allowed = Array.isArray(share.sectionKeys) ? share.sectionKeys.filter((key): key is VehicleStudySectionKey => typeof key === "string" && ALL_SECTION_KEYS.includes(key as VehicleStudySectionKey)) : [];
     const sections = currentSections(share.study.sections).filter((section) => allowed.includes(section.key)).map((section) => {
       const identification = section.key === "IDENTIFICATION";
@@ -447,7 +523,7 @@ export class VehicleStudyService {
       type: "VEHICLE_STUDY_PASSPORT", studyId: share.studyId, publicToken: share.passport.publicToken, expiresAt: share.passport.expiresAt,
       createdAt: share.study.createdAt, mode: share.study.mode, status: share.study.status, isSimulated: share.study.isSimulated,
       vehicle: { make: share.study.vehicle.make, model: share.study.vehicle.model, year: share.study.vehicle.year, plateMasked: share.study.vehicle.plate ? mask(share.study.vehicle.plate) : null, vinMasked: mask(share.study.vehicle.vin, 3) },
-      sections, coverage: { sharedSectionCount: sections.length, availableSectionCount: sections.filter((section) => section.status === "AVAILABLE").length },
+      sections, historyCoverage, coverage: { sharedSectionCount: sections.length, availableSectionCount: sections.filter((section) => section.status === "AVAILABLE").length },
       limitations: ["Este expediente incluye sólo las secciones compartidas por el propietario.", "Los datos no disponibles no permiten concluir que existan o no multas, gravámenes, defectos o accidentes.", "Los documentos y hashes respaldan trazabilidad, pero no prueban por sí solos que un procedimiento ocurrió.", "Los resultados de integridad, evidencia e identidad se presentan por separado.", share.study.isSimulated ? "DEMONSTRACIÓN: este estudio contiene datos simulados y no representa información real de una institución." : "Los datos de Engrain son distintos de los institucionales y no certifican el estado actual del vehículo."]
     };
   }
@@ -456,21 +532,21 @@ export class VehicleStudyService {
     const share = await this.getShare(publicToken);
     if (!share) return null;
     await writeAudit({ vehicleId: share.study.vehicleId, action: "PASSPORT_VIEWED", entityType: "VehicleStudyShare", entityId: share.id, requestId, ipAddress, metadata: { isSimulated: share.study.isSimulated } });
-    return { passport: this.toPublicView(share) };
+    return { passport: this.toPublicView(share, await this.sharedHistoryCoverage(share)) };
   }
 
   async publicReport(publicToken: string) {
     const share = await this.getShare(publicToken);
     if (!share) throw new AppError(404, "STUDY_SHARE_NOT_FOUND", "The shared vehicle study is not available.");
     await writeAudit({ vehicleId: share.study.vehicleId, action: "PASSPORT_VIEWED", entityType: "VehicleStudyShare", entityId: share.id, metadata: { report: "PUBLIC_PDF", isSimulated: share.study.isSimulated } });
-    return this.toPublicView(share);
+    return this.toPublicView(share, await this.sharedHistoryCoverage(share));
   }
 
   async publicView(publicToken: string) {
     const share = await this.getShare(publicToken);
     if (!share) throw new AppError(404, "STUDY_SHARE_NOT_FOUND", "The shared vehicle study is not available.");
     await writeAudit({ vehicleId: share.study.vehicleId, action: "PASSPORT_VIEWED", entityType: "VehicleStudyShare", entityId: share.id, metadata: { view: "PUBLIC_STUDY", isSimulated: share.study.isSimulated } });
-    return this.toPublicView(share);
+    return this.toPublicView(share, await this.sharedHistoryCoverage(share));
   }
 
   async privateReport(studyId: string, actor: Actor) {

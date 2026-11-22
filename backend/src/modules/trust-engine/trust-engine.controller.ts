@@ -27,7 +27,12 @@ export const listVehicleTrustSignals: RequestHandler = asyncHandler(async (reque
 export const uploadVehicleEvidence: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   if (!Buffer.isBuffer(request.body) || request.body.length === 0) throw new AppError(422, "EVIDENCE_BODY_REQUIRED", "Send file bytes as application/octet-stream.");
-  const parsed = evidenceUploadHeadersSchema.safeParse({ fileName: request.get("x-evidence-filename"), mimeType: request.get("x-evidence-mime-type"), type: request.get("x-evidence-type") });
+  const encodedFileName = request.get("x-evidence-filename");
+  let fileName = encodedFileName;
+  if (encodedFileName) {
+    try { fileName = decodeURIComponent(encodedFileName); } catch { /* validate the original header below */ }
+  }
+  const parsed = evidenceUploadHeadersSchema.safeParse({ fileName, mimeType: request.get("x-evidence-mime-type"), type: request.get("x-evidence-type") });
   if (!parsed.success) throw new AppError(422, "VALIDATION_ERROR", "Evidence metadata is invalid.", parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })));
   const evidence = await EvidenceVerificationService.upload(id, response.locals.auth!, { ...parsed.data, bytes: request.body }, response.locals.requestId);
   response.status(201).json({ success: true, data: { evidence } });

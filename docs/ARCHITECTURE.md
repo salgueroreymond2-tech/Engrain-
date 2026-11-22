@@ -84,3 +84,11 @@ En `auto`, Jev se intenta sólo si hay credencial, `TYPESAFE_ENABLED`, aprobaci�
 ## Estado del MVP
 
 Autenticación, vehículos, grants, trazabilidad, Connect OBD2 simulado, AI, pasaporte compartible, QR y transferencia digital de demostración están implementados en el monolito. Órdenes de trabajo, carga/descarga de binarios de evidencia y notificaciones completas conservan rutas de reserva (`501`) hasta su siguiente iteración. El contrato versionado permite que el frontend integre los módulos activos sin acoplarse a Prisma.
+
+## History Coverage & Gap Detector
+
+`VehicleHistoryCoverageService` calcula sobre Prisma el historial de mantenimientos, kilometrajes, diagnósticos, órdenes, inspecciones fechadas y estudios autorizados. Cada GET vuelve a leer las fuentes, excluye simulaciones de las métricas reales y sólo aplica intervalos con ancla de servicio y fuente revisada o configuración custom; no extrapola antes del primer evento conocido. Las rutas autorizan por vehículo y tienen rate limit. POST de recálculo añade snapshot, SHA-256 y AuditLog.
+
+RAG, Passport y la UI reutilizan la proyección. Vehicle Intelligence sólo comparte cobertura cuando se seleccionó `HISTORY_COVERAGE`. Las declaraciones y disputas reutilizan Trust Engine; el hash no equivale a autenticidad o inspección. No se calcula porcentaje ni puntaje mecánico.
+
+Se mantiene PostgreSQL en Supabase. La migración `20261122160000_history_coverage_gap_detector` está creada localmente y requiere despliegue para uso remoto.

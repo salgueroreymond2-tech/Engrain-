@@ -32,6 +32,9 @@ describe("GET /api/v1/health", () => {
     expect(response.body.paths).toHaveProperty("/triage-vehicular");
     expect(response.body.paths).toHaveProperty("/triage-vehicular/{id}/review");
     expect(response.body.paths).toHaveProperty("/ai/jev/status");
+    expect(response.body.paths).toHaveProperty("/vehicles/{id}/history-coverage");
+    expect(response.body.paths).toHaveProperty("/vehicles/{id}/history-gaps");
+    expect(response.body.paths).toHaveProperty("/vehicles/{id}/maintenance-expectations");
     expect(response.body.paths).toHaveProperty("/governance/models/{id}/approval");
     expect(response.body.paths).toHaveProperty("/work-orders");
     expect(response.body.paths).toHaveProperty("/work-orders/{id}");
@@ -46,6 +49,11 @@ describe("GET /api/v1/health", () => {
       origenReporte: "PROPIETARIO"
     }).expect(401);
 
+    expect(response.body.error.code).toBe("AUTHENTICATION_REQUIRED");
+  });
+
+  it("requires a JWT session before querying vehicle history coverage", async () => {
+    const response = await request(app).get("/api/v1/vehicles/caaaaaaaaaaaaaaaaaaaaaaaa/history-coverage").expect(401);
     expect(response.body.error.code).toBe("AUTHENTICATION_REQUIRED");
   });
 

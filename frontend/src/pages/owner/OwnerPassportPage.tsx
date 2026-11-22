@@ -26,6 +26,7 @@ import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { demoLinkStore } from '../../services/demoLinkStore';
 import { QrScanner } from '../../components/qr/QrScanner';
 import { getPassportUrlInfo } from '../../lib/publicPassportUrl';
+import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryCoveragePanel';
 
 export const OwnerPassportPage: React.FC = () => {
   const { success, error: toastError } = useToast();
@@ -449,6 +450,7 @@ export const OwnerPassportPage: React.FC = () => {
           </Card>
         </div>
       </div>
+      {selectedVehicleId && <HistoryCoveragePanel vehicleId={selectedVehicleId} allowManage={!isDemo} isDemo={isDemo} />}
     </div>
   );
 };

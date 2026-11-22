@@ -124,3 +124,14 @@ Las filas fuente apuntan por `(sourceEntityType, sourceEntityId)` a `VehicleExte
 El modo `MANUAL` filtra entradas simuladas. `SIMULATED` sólo está disponible para `SUPER_ADMIN`, persiste la marca en estudio, sección y fuente y pone una advertencia visible en la vista y el PDF. No se introducen nuevas bases de datos ni extensión vectorial.
 
 La migración `20261122080000_simulated_vehicle_provenance` agrega `Vehicle.isSimulated` y `VehicleStudy.mode` (`MANUAL` o `SIMULATED`). El registro seed `DEMO-001` queda marcado explícitamente como ficticio. `mode` describe qué adaptadores se ejecutaron; `isSimulated` describe si el contenido del estudio contiene datos seed/sintéticos. Un estudio sobre un vehículo ficticio queda marcado y su informe lleva watermark aunque haya usado el flujo `MANUAL`; el modo real filtra observaciones `SIMULATED`.
+
+## History Coverage & Gap Detector
+
+La migración `20261122160000_history_coverage_gap_detector` agrega:
+
+| Tabla / enum | Responsabilidad |
+| --- | --- |
+| `maintenance_expectations` / `MaintenanceExpectationSource` | Intervalos por vehículo, términos, fuente, referencia y fecha de revisión. `OWNER_CUSTOM` no equivale a un manual o catálogo verificado. |
+| `history_coverage_evaluations` | Snapshots con fecha/rango, fuentes, expectativas, registros, brechas, inconsistencias, método, simulación y hash SHA-256. Cada recálculo agrega fila y AuditLog. |
+
+El cálculo vivo lee `MaintenanceRecord`, `VehicleMileageLog`, `DiagnosticScan`, `WorkOrder`, inspecciones fechadas y secciones de estudio. No duplica eventos ni infiere servicios antes del primer ancla. `performedAt` y `createdAt` distinguen ocurrencia y carga. Las relaciones al vehículo conservan historia en transferencias. Migración pendiente en Supabase.

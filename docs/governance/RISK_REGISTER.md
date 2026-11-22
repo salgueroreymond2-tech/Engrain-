@@ -65,3 +65,15 @@ Probabilidades cualitativas, no estadísticas. La conexión real queda pendiente
 | Modelo externo o documento manipulado | Media | Alto | Contexto mínimo, análisis bloqueado ante prompt injection o modelo no aprobado, logs con hashes/metadatos, herramientas read-only | Filtros de patrones no detectan toda ofuscación; DeepSeek sigue pendiente de habilitación gobernada. Parcial. |
 
 Probabilidades cualitativas, no derivadas de estadísticas de producción. Ninguna mitigación confirma que un mantenimiento ocurrió.
+
+## History Coverage & Gap Detector (22 de noviembre de 2026)
+
+| Riesgo | Probabilidad | Impacto | Controles | Residual |
+| --- | --- | --- | --- | --- |
+| Vacío interpretado como mantenimiento no realizado/fraude | Media | Alto | `UNKNOWN_HISTORY`, mensajes neutrales, anclas temporales y limitación explícita | El lector puede ignorarla. Parcial. |
+| Intervalo no aplicable tratado como recomendación OEM | Media | Alto | Fuente revisada o `OWNER_CUSTOM`; no se inventan intervalos | Catálogo OEM aún sin poblar; fuente puede caducar. Parcial. |
+| Declaración/hash confundidos con verificación independiente | Media | Alto | Procedencia, evidencia e integridad separados; el flujo no crea inspección | Hash no prueba autenticidad. Parcial. |
+| Exposición de vehículo o sección no seleccionada | Baja | Alto | JWT, permiso por recurso, token vigente y sección compartida explícita en VehicleStudy | Enlaces estándar exponen las secciones que fueron autorizadas. Parcial. |
+| Cronología errónea por importación u odómetro | Media | Alto | Fechas separadas, reglas neutrales, revisión/disputa append-only | Requiere contexto humano. Parcial. |
+
+Cobertura Engrain no garantiza historial completo ni condición mecánica. Migración aún pendiente en Supabase.

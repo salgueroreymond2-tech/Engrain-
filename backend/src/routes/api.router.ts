@@ -21,6 +21,7 @@ import { workOrderRouter } from "../modules/work-orders/work-order.router";
 import { maintenanceRouter } from "../modules/maintenances/maintenance.router";
 import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
 import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
+import { historyCoverageRouter } from "../modules/history-coverage/history-coverage.router";
 
 export const apiRouter = Router();
 
@@ -30,6 +31,7 @@ apiRouter.use("/auth", authRouter);
 apiRouter.use("/ai", agentRouter);
 apiRouter.use("/organizations", organizationRouter);
 apiRouter.use("/vehicles", vehicleRouter);
+apiRouter.use("/vehicles", historyCoverageRouter);
 apiRouter.use("/vehicles", catalogVehicleRouter);
 apiRouter.use("/vehicles", vehicleTrustRouter);
 apiRouter.use(trustReviewRouter);

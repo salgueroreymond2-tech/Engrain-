@@ -134,6 +134,13 @@ enum RecordSource {
   SIMULATED
 }
 
+enum MaintenanceExpectationSource {
+  MANUFACTURER_MANUAL
+  MANUFACTURER_PLAN
+  VERIFIED_CATALOG
+  OWNER_CUSTOM
+}
+
 enum IdentityVerificationStatus {
   UNKNOWN
   DECLARED
@@ -491,6 +498,7 @@ enum VehicleStudySectionKey {
   REPAIRS
   DIAGNOSTICS
   MILEAGE
+  HISTORY_COVERAGE
   INCONSISTENCIES
   ALERTS
 }
@@ -736,6 +744,8 @@ model User {
   disputesOpened             VehicleDispute[]                 @relation("VehicleDisputeOpenedBy")
   disputesReviewed           VehicleDispute[]                 @relation("VehicleDisputeReviewedBy")
   serviceVerifications       MaintenanceServiceVerification[] @relation("ServiceVerificationActor")
+  maintenanceExpectations   MaintenanceExpectation[]          @relation("MaintenanceExpectationCreator")
+  historyCoverageEvaluations HistoryCoverageEvaluation[]      @relation("HistoryCoverageEvaluator")
 
   @@map("users")
 }
@@ -833,6 +843,8 @@ model Vehicle {
   workOrders               WorkOrder[]
   maintenanceRecords       MaintenanceRecord[]
   maintenanceSchedules     MaintenanceSchedule[]
+  maintenanceExpectations  MaintenanceExpectation[]
+  historyCoverageEvaluations HistoryCoverageEvaluation[]
   mileageLogs              VehicleMileageLog[]
   catalogModelYearId       String?
   catalogTrimId            String?
@@ -1356,6 +1368,53 @@ model MaintenanceSchedule {
 
   @@index([vehicleId, status, nextDueAt])
   @@map("maintenance_schedules")
+}
+
+model MaintenanceExpectation {
+  id                String                         @id @default(cuid())
+  vehicleId         String
+  createdByUserId   String
+  serviceKey        String                         @db.VarChar(80)
+  name              String                         @db.VarChar(160)
+  matchTerms        Json
+  intervalKm        Int?
+  intervalDays      Int?
+  sourceType        MaintenanceExpectationSource  @default(OWNER_CUSTOM)
+  sourceName        String                         @db.VarChar(160)
+  sourceReference   String?                        @db.VarChar(500)
+  sourceVerifiedAt  DateTime?
+  isActive          Boolean                        @default(true)
+  createdAt         DateTime                       @default(now())
+  updatedAt         DateTime                       @updatedAt
+  vehicle           Vehicle                        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdBy         User                           @relation("MaintenanceExpectationCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, isActive, serviceKey])
+  @@map("maintenance_expectations")
+}
+
+model HistoryCoverageEvaluation {
+  id                     String   @id @default(cuid())
+  vehicleId              String
+  requestedByUserId      String
+  analysisDate           DateTime @default(now())
+  analysisPeriodStart    DateTime?
+  analysisPeriodEnd      DateTime
+  dataSources            Json
+  expectedServices       Json
+  documentedServices     Json
+  missingDocumentation  Json
+  inconsistencies        Json
+  calculationMethod      String   @db.VarChar(80)
+  isSimulated            Boolean  @default(false)
+  resultHash             String   @db.VarChar(64)
+  createdAt              DateTime @default(now())
+  vehicle                Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  requestedBy            User     @relation("HistoryCoverageEvaluator", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, analysisDate])
+  @@index([requestedByUserId, createdAt])
+  @@map("history_coverage_evaluations")
 }
 
 model VehicleMileageLog {

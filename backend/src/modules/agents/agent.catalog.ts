@@ -33,14 +33,14 @@ export const agentCatalog: AgentDefinition[] = [
     name: "Maintenance Agent",
     description: "Consulta mantenimientos e intervalos disponibles y señala revisiones pendientes.",
     capabilities: ["Historial de mantenimiento", "Reparaciones registradas", "Intervalos de servicio"],
-    toolNames: ["getVehicleInformation", "getMaintenanceRecords", "getVehicleMileage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getMaintenanceRecords", "getVehicleMileage", "getVehicleHistoryCoverage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
   },
   {
     id: "vehicle-history",
     name: "Vehicle History Agent",
     description: "Resume eventos, kilometraje, talleres y evidencias autorizados.",
     capabilities: ["Historial cronológico", "Inconsistencias", "Evidencias"],
-    toolNames: ["getVehicleInformation", "getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getVehicleHistory", "getVehicleMileage", "getVehicleHistoryCoverage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
   },
   {
     id: "vehicle-research",
@@ -62,7 +62,7 @@ export const agentCatalog: AgentDefinition[] = [
     name: "Vehicle Purchase Advisor",
     description: "Organiza la evidencia autorizada y prepara comprobaciones para un comprador.",
     capabilities: ["Estudio vehicular", "Historial y reparaciones", "Aspectos legales por verificar"],
-    toolNames: ["getVehicleInformation", "getVehicleHistory", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleDocuments", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getVehicleHistory", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleHistoryCoverage", "getVehicleDocuments", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
   }
 ];
 

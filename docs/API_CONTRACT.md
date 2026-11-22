@@ -716,3 +716,26 @@ Límites iniciales por solicitud: hasta 5 llamadas al modelo, 6 tool calls, 14 0
 Configuración del servidor: `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL=https://api.deepseek.com`, `DEEPSEEK_MODEL=deepseek-flash`, `DEEPSEEK_ADVANCED_MODEL=deepseek-v4-pro`, `DEEPSEEK_REQUEST_TIMEOUT_MS`, `DEEPSEEK_MAX_OUTPUT_TOKENS` y `AI_AGENT_*`. El modelo avanzado se elige sólo para compras o preguntas complejas. Los nombres y versiones se contrastaron con [Modelos y precios de DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/); Tool Calls, JSON mode y streaming siguen [Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/), [JSON Output](https://api-docs.deepseek.com/guides/json_mode/) y [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/). El proveedor puede sugerir herramientas, pero sólo el backend las ejecuta.
 
 Errores adicionales: `VEHICLE_REQUIRED` (422), `ORGANIZATION_REQUIRED` (422), `AI_CONVERSATION_NOT_FOUND` (404), `CONVERSATION_CONTEXT_MISMATCH` (409), `AI_TOOL_NOT_ALLOWED` (403), `AI_TOOL_ARGUMENTS_INVALID` (422 en auditoría/fallback), `AI_CONTEXT_BUDGET_EXCEEDED` (422), `AI_TOOL_BUDGET_EXCEEDED` (registrado en `execution`), `AI_CITATION_NOT_FOUND` (registrado en `execution`) y `RATE_LIMITED` (429). Un error externo del proveedor activa fallback local y se expone mediante `execution.providerErrorCode`, sin revelar cuerpos HTTP ni secretos.
+
+
+
+## Engrain History Coverage & Gap Detector
+
+Prefijo `/api/v1`, CUID, ISO-8601 UTC, sobre `{ success, data }`. JWT y permiso de vehículo obligatorios; recursos ajenos responden 404. Rate limit: 40 solicitudes por usuario cada 15 minutos (`429 TRUST_QUERY_RATE_LIMITED`).
+
+| Endpoint | Permiso/entrada | Respuesta |
+| --- | --- | --- |
+| `GET /vehicles/:id/history-coverage` | Owner o grant VIEW/SERVICE/MANAGE; `id` CUID | 200: métricas, primer/último evento, fuentes, intervalos, registros, brechas e inconsistencias; 401/404/429. |
+| `GET /vehicles/:id/history-gaps` | Igual | 200: gaps, historial desconocido y limitaciones; 401/404/429. |
+| `GET /vehicles/:id/maintenance-expectations` | Igual | 200: intervalos, fuente y fecha de revisión; 401/404/429. |
+| `POST /vehicles/:id/maintenance-expectations` | Sólo propietario actual | `{ serviceKey, name, matchTerms?, intervalKm?, intervalDays? }`, con al menos un intervalo; 201/403/409/422/429. |
+| `POST /vehicles/:id/history-coverage/recalculate` | Owner o MANAGE | Sin cuerpo; 201 añade evaluación y AuditLog/hash; 401/403/404/429. |
+
+Ejemplo: `{ "serviceKey":"cambio-aceite", "name":"Cambio de aceite", "intervalKm":10000 }`. Las brechas sólo indican que no se encontró registro coincidente entre un mantenimiento ancla y el siguiente dato disponible; no demuestran que el servicio no ocurrió. No hay porcentaje de confiabilidad ni períodos completos inferidos por contener eventos. Sin intervalo confiable no hay expectativa. Estados: `DOCUMENTED`, `EXPECTED_WITHOUT_RECORD`, `UNKNOWN_HISTORY`, `OWNER_DECLARED`, `UNDER_REVIEW`; simulación separada en `isSimulated`.
+
+La declaración de mantenimiento previo reutiliza `POST /vehicles/:id/evidences`, `POST /vehicles/:id/maintenance-records` con `recordSource: OWNER_DECLARED`, `POST /maintenance-records/:id/finalize`; discrepancias usan `POST /maintenance-records/:id/disputes`. Archivo/hash/finalización no son inspección independiente. Vehicle Intelligence comparte cobertura sólo si se seleccionó `HISTORY_COVERAGE`.
+
+La migración `20261122160000_history_coverage_gap_detector` está creada pero no aplicada a Supabase; requiere `prisma migrate deploy`.
+
+
+Los resultados incluyen `metrics.calendarYearsWithoutEngrainEvents`, que identifica años calendario intermedios sin eventos registrados en Engrain. Es un indicador de disponibilidad de datos y no prueba que el vehículo no recibiera servicios en esos años.

@@ -31,6 +31,16 @@
 - Todas las evaluaciones de triage requieren revisión humana. Una alerta es un indicio, no diagnóstico, certificación de seguridad, confirmación de reparación ni autorización de circulación/remolque.
 - Las correcciones de clasificación se agregan a `AIHumanReview`; no sobrescriben el resultado inicial. Los agentes sólo consultan triage mediante herramientas de lectura con autorización comprobada en el servidor.
 
+## Cobertura del historial vehicular
+
+- La cobertura describe sólo registros y fuentes consultables en Engrain; un historial vacío o un período sin datos es `UNKNOWN_HISTORY`, nunca un historial limpio.
+- Los intervalos de mantenimiento deben conservar su fuente, vigencia y revisión. No inventar intervalos de fabricante; las configuraciones del propietario deben mostrarse como personalizadas.
+- Un servicio esperado sin constancia significa que Engrain no encontró un registro coincidente. Nunca implica que el servicio no ocurrió, negligencia o fraude.
+- Mantener separados la fecha de ocurrencia declarada y la fecha registrada por el servidor. Las declaraciones del propietario, la evidencia documental, la identidad del taller, la integridad y la inspección independiente no son equivalentes.
+- Excluir datos simulados de resultados reales y señalar `isSimulated` cuando la respuesta contenga contenido de demostración.
+- No producir un puntaje global de confiabilidad mecánica ni llamar automáticamente a la IA para calcular brechas. Las brechas e inconsistencias son deterministas; IA sólo puede explicarlas con fuentes autorizadas.
+- Las consultas requieren autorización de vehículo y límite de frecuencia. Los enlaces públicos sólo exponen cobertura cuando la sección fue compartida explícitamente o el pasaporte vigente la incluye.
+
 ## Comandos principales
 
 ```bash

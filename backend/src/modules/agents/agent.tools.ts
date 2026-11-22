@@ -12,6 +12,7 @@ import { vehicleService } from "../vehicles/vehicle.service";
 import { agentById, type AgentId } from "./agent.catalog";
 import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 import { vehicleTriageService } from "../vehicle-triage/vehicle-triage.service";
+import { vehicleHistoryCoverageService } from "../history-coverage/history-coverage.service";
 
 export type AgentActor = { id: string; role: UserRole };
 export type AgentToolContext = { actor: AgentActor; vehicleId?: string; organizationId?: string; question: string };
@@ -127,6 +128,62 @@ const vehicleTriageEvaluations: AgentTool["run"] = async (_args, context) => {
     ? evaluations.map((item) => source("VehicleTriageEvaluation", item.id, `Triage ${item.createdAt.slice(0, 10)}`, `Clasificación ${item.maintenanceType}; urgencia ${item.urgencyScore ?? "no disponible"}; alerta de seguridad ${item.safetyAlert ? "activa" : "no activa"}; revisión ${item.reviewStatus}; proveedor ${item.provider}; origen ${item.reportSource}${item.isSimulated ? "; SIMULADO" : ""}. Esta evaluación requiere interpretación humana y no certifica una condición mecánica.`, { provider: item.provider, isSimulated: item.isSimulated, safetyAlert: item.safetyAlert, reviewStatus: item.reviewStatus }))
     : [source("VehicleTriageQuery", context.vehicleId ?? context.organizationId ?? "authorized-workshop", "Consulta de triage Engrain", "La consulta autorizada no encontró evaluaciones de triage. Esto no significa que el vehículo no presente fallas.")];
   return { result: { evaluations, count: evaluations.length, isSimulated: evaluations.some((item) => item.isSimulated) }, sources };
+};
+
+const vehicleHistoryCoverage: AgentTool["run"] = async (_args, context) => {
+  const vehicleId = await vehicleIdFor(context);
+  const coverage = await vehicleHistoryCoverageService.analyze(vehicleId, context.actor);
+  const sources = [
+    ...coverage.expectedServices.map((service) => source(
+      "MaintenanceExpectation",
+      service.id,
+      service.name,
+      `${service.name}: intervalo ${service.intervalKm ? `${service.intervalKm} km` : "no disponible por kilometraje"}${service.intervalDays ? ` o ${service.intervalDays} días` : ""}; fuente ${service.sourceName} (${service.sourceType}); registros coincidentes ${service.matchingRecordCount}; evaluación ${service.assessment}. Un intervalo personalizado no es recomendación del fabricante.`,
+      { sourceType: service.sourceType, sourceVerified: service.sourceVerified, intervalKm: service.intervalKm, intervalDays: service.intervalDays }
+    )),
+    ...coverage.documentedServices.map((record) => source(
+      "MaintenanceRecord",
+      record.id,
+      record.name,
+      `${record.name}; estado de evidencia ${record.verificationState}; procedencia ${record.source}; ocurrido ${record.occurredAt ?? "fecha no indicada"}; registrado en servidor ${record.recordedAt}; kilometraje ${record.mileageKm ?? "no disponible"}; taller ${record.workshop ?? "no identificado"}; evidencias ${record.evidenceCount}. Integridad, identidad y evidencia no certifican que el procedimiento haya ocurrido.`,
+      { recordSource: record.source, verificationState: record.verificationState, evidenceCount: record.evidenceCount, integrityStatus: record.integrityStatus }
+    )),
+    ...coverage.missingDocumentation.map((gap) => source(
+      "MaintenanceExpectation",
+      gap.expectationId,
+      gap.serviceName,
+      `${gap.explanation} Intervalo: ${gap.intervalBasis}; fuente ${gap.sourceName}. ${gap.limitation}`,
+      { status: gap.status, intervalBasis: gap.intervalBasis, expectedMileageKm: gap.expectedMileageKm, expectedAt: gap.expectedAt }
+    )),
+    ...coverage.inconsistencies.flatMap((issue) => issue.recordIds.map((recordId) => source(
+      issue.type === "MILEAGE_DECREASE" || issue.type === "RECORDED_MILEAGE_REVIEW" ? "VehicleMileageLog" : "MaintenanceRecord",
+      recordId,
+      issue.type,
+      issue.message,
+      { issueType: issue.type, reviewRequired: true }
+    )))
+  ];
+  if (sources.length === 0) sources.push(source(
+    "HistoryCoverageQuery",
+    vehicleId,
+    "Cobertura documental del historial Engrain",
+    `${coverage.historyAvailability.message} No se infiere que el vehículo esté libre de problemas o sin mantenimientos externos.`,
+    { status: coverage.status, totalRecordCount: coverage.metrics.totalRecordCount, isSimulated: coverage.isSimulated }
+  ));
+  return {
+    result: {
+      status: coverage.status,
+      isSimulated: coverage.isSimulated,
+      metrics: coverage.metrics,
+      historyAvailability: coverage.historyAvailability,
+      expectedServices: coverage.expectedServices,
+      documentedServices: coverage.documentedServices,
+      missingDocumentation: coverage.missingDocumentation,
+      inconsistencies: coverage.inconsistencies,
+      limitations: coverage.limitations
+    },
+    sources
+  };
 };
 
 const diagnosticCodes: AgentTool["run"] = async (raw, context) => {
@@ -246,6 +303,7 @@ const workshopOrders: AgentTool["run"] = async (_args, context) => {
 const toolMap: Record<string, AgentTool> = {
   getVehicleInformation: tool("getVehicleInformation", "Returns the basic Engrain vehicle card after rechecking the caller's access.", vehicleInformation),
   getVehicleHistory: tool("getVehicleHistory", "Returns authorized chronological vehicle events and their provenance.", vehicleHistory),
+  getVehicleHistoryCoverage: tool("getVehicleHistoryCoverage", "Returns deterministic history coverage, custom or verified interval gaps, unknown history, and record references. Missing documentation is not proof that maintenance did not occur.", vehicleHistoryCoverage),
   getMaintenanceRecords: tool("getMaintenanceRecords", "Returns authorized maintenance and repair entries, keeping their source and simulation flags.", maintenanceRecords),
   getDiagnosticScans: tool("getDiagnosticScans", "Returns authorized OBD2 readings and DTCs; simulation and physical verification are explicit.", diagnosticScans),
   getDiagnosticCodes: tool("getDiagnosticCodes", "Looks up DTC entries stored in Engrain's authorized database knowledge catalog; it does not diagnose a vehicle by itself.", diagnosticCodes,

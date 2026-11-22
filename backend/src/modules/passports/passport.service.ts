@@ -11,12 +11,12 @@ import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { vehicleStudyService } from "../vehicle-studies/vehicle-study.service";
 import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
+import { vehicleHistoryCoverageService } from "../history-coverage/history-coverage.service";
 
 type Actor = { id: string; role: UserRole };
 type CreatePassportInput = { vehicleId: string; expiresAt?: Date; snapshot?: Record<string, unknown> };
 
 const PASSPORT_DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
-const INFORMATION_GAP_DAYS = 180;
 const generatePublicToken = (): string => randomBytes(32).toString("base64url");
 const publicUrlFor = (token: string): string => `${env.PUBLIC_PASSPORT_URL.replace(/\/$/, "")}/${token}`;
 
@@ -38,23 +38,6 @@ const publicEvidence = (evidence: { id: string; type: string; fileName: string; 
   createdAt: evidence.createdAt,
   contentAvailable: false
 });
-
-const informationGaps = (vehicleCreatedAt: Date, technicalDates: Date[], now = new Date()) => {
-  const dates = [vehicleCreatedAt, ...technicalDates].sort((left, right) => left.getTime() - right.getTime());
-  const gaps: Array<{ startAt: Date; endAt: Date; daysWithoutInformation: number; reason: "NO_TECHNICAL_RECORDS" | "NO_RECENT_TECHNICAL_RECORDS" }> = [];
-  for (let index = 1; index < dates.length; index += 1) {
-    const previous = dates[index - 1];
-    const current = dates[index];
-    const days = Math.floor((current.getTime() - previous.getTime()) / 86_400_000);
-    if (days > INFORMATION_GAP_DAYS) gaps.push({ startAt: previous, endAt: current, daysWithoutInformation: days, reason: "NO_TECHNICAL_RECORDS" });
-  }
-  const mostRecent = dates[dates.length - 1];
-  const daysSinceLastRecord = Math.floor((now.getTime() - mostRecent.getTime()) / 86_400_000);
-  if (daysSinceLastRecord > INFORMATION_GAP_DAYS) {
-    gaps.push({ startAt: mostRecent, endAt: now, daysWithoutInformation: daysSinceLastRecord, reason: "NO_RECENT_TECHNICAL_RECORDS" });
-  }
-  return gaps.slice(-12);
-};
 
 const passportInclude = {
   vehicle: {
@@ -164,8 +147,6 @@ const publicPassportView = (passport: Prisma.VehiclePassportGetPayload<{ include
         evidenceCount: evidences.length,
         periodStartsAt: vehicle.createdAt,
         periodEndsAt: technicalDates.length > 0 ? new Date(Math.max(...technicalDates.map((date) => date.getTime()))) : null,
-        informationGapThresholdDays: INFORMATION_GAP_DAYS,
-        informationGaps: informationGaps(vehicle.createdAt, technicalDates)
       },
       limitations: [
         "This passport excludes owner identities, contact details, access grants and private evidence files.",
@@ -250,6 +231,8 @@ export const passportService = {
     if (!passport) throw new AppError(404, "PASSPORT_NOT_FOUND", "The shared passport is unavailable.");
     await writeAudit({ vehicleId: passport.vehicleId, action: "PASSPORT_VIEWED", entityType: "VehiclePassport", entityId: passport.id, requestId, ipAddress });
     const verificationByRecord = await ServiceVerificationProjections.forVehicle(passport.vehicleId);
-    return publicPassportView(passport, verificationByRecord);
+    const result = publicPassportView(passport, verificationByRecord);
+    const historyCoverage = await vehicleHistoryCoverageService.analyzePublic(passport.vehicleId);
+    return { ...result, passport: { ...result.passport, historyCoverage } };
   }
 };
