@@ -23,7 +23,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center text-center p-8 rounded-2xl border border-red-500/30 bg-red-500/5 max-w-lg mx-auto',
+        'flex flex-col items-center justify-center text-center p-8 rounded-2xl border border-accentError/30 bg-accentError/5 max-w-lg mx-auto',
         className
       )}
     >

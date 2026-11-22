@@ -1,3 +1,4 @@
+// Passport controller using asyncHandler and service layer
 import type { RequestHandler } from "express";
 
 import { asyncHandler } from "../../shared/utils/async-handler";

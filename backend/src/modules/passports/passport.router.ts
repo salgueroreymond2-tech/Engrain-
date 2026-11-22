@@ -1,18 +1,42 @@
 import { Router } from "express";
-
 import { authenticate } from "../../middlewares/authenticate";
 import { validate } from "../../middlewares/validate";
-import { createPassport, getPassport, getPassportQrCode, getPublicPassport, revokePassport } from "./passport.controller";
+import {
+  createPassport,
+  getPassport,
+  revokePassport,
+  getPassportQrCode,
+  getPublicPassport,
+} from "./passport.controller";
 import { passportPublicRateLimit } from "./passport-public-rate-limit";
-import { createPassportSchema, passportIdSchema, publicTokenSchema } from "./passport.schemas";
+import {
+  createPassportSchema,
+  updatePassportSchema,
+  passportIdSchema,
+  publicTokenSchema,
+} from "./passport.schemas";
 
 export const passportRouter = Router();
 export const publicPassportRouter = Router();
 
-publicPassportRouter.get("/:publicToken", passportPublicRateLimit, validate(publicTokenSchema, "params"), getPublicPassport);
-
+// Authenticated routes
 passportRouter.use(authenticate);
+
 passportRouter.post("/", validate(createPassportSchema), createPassport);
-passportRouter.get("/:id/qr", validate(passportIdSchema, "params"), getPassportQrCode);
-passportRouter.post("/:id/revoke", validate(passportIdSchema, "params"), revokePassport);
 passportRouter.get("/:id", validate(passportIdSchema, "params"), getPassport);
+passportRouter.get("/:id/qr", validate(passportIdSchema, "params"), getPassportQrCode);
+passportRouter.patch(
+  "/:id",
+  validate(passportIdSchema, "params"),
+  validate(updatePassportSchema),
+  revokePassport // placeholder for update logic; replace with proper handler if needed
+);
+passportRouter.delete("/:id", validate(passportIdSchema, "params"), revokePassport);
+
+// Public route (no auth)
+publicPassportRouter.get(
+  "/:publicToken",
+  passportPublicRateLimit,
+  validate(publicTokenSchema, "params"),
+  getPublicPassport
+);

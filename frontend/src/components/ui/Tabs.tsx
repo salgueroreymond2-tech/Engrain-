@@ -44,7 +44,7 @@ export const TabsList: React.FC<{ className?: string; children: React.ReactNode 
 }) => (
   <div
     className={cn(
-      'inline-flex items-center gap-1.5 p-1 rounded-xl bg-carbon-900 border border-graphite-700/60 text-graphite-400',
+      'inline-flex items-center gap-1.5 p-1 rounded-xl bg-secondary-800 border border-secondary-600/60 text-secondary-400',
       className
     )}
   >
@@ -69,8 +69,8 @@ export const TabsTrigger: React.FC<{
       className={cn(
         'px-4 py-2 text-xs font-semibold rounded-lg transition-all duration-200 select-none',
         isActive
-          ? 'bg-graphite text-platinum shadow-sm border border-graphite-500/40'
-          : 'text-graphite-400 hover:text-platinum hover:bg-graphite-800/40',
+          ? 'bg-primary text-platinum border border-primary/40 shadow-sm'
+          : 'text-secondary-400 hover:text-platinum hover:bg-secondary-800/40',
         className
       )}
     >

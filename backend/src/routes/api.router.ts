@@ -17,6 +17,8 @@ import { evidenceTrustRouter, maintenanceTrustRouter, trustReviewRouter, vehicle
 import { transferRouter, vehicleTransferRouter } from "../modules/transfers/transfer.router";
 import { vehicleRouter } from "../modules/vehicles/vehicle.router";
 import { workshopRouter } from "../modules/workshops/workshop.router";
+import { workOrderRouter } from "../modules/work-orders/work-order.router";
+import { maintenanceRouter } from "../modules/maintenances/maintenance.router";
 import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
 import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 
@@ -41,9 +43,8 @@ apiRouter.use("/vehicle-studies", vehicleStudyRouter);
 apiRouter.use("/triage-vehicular", vehicleTriageRouter);
 apiRouter.use("/maintenance-records", maintenanceTrustRouter);
 apiRouter.use("/workshops", workshopRouter);
-apiRouter.use("/work-orders", createDeferredResourceRouter("work orders"));
-apiRouter.use("/maintenances", createDeferredResourceRouter("maintenances"));
-apiRouter.use("/evidences", createDeferredResourceRouter("evidences"));
+apiRouter.use("/work-orders", workOrderRouter);
+apiRouter.use("/maintenances", maintenanceRouter);
 apiRouter.use("/diagnostics", diagnosticRouter);
 apiRouter.use("/external-providers", externalProviderRouter);
 apiRouter.use("/external-queries", externalQueryRouter);
@@ -52,6 +53,7 @@ apiRouter.use("/rag", ragRouter);
 apiRouter.use("/governance", governanceRouter);
 apiRouter.use("/decisions", decisionRouter);
 apiRouter.use("/notifications", createDeferredResourceRouter("notifications"));
+apiRouter.use("/evidences", createDeferredResourceRouter("evidences"));
 apiRouter.use("/transfers", transferRouter);
 apiRouter.use("/passports/public", publicPassportRouter);
 apiRouter.use("/passports", passportRouter);
