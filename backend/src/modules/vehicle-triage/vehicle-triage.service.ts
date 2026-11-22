@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
-import { APIError, APITimeoutError, RateLimitError } from "@typesafe-ai/sdk";
-import { AIModelRegistryStatus, type Prisma, type UserRole } from "@prisma/client";
+import { APIError, APITimeoutError, AuthenticationError, RateLimitError } from "@typesafe-ai/sdk";
+import { AIModelRegistryStatus, Prisma, type UserRole } from "@prisma/client";
 
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";
@@ -9,15 +8,19 @@ import { writeAudit } from "../../shared/services/audit.service";
 import { promptInjectionSignals } from "../rag/text-extraction.service";
 import { mayServiceVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
-import { typeSafeJevProvider, type JevTriageResult, type TriageProviderInput, TypeSafeJevProvider } from "./type-safe-jev.provider";
+import { vehicleTriageAuditService } from "./vehicle-triage-audit.service";
+import type { VehicleTriageAuditService } from "./vehicle-triage-audit.service";
+import { jevExecutionModeService, type JevExecutionChoice, type JevModeReason } from "./jev-execution-mode.service";
+import { localDemoDecisionProvider } from "./local-demo-decision.provider";
+import { typeSafeJevProvider, type TriageProviderInput, TypeSafeJevProvider } from "./type-safe-jev.provider";
 import { vehicleTriagePolicyService } from "./vehicle-triage-policy.service";
 import type { TriageReportInput, TriageReviewInput } from "./vehicle-triage.schemas";
+import type { VehicleDecisionResult } from "./vehicle-decision-provider";
 
 type Actor = { id: string; role: UserRole };
 type ReportSource = "OWNER" | "WORKSHOP" | "OBD2" | "SIMULATOR";
-type SafeProviderFailure = "JEV_TIMEOUT" | "JEV_RATE_LIMITED" | "JEV_PROVIDER_ERROR" | "JEV_INVALID_RESPONSE" | "JEV_NETWORK_ERROR";
+type SafeProviderFailure = Extract<JevModeReason, "JEV_TIMEOUT" | "JEV_RATE_LIMITED" | "JEV_INVALID_CREDENTIALS" | "JEV_PROVIDER_ERROR" | "JEV_INVALID_RESPONSE" | "JEV_NETWORK_ERROR">;
 
-const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 const reportSourceMap: Record<TriageReportInput["origenReporte"], ReportSource> = {
   PROPIETARIO: "OWNER",
@@ -43,12 +46,39 @@ const normalizeExternalText = (value: string) => value
   .replace(/\b(?:soy|me llamo|mi nombre es|el propietario es|la propietaria es|contactar a)\s+[\p{L}][\p{L}'-]*(?:\s+[\p{L}][\p{L}'-]*){0,2}/giu, "[identidad omitida]")
   .slice(0, 2_000);
 
-const providerFailureCode = (error: unknown): SafeProviderFailure => {
+export const providerFailureCode = (error: unknown): SafeProviderFailure => {
   if (error instanceof APITimeoutError) return "JEV_TIMEOUT";
   if (error instanceof RateLimitError) return "JEV_RATE_LIMITED";
+  if (error instanceof AuthenticationError || (error instanceof APIError && (error.status === 401 || error.status === 403))) return "JEV_INVALID_CREDENTIALS";
   if (error instanceof APIError) return "JEV_PROVIDER_ERROR";
   if (error instanceof Error && error.message === "JEV_INVALID_RESPONSE") return "JEV_INVALID_RESPONSE";
   return "JEV_NETWORK_ERROR";
+};
+
+const publicModeReason = (reason: string): string => ({
+  EXPLICIT_DEMO_MODE: "explicit_demo_mode",
+  EXPLICIT_REAL_MODE: "explicit_real_mode",
+  REAL_PROVIDER_READY: "provider_ready",
+  MISSING_CREDENTIALS: "missing_credentials",
+  PROVIDER_DISABLED: "provider_disabled",
+  MODEL_NOT_APPROVED: "model_not_approved",
+  PROVIDER_NOT_SUPPORTED: "provider_not_supported",
+  SIMULATED_INPUT: "simulated_input",
+  PROMPT_INJECTION_BLOCKED: "prompt_injection_blocked",
+  JEV_TIMEOUT: "timeout",
+  JEV_RATE_LIMITED: "rate_limited",
+  JEV_INVALID_CREDENTIALS: "invalid_credentials",
+  JEV_PROVIDER_ERROR: "provider_error",
+  JEV_INVALID_RESPONSE: "invalid_response",
+  JEV_NETWORK_ERROR: "network_error",
+} as Record<string, string>)[reason] ?? "provider_unavailable";
+
+const publicMaintenanceType: Record<string, string> = {
+  PREVENTIVE: "preventivo",
+  CORRECTIVE_MINOR: "correctivo_menor",
+  CORRECTIVE_CRITICAL: "correctivo_critico",
+  WARRANTY_INSPECTION: "garantia_inspeccion",
+  INSUFFICIENT_INFORMATION: "informacion_insuficiente"
 };
 
 const outputFor = (evaluation: {
@@ -57,16 +87,22 @@ const outputFor = (evaluation: {
   organizationId: string | null;
   reportSource: ReportSource;
   isSimulated: boolean;
+  executionMode: "REAL" | "DEMO" | "UNAVAILABLE";
+  modeReason: string;
   inputSnapshot: Prisma.JsonValue;
-  provider: "TYPESAFE" | "RULE_BASED";
-  model: string;
-  modelVersion: string;
+  provider: "TYPESAFE" | "RULE_BASED" | "UNAVAILABLE";
+  model: string | null;
+  modelVersion: string | null;
   maintenanceType: string;
   maintenanceConfidence: number | null;
+  maintenanceProbabilities: Prisma.JsonValue | null;
   urgencyScore: number | null;
-  urgencyProbabilities: Prisma.JsonValue;
+  urgencyConfidence: number | null;
+  urgencyProbabilities: Prisma.JsonValue | null;
   roadSafetyRisk: number | null;
   towingProbability: number | null;
+  uncertaintyReason: string | null;
+  demoRuleId: string | null;
   requiresHumanReview: boolean;
   safetyAlert: boolean;
   manualFallback: boolean;
@@ -82,18 +118,54 @@ const outputFor = (evaluation: {
   decisionLog?: { humanReviews: Array<{ id: string; reviewerUserId: string; outcome: string; confirmedMaintenanceType: string | null; rationale: string; createdAt: Date }> } | null;
 }) => {
   const snapshot = evaluation.outputSnapshot as Record<string, unknown>;
+  const normalized = (snapshot.decisionResult ?? snapshot.jev) as Record<string, unknown> | null | undefined;
+  const executionProvider = evaluation.provider === "TYPESAFE" ? "typesafe" : evaluation.provider === "RULE_BASED" ? "local-rules" : null;
+  const executionMode = evaluation.executionMode.toLocaleLowerCase();
+  const savedUrgencyScore = typeof normalized?.urgencyScore === "number" ? normalized.urgencyScore : null;
+  const urgencyClass = normalized?.urgencyClass ?? (savedUrgencyScore === null ? null : savedUrgencyScore < 0.5 ? "baja_programable" : savedUrgencyScore < 1.5 ? "media_requiere_revision" : savedUrgencyScore < 2.5 ? "alta_revision_prioritaria" : "critica_no_circular");
   return {
     id: evaluation.id,
     vehicleId: evaluation.vehicleId,
     organizationId: evaluation.organizationId,
     report: { ...(evaluation.inputSnapshot as Record<string, unknown>), reportSource: evaluation.reportSource, isSimulated: evaluation.isSimulated },
+    execution: {
+      mode: executionMode,
+      provider: executionProvider,
+      model: evaluation.executionMode === "REAL" ? evaluation.model : null,
+      modeReason: publicModeReason(evaluation.modeReason),
+      fallbackSuppressed: snapshot.fallbackSuppressed === true,
+      isSimulated: evaluation.executionMode === "DEMO" || evaluation.isSimulated,
+      status: evaluation.executionMode === "REAL" ? "COMPLETED" : evaluation.executionMode === "DEMO" ? "SIMULATED" : "NOT_EXECUTED"
+    },
+    evaluation: {
+      tipoMantenimiento: publicMaintenanceType[evaluation.maintenanceType] ?? "informacion_insuficiente",
+      maintenanceConfidence: evaluation.maintenanceConfidence,
+      maintenanceProbabilities: evaluation.maintenanceProbabilities,
+      nivelUrgencia: urgencyClass,
+      urgencyScore: evaluation.urgencyScore,
+      urgencyConfidence: evaluation.urgencyConfidence,
+      urgencyProbabilities: evaluation.urgencyProbabilities,
+      riesgoSeguridadVial: evaluation.roadSafetyRisk,
+      requiereGrua: evaluation.towingProbability,
+      uncertaintyReason: evaluation.uncertaintyReason,
+      demoRuleId: evaluation.demoRuleId
+    },
+    policies: {
+      requiereRevisionAsesor: evaluation.requiresHumanReview,
+      alertaSeguridadVial: evaluation.safetyAlert,
+      fallbackManual: evaluation.executionMode !== "REAL",
+      flags: evaluation.deterministicPolicyFlags,
+      warnings: evaluation.warnings,
+      recommendedAction: (snapshot.policy as Record<string, unknown> | undefined)?.recommendedAction ?? null
+    },
+    audit: { evaluationId: evaluation.id, timestamp: evaluation.createdAt.toISOString(), requestHash: evaluation.requestHash },
     classification: {
       provider: evaluation.provider,
-      model: evaluation.model,
+      model: evaluation.model ?? (evaluation.provider === "RULE_BASED" ? "engrain-triage-rules-v1" : null),
       modelVersion: evaluation.modelVersion,
-      maintenanceType: (snapshot.jev as Record<string, unknown> | null)?.maintenanceType ?? null,
+      maintenanceType: normalized?.maintenanceType ?? null,
       maintenanceConfidence: evaluation.maintenanceConfidence,
-      jev: snapshot.jev ?? null
+      jev: evaluation.provider === "TYPESAFE" ? normalized ?? null : null
     },
     probabilities: {
       urgencyScore: evaluation.urgencyScore,
@@ -133,7 +205,10 @@ const allowedWorkshopRoles: UserRole[] = ["WORKSHOP_ADMIN", "MECHANIC", "SUPER_A
 export class VehicleTriageService {
   constructor(
     private readonly provider: TypeSafeJevProvider = typeSafeJevProvider,
-    private readonly policy = vehicleTriagePolicyService
+    private readonly policy = vehicleTriagePolicyService,
+    private readonly modeService = jevExecutionModeService,
+    private readonly demoProvider = localDemoDecisionProvider,
+    private readonly auditService: VehicleTriageAuditService = vehicleTriageAuditService
   ) {}
 
   private async modelRegistry(provider: "TYPESAFE" | "LOCAL_RULES") {
@@ -231,7 +306,7 @@ export class VehicleTriageService {
     const startedAt = Date.now();
     const context = await this.resolveReportContext(input, actor);
     const snapshot = reportSnapshot(input);
-    const requestHash = hash(snapshot);
+    const requestHash = this.auditService.hashRequest(snapshot);
     const untrustedTexts = [input.descripcionProblema, ...input.sintomas, input.observacionesMecanico ?? ""];
     const injectionFlags = untrustedTexts.flatMap((text) => promptInjectionSignals(text));
     const safeInput: TriageProviderInput = {
@@ -246,66 +321,74 @@ export class VehicleTriageService {
 
     const typesafeModel = await this.modelRegistry("TYPESAFE");
     const rulesModel = await this.modelRegistry("LOCAL_RULES");
-    let jev: JevTriageResult | null = null;
-    let fallbackReason: string | null = null;
-    let providerAttempt: { provider: string; status: string; reason?: string } = { provider: "TYPESAFE", status: "SKIPPED" };
+    let execution: JevExecutionChoice = this.modeService.choose({
+      apiKeyConfigured: this.provider.isConfigured(),
+      modelApproved: typesafeModel.status === AIModelRegistryStatus.ACTIVE,
+      providerEnabled: env.TYPESAFE_ENABLED,
+      providerSupported: env.JEV_PROVIDER === "typesafe",
+      isSimulated: context.isSimulated,
+      promptInjectionDetected: injectionFlags.length > 0
+    });
+    let providerResult: VehicleDecisionResult | null = null;
+    let providerAttempt: { provider: string; status: string; reason?: string } = {
+      provider: env.JEV_PROVIDER,
+      status: "SKIPPED",
+      reason: execution.modeReason
+    };
 
-    if (!env.TYPESAFE_ENABLED) fallbackReason = "DISABLED";
-    else if (!this.provider.isConfigured()) fallbackReason = "MISSING_CREDENTIALS";
-    else if (typesafeModel.status !== "ACTIVE") fallbackReason = "MODEL_NOT_APPROVED";
-    else if (context.isSimulated) fallbackReason = "SIMULATED_INPUT";
-    else if (injectionFlags.length) fallbackReason = "PROMPT_INJECTION_BLOCKED";
-
-    if (!fallbackReason) {
+    if (execution.useRealProvider) {
       try {
-        jev = await this.provider.evaluate(safeInput);
-        providerAttempt = { provider: "TYPESAFE", status: "COMPLETED" };
+        providerResult = await this.provider.evaluate(safeInput);
+        this.modeService.recordConnection(true);
+        providerAttempt = { provider: "typesafe", status: "COMPLETED" };
       } catch (error) {
-        fallbackReason = providerFailureCode(error);
-        providerAttempt = { provider: "TYPESAFE", status: "FAILED", reason: fallbackReason };
+        const failure = providerFailureCode(error);
+        this.modeService.recordConnection(false, failure);
+        providerAttempt = { provider: "typesafe", status: "FAILED", reason: failure };
+        execution = this.modeService.afterProviderFailure(failure);
       }
-    } else {
-      providerAttempt = { provider: "TYPESAFE", status: "SKIPPED", reason: fallbackReason };
     }
+
+    if (execution.useDemoProvider) {
+      providerResult = await this.demoProvider.evaluate(safeInput);
+      if (providerAttempt.status !== "FAILED") {
+        providerAttempt = { provider: "typesafe", status: "SKIPPED", reason: execution.modeReason };
+      }
+    }
+
+    const fallbackReason = execution.mode === "DEMO" ? execution.modeReason : null;
 
     const policy = this.policy.evaluate({
       descripcionProblema: input.descripcionProblema,
       sintomas: input.sintomas,
       codigosOBD: input.codigosOBD,
       observacionesMecanico: input.observacionesMecanico
-    }, jev);
+    }, providerResult);
     const policyWarnings = [
       ...policy.warnings,
       ...(input.origenReporte === "OBD2" ? ["OBD2 es la procedencia declarada por el usuario; la API no confirma una conexión física al vehículo."] : []),
       ...(context.isSimulated ? ["Este resultado contiene datos de demostración y no representa un diagnóstico de un vehículo real."] : []),
-      ...(fallbackReason ? ["Jev no produjo una clasificación utilizable; el caso permanece pendiente de revisión humana y no se considera seguro por defecto."] : [])
+      ...(execution.mode === "DEMO" ? ["MODO DEMOSTRACIÓN — CLASIFICACIÓN REALIZADA MEDIANTE REGLAS LOCALES. Jev no respondió a esta solicitud."] : []),
+      ...(execution.mode === "UNAVAILABLE" ? ["Jev no está disponible y no se ejecutó el motor demo; el caso queda pendiente de revisión manual."] : [])
     ];
-    const provider = jev ? "TYPESAFE" as const : "RULE_BASED" as const;
-    const model = jev?.model ?? "engrain-triage-rules-v1";
-    const modelVersion = jev?.modelVersion ?? "engrain-triage-rules-v1";
-    const fallbackUsed = !jev;
-    const rawUrgencyProbabilities = jev?.urgencyProbabilities ?? {};
+    const provider = providerResult?.provider ?? "UNAVAILABLE" as const;
+    const model = providerResult?.model ?? null;
+    const modelVersion = providerResult?.modelVersion ?? null;
+    // UNAVAILABLE means no provider returned a decision and no local rule ran.
+    const fallbackUsed = execution.mode === "DEMO";
     const effectiveMaintenanceType = policy.maintenanceType;
-    const finalConfidence = jev?.maintenanceConfidence ?? null;
-    const finalUrgencyScore = jev?.urgencyScore ?? null;
+    const finalConfidence = providerResult?.maintenanceConfidence ?? null;
+    const finalUrgencyScore = providerResult?.urgencyScore ?? null;
     const latencyMs = Date.now() - startedAt;
     const resultSnapshot = {
-      jev: jev ? {
-        maintenanceType: jev.maintenanceType,
-        maintenanceConfidence: jev.maintenanceConfidence,
-        maintenanceProbabilities: jev.maintenanceProbabilities,
-        urgencyScore: jev.urgencyScore,
-        urgencyConfidence: jev.urgencyConfidence,
-        urgencyProbabilities: jev.urgencyProbabilities,
-        roadSafetyRisk: jev.roadSafetyRisk,
-        towingProbability: jev.towingProbability
-      } : null,
+      decisionResult: providerResult,
       providerAttempt,
+      fallbackSuppressed: execution.fallbackSuppressed === true,
       policy: { ...policy, warnings: policyWarnings },
       criticalUrgencyProbability: policy.urgencyCriticalProbability,
-      usage: jev?.usage ?? null
+      usage: providerResult?.usage ?? null
     };
-    const logModel = providerAttempt.status === "FAILED" || providerAttempt.status === "COMPLETED" ? typesafeModel : rulesModel;
+    const logModel = execution.mode === "REAL" || providerAttempt.status === "FAILED" ? typesafeModel : rulesModel;
     const auditFlags = [...policy.flags, ...(fallbackReason ? [`FALLBACK_${fallbackReason}`] : []), ...(injectionFlags.length ? ["PROMPT_INJECTION_BLOCKED"] : [])];
 
     const evaluation = await prisma.$transaction(async (transaction) => {
@@ -316,9 +399,9 @@ export class VehicleTriageService {
           organizationId: context.organizationId,
           vehicleId: input.vehicleId,
           type: "VEHICLE_TRIAGE",
-          executionStatus: injectionFlags.length ? "BLOCKED" : providerAttempt.status === "FAILED" ? "FAILED" : "COMPLETED",
+          executionStatus: injectionFlags.length || execution.mode === "UNAVAILABLE" ? "BLOCKED" : providerAttempt.status === "FAILED" ? "FAILED" : "COMPLETED",
           inputHash: requestHash,
-          outputHash: hash(resultSnapshot),
+          outputHash: this.auditService.hashResult(resultSnapshot),
           outcomeCode: effectiveMaintenanceType,
           fallbackUsed,
           latencyMs,
@@ -335,16 +418,24 @@ export class VehicleTriageService {
           workOrderId: input.workOrderId,
           reportSource: context.reportSource,
           isSimulated: context.isSimulated,
+          executionMode: execution.mode,
+          modeReason: execution.modeReason,
           inputSnapshot: asJson(snapshot),
           provider,
           model,
           modelVersion,
           maintenanceType: effectiveMaintenanceType,
           maintenanceConfidence: finalConfidence,
+          // Omit absent JSON values so PostgreSQL stores SQL NULL. The runtime Prisma client
+          // is generated separately, so DbNull sentinels from @prisma/client are not portable.
+          maintenanceProbabilities: providerResult?.maintenanceProbabilities ? asJson(providerResult.maintenanceProbabilities) : undefined,
           urgencyScore: finalUrgencyScore,
-          urgencyProbabilities: asJson(rawUrgencyProbabilities),
-          roadSafetyRisk: jev?.roadSafetyRisk ?? null,
-          towingProbability: jev?.towingProbability ?? null,
+          urgencyConfidence: providerResult?.urgencyConfidence ?? null,
+          urgencyProbabilities: providerResult?.urgencyProbabilities ? asJson(providerResult.urgencyProbabilities) : undefined,
+          roadSafetyRisk: providerResult?.roadSafetyRisk ?? null,
+          towingProbability: providerResult?.towingProbability ?? null,
+          uncertaintyReason: providerResult?.uncertaintyReason ?? null,
+          demoRuleId: providerResult?.demoRuleId ?? null,
           requiresHumanReview: policy.requiresHumanReview,
           safetyAlert: policy.safetyAlert,
           manualFallback: fallbackUsed,
@@ -356,16 +447,22 @@ export class VehicleTriageService {
           latencyMs
         }
       });
-      await writeAudit({
+      await this.auditService.recordEvaluation({
         actorUserId: actor.id,
-        organizationId: context.organizationId ?? undefined,
+        organizationId: context.organizationId,
         vehicleId: input.vehicleId,
-        action: "AI_ANALYSIS_REQUESTED",
-        entityType: "VehicleTriageEvaluation",
         entityId: row.id,
         requestId,
-        metadata: { provider, model, fallbackUsed, fallbackReason, safetyAlert: policy.safetyAlert, reportSource: context.reportSource, isSimulated: context.isSimulated }
-      }, transaction);
+        provider,
+        model,
+        mode: execution.mode,
+        modeReason: execution.modeReason,
+        fallbackUsed,
+        safetyAlert: policy.safetyAlert,
+        reportSource: context.reportSource,
+        inputIsSimulated: context.isSimulated,
+        transaction
+      });
       return row;
     });
 
@@ -390,6 +487,23 @@ export class VehicleTriageService {
 
   async get(id: string, actor: Actor) {
     return outputFor(await this.readableEvaluation(id, actor));
+  }
+
+  async getExecutionStatus() {
+    const model = await prisma.aIModelRegistry.findUnique({
+      where: {
+        provider_modelIdentifier_version: {
+          provider: "TYPESAFE",
+          modelIdentifier: env.TYPESAFE_MODEL,
+          version: "provider-version-not-disclosed"
+        }
+      },
+      select: { status: true }
+    });
+    return this.modeService.status({
+      modelApprovalStatus: model?.status ?? AIModelRegistryStatus.PENDING_REVIEW,
+      apiKeyConfigured: Boolean(env.TYPESAFE_API_KEY)
+    });
   }
 
   async review(id: string, input: TriageReviewInput, actor: Actor, requestId?: string) {
@@ -450,10 +564,15 @@ export class VehicleTriageService {
     await vehicleService.accessFor(vehicleId, actor);
     const records = await prisma.vehicleTriageEvaluation.findMany({ where: { vehicleId }, orderBy: { createdAt: "desc" }, take: 20 });
     return records.map((record) => ({
-      id: record.id, reportSource: record.reportSource, isSimulated: record.isSimulated,
+      id: record.id, reportSource: record.reportSource, reportIsSimulated: record.isSimulated,
+      executionMode: record.executionMode, isSimulated: record.executionMode === "DEMO" || record.isSimulated,
+      modeReason: publicModeReason(record.modeReason),
       maintenanceType: record.maintenanceType, maintenanceConfidence: record.maintenanceConfidence,
+      maintenanceProbabilities: record.maintenanceProbabilities,
       urgencyScore: record.urgencyScore, urgencyProbabilities: record.urgencyProbabilities,
+      urgencyConfidence: record.urgencyConfidence,
       roadSafetyRisk: record.roadSafetyRisk, towingProbability: record.towingProbability,
+      uncertaintyReason: record.uncertaintyReason, demoRuleId: record.demoRuleId,
       safetyAlert: record.safetyAlert, requiresHumanReview: record.requiresHumanReview,
       reviewStatus: record.reviewStatus, deterministicPolicyFlags: record.deterministicPolicyFlags,
       warnings: record.warnings, provider: record.provider, model: record.model,
@@ -479,10 +598,15 @@ export class VehicleTriageService {
     if (!organization) throw new AppError(404, "ORGANIZATION_NOT_FOUND", "The workshop organization is not available.");
     const records = await prisma.vehicleTriageEvaluation.findMany({ where: { organizationId: organization.id }, orderBy: { createdAt: "desc" }, take: 50 });
     return records.map((record) => ({
-      id: record.id, reportSource: record.reportSource, isSimulated: record.isSimulated,
+      id: record.id, reportSource: record.reportSource, reportIsSimulated: record.isSimulated,
+      executionMode: record.executionMode, isSimulated: record.executionMode === "DEMO" || record.isSimulated,
+      modeReason: publicModeReason(record.modeReason),
       maintenanceType: record.maintenanceType, maintenanceConfidence: record.maintenanceConfidence,
+      maintenanceProbabilities: record.maintenanceProbabilities,
       urgencyScore: record.urgencyScore, urgencyProbabilities: record.urgencyProbabilities,
+      urgencyConfidence: record.urgencyConfidence,
       roadSafetyRisk: record.roadSafetyRisk, towingProbability: record.towingProbability,
+      uncertaintyReason: record.uncertaintyReason, demoRuleId: record.demoRuleId,
       safetyAlert: record.safetyAlert, requiresHumanReview: record.requiresHumanReview,
       reviewStatus: record.reviewStatus, deterministicPolicyFlags: record.deterministicPolicyFlags,
       warnings: record.warnings, provider: record.provider, model: record.model,

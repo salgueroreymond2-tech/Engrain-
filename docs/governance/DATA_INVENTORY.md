@@ -15,7 +15,7 @@ Este inventario es operativo y debe revisarse antes de activar un proveedor exte
 
 Reporte técnico, kilometraje declarado, DTC, síntomas, origen, clasificación/probabilidades, alertas, hash y revisiones se almacenan en Supabase PostgreSQL (`VehicleTriageEvaluation`, `AIDecisionLog`, `AIHumanReview`). Acceden el reportante, titular/grant autorizado, organización de taller vinculada y servicio según permisos. Trust Center muestra sólo metadatos minimizados a `SUPER_ADMIN`.
 
-TypeSafe/Jev sólo recibe texto minimizado cuando el modelo está `ACTIVE`, existe credencial y `TYPESAFE_ENABLED=true`; el estado inicial es pendiente. No se envían IDs, VIN, placa, identidad, organización, archivos, evidencia o historial completo. Se redactan patrones conocidos de nombre, correo, teléfono, VIN y placa; texto libre podría contener datos personales no detectados, por lo que requiere evaluación antes de habilitar el proveedor.
+TypeSafe/Jev sólo recibe texto minimizado cuando `JEV_PROVIDER=typesafe`, `JEV_MODE` permite una llamada real, existe credencial, `TYPESAFE_ENABLED=true` y el modelo está `ACTIVE`; el estado inicial es pendiente. El modo demo y `UNAVAILABLE` no hacen envíos externos. No se envían IDs, VIN, placa, identidad, organización, archivos, evidencia o historial completo. Se redactan patrones conocidos de nombre, correo, teléfono, VIN y placa; texto libre podría contener datos personales no detectados, por lo que requiere evaluación antes de habilitar el proveedor.
 
 ## Datos que no salen del sistema
 

@@ -617,6 +617,13 @@ enum VehicleTriageReportSource {
 enum VehicleTriageProvider {
   TYPESAFE
   RULE_BASED
+  UNAVAILABLE
+}
+
+enum VehicleTriageExecutionMode {
+  REAL
+  DEMO
+  UNAVAILABLE
 }
 
 enum VehicleTriageMaintenanceType {
@@ -2078,16 +2085,22 @@ model VehicleTriageEvaluation {
   workOrderId              String?
   reportSource             VehicleTriageReportSource
   isSimulated              Boolean                      @default(false)
+  executionMode            VehicleTriageExecutionMode
+  modeReason               String                       @db.VarChar(80)
   inputSnapshot            Json
   provider                 VehicleTriageProvider
-  model                    String                       @db.VarChar(160)
-  modelVersion             String                       @db.VarChar(160)
+  model                    String?                      @db.VarChar(160)
+  modelVersion             String?                      @db.VarChar(160)
   maintenanceType          VehicleTriageMaintenanceType
   maintenanceConfidence    Float?
+  maintenanceProbabilities Json?
   urgencyScore             Float?
-  urgencyProbabilities     Json
+  urgencyConfidence        Float?
+  urgencyProbabilities     Json?
   roadSafetyRisk           Float?
   towingProbability        Float?
+  uncertaintyReason        String?                      @db.VarChar(240)
+  demoRuleId               String?                      @db.VarChar(80)
   requiresHumanReview      Boolean                      @default(true)
   safetyAlert              Boolean                      @default(false)
   manualFallback           Boolean                      @default(false)

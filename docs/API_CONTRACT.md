@@ -606,14 +606,37 @@ Prefijo `/api/v1`. JWT y sesión vigente en todas las rutas. IDs CUID y fechas I
 | `POST /triage-vehicular` | `VEHICLE_OWNER` titular, o `WORKSHOP_ADMIN`/`MECHANIC` con membresía y grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `descripcionProblema` (3–4000), `tipoVehiculo` (2–80), `origenReporte` requeridos; `vehicleId?`, `workOrderId?`, `kilometrajeActual?` (entero 0–10M), `codigosOBD?` (DTC `^[PBCU][0-9A-F]{4}$`, hasta 40), `sintomas?` (hasta 20, 2–240), `observacionesMecanico?` (hasta 4000) | `201`, `401`, `403`, `404`, `422`, `429` |
 | `GET /triage-vehicular/:id` | Reportante, acceso actual al vehículo, membresía de organización asociada o `SUPER_ADMIN` | CUID `id` | `200`, `401`, `404` |
 | `POST /triage-vehicular/:id/review` | `WORKSHOP_ADMIN`/`MECHANIC` con acceso/membresía, o `SUPER_ADMIN` | `outcome`, `rationale`; `confirmedMaintenanceType` requerido para `CORRECTED` | `200`, `401`, `403`, `404`, `422`, `429` |
+| `GET /ai/jev/status` | Cualquier usuario autenticado con sesión vigente | — | `200`, `401` |
 
 `origenReporte`: `PROPIETARIO`, `TALLER`, `OBD2`, `SIMULADOR`; se normaliza a `OWNER`, `WORKSHOP`, `OBD2`, `SIMULATOR`. `SIMULADOR` siempre queda marcado y responde `403 SIMULATOR_DISABLED` en producción. `workOrderId` sólo admite origen taller y debe coincidir con vehículo/organización. OBD2 declara procedencia; no demuestra que se conectó hardware.
 
-La respuesta usa `{ "success": true, "data": { "evaluation": ... } }`. Incluye reporte, proveedor/modelo/versión, clasificación de Jev original, distribución de probabilidad, score fraccionario, salida de reglas, alertas, revisión, procedencia, fallback, latencia, uso de tokens disponible y hash SHA-256. `policy.maintenanceType` es la clasificación efectiva después de reglas y puede diferir de `classification.jev.maintenanceType`. Fallback se identifica como `RULE_BASED`, sin inventar probabilidades ni una respuesta Jev. Todo triage requiere revisión humana.
+La respuesta conserva el sobre `{ "success": true, "data": { "evaluation": ... } }` y expone el contrato normalizado `execution`, `evaluation`, `policies` y `audit`, además de proyecciones legadas para clientes existentes. `execution.mode` es `real`, `demo` o `unavailable`; `provider` es `typesafe`, `local-rules` o `null`; `status` permite distinguir `COMPLETED`, `SIMULATED` y `NOT_EXECUTED`. Para `real`, se preservan el resultado de Jev, sus scores fraccionarios y distribuciones exactas. Para `demo`, `model`, confianza, distribuciones, score y métricas probabilísticas son `null`; `demoRuleId` explica qué regla local se aplicó. Para `unavailable`, no se afirma que Jev ni el motor demo respondieron. Las reglas deterministas pueden elevar una advertencia y prevalecen ante señales críticas; `requiereRevisionAsesor` permanece `true` por gobernanza en los tres modos.
 
-La revisión admite `CONFIRMED`, `CORRECTED`, `ESCALATED`; valores y motivo se anexan a `AIHumanReview` y `AuditLog`, conservando la salida original. El límite en memoria es 12 POST por usuario/ruta/hora. Errores del proveedor se guardan como razón segura (`JEV_TIMEOUT`, `JEV_RATE_LIMITED`, `JEV_PROVIDER_ERROR`, `JEV_INVALID_RESPONSE`, `JEV_NETWORK_ERROR`) y devuelven evaluación con fallback, no un 5xx.
+Ejemplo de contrato (los valores probabilísticos reales varían por solicitud):
 
-Jev sólo se llama con `TYPESAFE_ENABLED=true`, credencial de servidor y modelo `TYPESAFE/jev-latest` `ACTIVE` en Trust Center. Registro inicial `PENDING_REVIEW`, versión `provider-version-not-disclosed`. Configuración inicial: `TYPESAFE_TIMEOUT_MS=5000`, `TYPESAFE_MIN_CONFIDENCE=0.75`, `TYPESAFE_ROAD_RISK_THRESHOLD=0.80`, `TYPESAFE_CRITICAL_URGENCY_THRESHOLD=0.65`. Prompt injection y simulación bloquean envío. No se envían VIN, placa, IDs, identidad, organización, grants, historial o binarios. DeepSeek no se ejecuta automáticamente tras triage.
+```json
+{
+  "success": true,
+  "data": {
+    "evaluation": {
+      "execution": { "mode": "demo", "provider": "local-rules", "model": null, "modeReason": "missing_credentials", "fallbackSuppressed": false, "isSimulated": true, "status": "SIMULATED" },
+      "evaluation": { "tipoMantenimiento": "preventivo", "maintenanceConfidence": null, "maintenanceProbabilities": null, "nivelUrgencia": "baja_programable", "urgencyScore": null, "urgencyProbabilities": null, "riesgoSeguridadVial": null, "requiereGrua": null, "uncertaintyReason": null, "demoRuleId": "scheduled-maintenance-v1" },
+      "policies": { "requiereRevisionAsesor": true, "alertaSeguridadVial": false, "fallbackManual": true },
+      "audit": { "evaluationId": "cl...", "timestamp": "2026-11-22T18:00:00.000Z", "requestHash": "<sha256>" }
+    }
+  }
+}
+```
+
+`execution.fallbackSuppressed` es `true` cuando `auto` no ejecutó reglas locales porque `JEV_ALLOW_DEMO_FALLBACK=false`; en ese caso `mode` es `unavailable`, `fallback.used` es `false` y `modeReason` conserva la causa (por ejemplo, `missing_credentials` o `timeout`). Una respuesta `unavailable` no afirma que un proveedor haya clasificado el reporte.
+
+`GET /ai/jev/status` no llama al proveedor. Devuelve modo configurado, proveedor seleccionado, booleano de credencial presente, estado de aprobación del modelo y última conexión observada por este proceso. `availability` inicia como `NOT_CHECKED`; no se infiere disponibilidad sólo por encontrar una API key.
+
+La revisión admite `CONFIRMED`, `CORRECTED`, `ESCALATED`; valores y motivo se anexan a `AIHumanReview` y `AuditLog`, conservando la salida original. El límite en memoria es 12 POST por usuario/ruta/hora. Errores del proveedor se guardan como códigos seguros (`JEV_TIMEOUT`, `JEV_RATE_LIMITED`, `JEV_INVALID_CREDENTIALS`, `JEV_PROVIDER_ERROR`, `JEV_INVALID_RESPONSE`, `JEV_NETWORK_ERROR`). En `auto`, el fallback se ejecuta sólo si `JEV_ALLOW_DEMO_FALLBACK=true`; en modo `real`, una falla queda como `unavailable` y pendiente de revisión, sin sustituir silenciosamente a Jev.
+
+`JEV_MODE` acepta `auto`, `real` y `demo`; `JEV_PROVIDER=typesafe` es el único adaptador activo. `auto` intenta TypeSafe sólo con `TYPESAFE_ENABLED=true`, credencial de servidor y modelo `TYPESAFE/jev-latest` `ACTIVE` en Trust Center; sin disponibilidad usa demo si está habilitado. `real` nunca ejecuta demo; `demo` no hace llamadas externas. En producción el modo predeterminado es `real` y `JEV_ALLOW_DEMO_FALLBACK` predeterminado es `false`; el modo demo explícito requiere habilitación clara.
+
+Variables: `TYPESAFE_API_KEY`, `TYPESAFE_MODEL=jev-latest`, `JEV_TIMEOUT_MS=5000`, `JEV_MIN_CONFIDENCE=0.75`, `JEV_ROAD_RISK_THRESHOLD=0.80`, `JEV_CRITICAL_URGENCY_THRESHOLD=0.65` y `JEV_ALLOW_DEMO_FALLBACK`. `OPENROUTER_API_KEY` y `AI_GATEWAY_API_KEY` son espacios reservados: sus adaptadores no están implementados y las credenciales no son intercambiables. Se bloquea el envío ante prompt injection o fuente `SIMULADOR`. No se envían VIN, placa, IDs, identidad, organización, grants, historial o binarios. DeepSeek y los agentes existentes permanecen independientes.
 
 ## Engrain AI Agents
 

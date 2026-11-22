@@ -11,11 +11,13 @@
 
 ## Vehicle Triage con TypeSafe/Jev
 
-`TYPESAFE/jev-latest` se registra `PENDING_REVIEW`; no se declara una versión publicada. La llamada requiere bandera de entorno, credencial del servidor y estado `ACTIVE` aprobado en Trust Center. El SDK tiene reintentos deshabilitados; el timeout se registra. Los fallos activan fallback `RULE_BASED` identificado y pendiente de revisión.
+`TYPESAFE/jev-latest` se registra `PENDING_REVIEW`; no se declara una versión publicada. `JevExecutionModeService` centraliza `auto`/`real`/`demo`. La llamada requiere `JEV_PROVIDER=typesafe`, `TYPESAFE_ENABLED=true`, credencial del servidor y estado `ACTIVE` aprobado en Trust Center. El SDK tiene reintentos deshabilitados; el timeout se registra. En `auto`, errores o ausencia de configuración activan `LocalDemoDecisionProvider` sólo cuando `JEV_ALLOW_DEMO_FALLBACK=true`. En `real`, no hay sustitución local; la solicitud queda `UNAVAILABLE` y pendiente de revisión. `demo` no llama a redes externas. La versión del proveedor no declarada se registra `provider-version-not-disclosed`.
 
 Jev recibe sólo texto técnico minimizado, tipo de vehículo, kilometraje declarado, DTC y origen. No recibe IDs ni historial. `SIMULADOR` y señales de inyección bloquean la llamada. Se guardan proveedor/modelo, versión no declarada, latencia, tokens reportados, hashes, estado y flags; el log de gobernanza no guarda reporte ni respuesta completa.
 
-Probabilidades y scores fraccionarios se conservan. Las reglas deterministas prevalecen y toda salida exige revisión humana. Jev no certifica mecánica, seguridad, reparación, culpa o remolque. DeepSeek no se invoca automáticamente.
+Probabilidades y scores fraccionarios se conservan únicamente cuando fueron devueltos por Jev. El contrato entre los proveedores es común, pero el resultado local lleva `model: null`, métricas de confianza/probabilidad `null` y un `demoRuleId`; no se asignan distribuciones artificiales. Las reglas deterministas prevalecen y toda salida exige revisión humana. Jev y las reglas locales no certifican mecánica, seguridad, reparación, culpa o remolque. DeepSeek no se invoca automáticamente.
+
+`GET /api/v1/ai/jev/status` requiere JWT, devuelve un indicador booleano de credencial y el estado de aprobación, pero nunca el secreto ni el estado `AVAILABLE` basado sólo en tener una clave. La disponibilidad empieza como `NOT_CHECKED` y refleja la última llamada real observada por el proceso actual; no realiza una llamada de salud al proveedor.
 
 ## Control de proveedores
 

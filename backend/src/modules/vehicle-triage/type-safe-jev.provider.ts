@@ -2,6 +2,7 @@ import { choice, noul, score, TypeSafeClient } from "@typesafe-ai/sdk";
 import { z } from "zod";
 
 import { env } from "../../config/env";
+import { urgencyClassForScore, vehicleDecisionResultSchema, type VehicleDecisionProvider, type VehicleDecisionResult } from "./vehicle-decision-provider";
 
 const maintenanceTypes = ["preventivo", "correctivo_menor", "correctivo_critico", "garantia_inspeccion", "informacion_insuficiente"] as const;
 const probabilityMap = z.record(z.string(), z.number().min(0).max(1));
@@ -41,24 +42,12 @@ export type TriageProviderInput = {
   origenReporte: string;
 };
 
-export type JevTriageResult = {
-  provider: "TYPESAFE";
-  model: string;
-  modelVersion: "provider-version-not-disclosed";
-  maintenanceType: typeof maintenanceTypes[number];
-  maintenanceConfidence: number;
-  maintenanceProbabilities: Record<string, number>;
-  urgencyScore: number;
-  urgencyConfidence: number;
-  urgencyProbabilities: Record<string, number>;
-  roadSafetyRisk: number;
-  towingProbability: number;
-  usage: { inputTokens: number | null; outputTokens: number | null };
-};
+export type JevTriageResult = VehicleDecisionResult;
 
 export type TypeSafeClientLike = Pick<TypeSafeClient, "systemOne">;
 
-export class TypeSafeJevProvider {
+export class TypeSafeJevProvider implements VehicleDecisionProvider {
+  readonly provider = "TYPESAFE" as const;
   readonly model: string;
   private client?: TypeSafeClientLike;
 
@@ -83,7 +72,7 @@ export class TypeSafeJevProvider {
     this.client = new TypeSafeClient({
       apiKey,
       defaultModel: this.model,
-      timeout: this.configuration.timeoutMs ?? env.TYPESAFE_TIMEOUT_MS,
+      timeout: this.configuration.timeoutMs ?? env.JEV_TIMEOUT_MS,
       retry: { maxRetries: 0 },
       logLevel: "off"
     });
@@ -129,7 +118,7 @@ export class TypeSafeJevProvider {
       },
       questions
     }, {
-      timeout: this.configuration.timeoutMs ?? env.TYPESAFE_TIMEOUT_MS,
+      timeout: this.configuration.timeoutMs ?? env.JEV_TIMEOUT_MS,
       retry: { maxRetries: 0 }
     });
 
@@ -140,21 +129,25 @@ export class TypeSafeJevProvider {
       throw new Error("JEV_INVALID_RESPONSE");
     }
 
-    return {
+    return vehicleDecisionResultSchema.parse({
       provider: "TYPESAFE",
       model: response.model || this.model,
       modelVersion: "provider-version-not-disclosed",
       maintenanceType: answers.tipoMantenimiento.choice,
       maintenanceConfidence: answers.tipoMantenimiento.confidence,
       maintenanceProbabilities: answers.tipoMantenimiento.probabilities,
+      urgencyClass: urgencyClassForScore(answers.nivelUrgencia.score),
       urgencyScore: answers.nivelUrgencia.score,
       urgencyConfidence: answers.nivelUrgencia.confidence,
       urgencyProbabilities: answers.nivelUrgencia.probabilities,
       roadSafetyRisk: answers.riesgoSeguridadVial.noul,
       towingProbability: answers.requiereGrua.noul,
-      usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens }
-    };
+      usage: response.usage ? { inputTokens: response.usage.input_tokens ?? null, outputTokens: response.usage.output_tokens ?? null } : null,
+      uncertaintyReason: null,
+      demoRuleId: null
+    });
   }
 }
 
 export const typeSafeJevProvider = new TypeSafeJevProvider();
+export { TypeSafeJevProvider as JevDecisionProvider };
