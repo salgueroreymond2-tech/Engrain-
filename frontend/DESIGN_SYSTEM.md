@@ -1,25 +1,25 @@
-# ENGRAIN — Automotive Premium Dark
+# ENGRAIN — Automotive Warm Beige Premium
 
-Sistema visual vigente para las vistas web de propietario y taller. Manrope se usa en títulos e Inter en lectura e interfaces; el modo oscuro es el predeterminado y el modo claro permanece como preferencia secundaria.
+Sistema visual vigente para la aplicación web. Manrope se usa en títulos e Inter en lectura e interfaces; Warm Beige es el tema predeterminado y el tema oscuro se conserva como alternativa accesible.
 
 ## Tokens
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| Fondo | `#202830` | Superficie principal |
-| Sidebar | `#151F26` | Navegación y paneles de soporte |
-| Tarjeta | `#29353D` | Contenido principal |
-| Elevada | `#32414A` | Inputs, menús y tarjetas elevadas |
-| Interactiva | `#34454D` | Hover y controles |
+| Fondo | `#D8C8B3` | Superficie principal |
+| Sidebar | `#202830` | Navegación |
+| Tarjeta | `#F5EFE7` | Contenido principal |
+| Elevada | `#E8DED0` | Inputs, menús y tarjetas elevadas |
+| Interactiva | `#E8DED0` | Hover y controles |
 | Turquesa | `#00B8A9` | Acción y estado activo |
 | Turquesa hover | `#009A8D` | Estado hover |
-| Texto principal | `#F5F8FA` | Contenido principal |
-| Texto secundario | `#B4C0C8` | Descripciones |
-| Texto tenue | `#8FA1AD` | Metadatos |
-| Borde | `#40505A` | Separación principal |
-| Borde sutil | `#35434C` | Separación de baja jerarquía |
+| Texto principal | `#202830` | Contenido principal |
+| Texto secundario | `#52606A` | Descripciones y etiquetas |
+| Texto accesible sobre el fondo | `#45525B` | Texto normal sobre beige para cumplir AA |
+| Borde | `#B8AA98` | Separación principal |
+| Borde sutil | `#C8BBAA` | Separación de baja jerarquía |
 
-Tokens centralizados en `tailwind.config.js` y `src/styles/globals.css`. Los botones primarios usan texto oscuro sobre el turquesa para mantener contraste. Focus visible y `prefers-reduced-motion` se conservan.
+Tokens semánticos centralizados en `tailwind.config.js` y `src/styles/globals.css`; cambiar a `dark` conserva la variante grafito. Los botones primarios usan texto oscuro sobre turquesa y las etiquetas usan una variante más oscura del acento para mantener contraste AA. Focus visible y `prefers-reduced-motion` se conservan.
 
 ## Marca y fotografía
 

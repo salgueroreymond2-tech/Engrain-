@@ -12,7 +12,7 @@ export const WorkshopLayout: React.FC = () => {
   const { isDemo } = useAuth();
 
   return (
-    <div className="min-h-screen bg-carbon text-platinum flex">
+    <div className="app-shell min-h-screen bg-carbon text-platinum flex">
       {/* Desktop Sidebar */}
       <Sidebar
         type="workshop"

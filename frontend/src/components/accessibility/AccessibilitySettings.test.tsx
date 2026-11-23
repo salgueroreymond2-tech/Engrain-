@@ -7,6 +7,10 @@ import { AccessibilitySettings } from './AccessibilitySettings';
 
 describe('AccessibilitySettings', () => {
   beforeEach(() => localStorage.clear());
+  it('starts with the warm beige theme', () => {
+    render(<AccessibilityProvider><AccessibilitySettings /></AccessibilityProvider>);
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
   it('allows keyboard users to change and persist preferences', async () => {
     const user = userEvent.setup();
     render(<AccessibilityProvider><AccessibilitySettings /></AccessibilityProvider>);

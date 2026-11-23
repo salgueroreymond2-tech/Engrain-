@@ -208,9 +208,10 @@ export const WorkshopOverviewPage: React.FC = () => {
           <CardContent>
             <div className="h-52 w-full flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart aria-hidden="true">
+                <PieChart aria-hidden="true" tabIndex={-1} accessibilityLayer={false}>
                   <Pie
                     data={STATUS_DISTRIBUTION}
+                  rootTabIndex={-1}
                     cx="50%"
                     cy="50%"
                     innerRadius={50}

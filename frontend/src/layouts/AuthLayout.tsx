@@ -7,7 +7,7 @@ export const AuthLayout: React.FC = () => {
   return (
     <div className="min-h-screen bg-carbon flex flex-col md:flex-row text-platinum selection:bg-brand selection:text-white">
       {/* Left Automotive Showcase Hero (Desktop) */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-carbon-950 via-carbon to-graphite-800 p-12 flex-col justify-between border-r border-graphite-700/60 relative overflow-hidden">
+      <div className="auth-dark-panel hidden lg:flex lg:w-1/2 bg-gradient-to-br from-carbon-950 via-carbon to-graphite-800 p-12 flex-col justify-between border-r border-graphite-700/60 relative overflow-hidden">
         {/* Subtle decorative background grid */}
         <div className="absolute inset-0 bg-[radial-gradient(#242830_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
 
