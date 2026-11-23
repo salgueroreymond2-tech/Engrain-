@@ -5,18 +5,18 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --color-background: #101216;
-    --color-sidebar: #111318;
-    --color-surface: #1A1D25;
-    --color-surface-elevated: #20242D;
-    --color-surface-interactive: #292E38;
+    --color-background: #202830;
+    --color-sidebar: #151F26;
+    --color-surface: #29353D;
+    --color-surface-elevated: #32414A;
+    --color-surface-interactive: #34454D;
     --color-brand: #00B8A9;
     --color-brand-hover: #009A8D;
     --color-text: #F5F8FA;
-    --color-text-secondary: #C2CAD6;
-    --color-text-muted: #9AA6B6;
-    --color-border: #343A45;
-    --color-border-subtle: #292E38;
+    --color-text-secondary: #B4C0C8;
+    --color-text-muted: #8FA1AD;
+    --color-border: #40505A;
+    --color-border-subtle: #35434C;
     --color-success: #25B58B;
     --color-warning: #E5AD52;
     --color-error: #F07178;
@@ -102,9 +102,9 @@ html[data-theme='dark'] .logo-theme-dark { display: block; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } .parallax-section { background-attachment: scroll !important; } }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--color-sidebar); }
-::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 9999px; }
-::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+::-webkit-scrollbar-track { background: #151F26; }
+::-webkit-scrollbar-thumb { background: #40505A; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #687984; }
 
 @media (min-width: 768px) {
   body > #root .fixed.bottom-4.left-4.z-40 { left: auto; right: 1rem; }
