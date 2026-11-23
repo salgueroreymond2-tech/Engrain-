@@ -1,0 +1,5 @@
+recordings/
+exports/
+audio/
+*.webm
+*.mp4
