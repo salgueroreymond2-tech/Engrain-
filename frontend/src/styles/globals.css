@@ -81,8 +81,18 @@
 
 html[data-theme='dark'] .bg-white { background-color: var(--color-surface) !important; }
 html[data-theme='dark'] .bg-ink { background-color: var(--color-background) !important; }
-html[data-theme='dark'] .text-gray-900, html[data-theme='dark'] .text-slate-900 { color: var(--color-text) !important; }
-html[data-theme='dark'] .text-gray-700, html[data-theme='dark'] .text-gray-600, html[data-theme='dark'] .text-slate-600 { color: var(--color-text-secondary) !important; }
+html[data-theme='dark'] .text-ink,
+html[data-theme='dark'] .text-black,
+html[data-theme='dark'] .text-gray-950, html[data-theme='dark'] .text-gray-900, html[data-theme='dark'] .text-gray-800, html[data-theme='dark'] .text-gray-700,
+html[data-theme='dark'] .text-slate-950, html[data-theme='dark'] .text-slate-900, html[data-theme='dark'] .text-slate-800, html[data-theme='dark'] .text-slate-700,
+html[data-theme='dark'] .text-zinc-950, html[data-theme='dark'] .text-zinc-900, html[data-theme='dark'] .text-zinc-800, html[data-theme='dark'] .text-zinc-700,
+html[data-theme='dark'] .text-neutral-950, html[data-theme='dark'] .text-neutral-900, html[data-theme='dark'] .text-neutral-800, html[data-theme='dark'] .text-neutral-700,
+html[data-theme='dark'] .text-stone-950, html[data-theme='dark'] .text-stone-900, html[data-theme='dark'] .text-stone-800, html[data-theme='dark'] .text-stone-700 { color: var(--color-text) !important; }
+html[data-theme='dark'] .text-gray-600, html[data-theme='dark'] .text-gray-500,
+html[data-theme='dark'] .text-slate-600, html[data-theme='dark'] .text-slate-500,
+html[data-theme='dark'] .text-zinc-600, html[data-theme='dark'] .text-zinc-500,
+html[data-theme='dark'] .text-neutral-600, html[data-theme='dark'] .text-neutral-500,
+html[data-theme='dark'] .text-stone-600, html[data-theme='dark'] .text-stone-500 { color: var(--color-text-secondary) !important; }
 html[data-theme='dark'] .border-gray-200, html[data-theme='dark'] .border-slate-200 { border-color: var(--color-border-subtle) !important; }
 
 html[data-theme='light'] .bg-carbon, html[data-theme='light'] .bg-carbon-950 { background-color: var(--color-background) !important; }
