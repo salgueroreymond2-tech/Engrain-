@@ -134,3 +134,16 @@ Rutas JWT/autorizadas por vehículo: `GET /vehicles/:id/history-coverage`, `GET 
 `prisma validate` y `prisma generate` pasaron (cliente principal y cliente de verificación). `npm run build` del backend pasó; `npm test` pasó con 135 pruebas en 33 suites y 15 pruebas de integración Supabase omitidas. En frontend, `npm run build` pasó (TypeScript + Vite) y `npm test` pasó: 8 pruebas en 5 archivos. Los scripts Vite/Vitest usan el loader runner para evitar el fallo de acceso de esbuild en la ruta OneDrive; la configuración ESM también elimina la dependencia de `__dirname`. Vite informa un chunk principal mayor de 500 kB, sin bloquear la compilación.
 
 La migración `20261122160000_history_coverage_gap_detector` está creada y validada por esquema, pero no se aplicó a Supabase. Por eso no se han probado estas consultas HTTP contra la base remota y el despliegue aún requiere ejecutar la migración. No se solicitaron ni ejecutaron pruebas con datos reales.
+# Iteración 2026-11-22 — color, fotos privadas y enlace de pasaporte
+
+- `Vehicle` agrega `exteriorColor`, `photoStorageKey`, `photoMimeType`, `photoSha256` y `photoUploadedAt` mediante migración aditiva PostgreSQL `20261122170000_vehicle_photo_color`.
+- Registro permite enlazar año modelo/versión sólo cuando marca/modelo/año y relación de versión coinciden en el catálogo.
+- `POST/GET/DELETE /api/v1/vehicles/:id/photo` usan almacenamiento privado Supabase, acceso MANAGE/vehículo autorizado, firma de archivo, límite de 10 MB, SHA-256, URL firmada temporal y auditoría. El storage key no sale en DTO.
+- `PassportVisibility.PUBLIC` se agrega como enum compatible con la UI anterior; la consulta pública acepta `PUBLIC` y `SHAREABLE`, pero no `PRIVATE`.
+- `PATCH /api/v1/passports/:id` actualiza visibilidad de verdad o revoca; ya no apunta al handler DELETE. Un pasaporte revocado no se reactiva.
+- `GET /passports` y `/vehicles` frontend corregidos para desempaquetar las respuestas reales `{passport}` y `{vehicles}`.
+- La migración no se aplicó a Supabase. Requiere revisión/ejecución de la persona operadora antes de probar la persistencia en un entorno compartido.
+
+## Verificación de cierre Engrain 5.0 — 22 de noviembre de 2026
+
+El cliente frontend de diagnósticos usa las rutas autorizadas por vehículo y mantiene explícita la procedencia simulada. El backend volvió a compilar y sus pruebas registradas para esta entrega aprobaron 137 casos; los 15 escenarios Supabase permanecen omitidos en la suite normal. No se aplicó ninguna migración remota.

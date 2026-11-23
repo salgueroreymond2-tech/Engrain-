@@ -5,6 +5,7 @@ import {
   createPassport,
   getPassport,
   revokePassport,
+  updatePassport,
   getPassportQrCode,
   getPublicPassport,
 } from "./passport.controller";
@@ -29,7 +30,7 @@ passportRouter.patch(
   "/:id",
   validate(passportIdSchema, "params"),
   validate(updatePassportSchema),
-  revokePassport // placeholder for update logic; replace with proper handler if needed
+  updatePassport
 );
 passportRouter.delete("/:id", validate(passportIdSchema, "params"), revokePassport);
 

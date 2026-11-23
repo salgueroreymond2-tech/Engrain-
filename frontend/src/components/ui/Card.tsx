@@ -13,9 +13,9 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       flat:
         'bg-graphite-800/40 border border-graphite-700/40',
       interactive:
-        'bg-graphite-800/80 border border-graphite-600/50 shadow-automotive hover:border-brand/50 hover:shadow-orange-glow transition-all duration-200 cursor-pointer',
+        'bg-graphite-800/80 border border-graphite-600/50 shadow-automotive hover:border-brand/50 hover:shadow-brand-glow transition-all duration-200 cursor-pointer',
       accent:
-        'bg-gradient-to-br from-graphite-800 to-carbon border border-brand/30 shadow-orange-glow',
+        'bg-gradient-to-br from-graphite-800 to-carbon border border-brand/30 shadow-brand-glow',
     };
 
     return (

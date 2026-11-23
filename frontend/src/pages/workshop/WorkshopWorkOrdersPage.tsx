@@ -560,7 +560,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                   onClick={() => setCurrentStep(s.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     currentStep === s.id
-                      ? 'bg-brand text-white shadow-orange-glow'
+                      ? 'bg-brand text-[#082321] shadow-brand-glow'
                       : currentStep > s.id
                       ? 'bg-trust/15 text-trust border border-trust/30'
                       : 'bg-carbon text-graphite-400 hover:text-platinum'

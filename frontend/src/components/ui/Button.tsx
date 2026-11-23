@@ -29,7 +29,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-secondary disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
 
     const variants = {
-      primary: 'bg-primary text-white hover:bg-primary-600 focus:ring-primary shadow-subtle',
+      primary: 'bg-primary text-[#082321] hover:bg-primary-600 focus:ring-primary shadow-subtle',
       secondary: 'bg-secondary text-platinum hover:bg-secondary-600 focus:ring-secondary border border-secondary-600/60',
       outline: 'bg-transparent text-platinum border border-secondary-500 hover:bg-secondary-700/50 hover:border-secondary-400 focus:ring-primary',
       ghost: 'bg-transparent text-secondary-400 hover:text-platinum hover:bg-secondary-700/40 focus:ring-secondary',

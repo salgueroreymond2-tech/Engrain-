@@ -153,9 +153,9 @@ export const passportService = {
     }
 
     try {
-      const res = await apiClient<Passport>(`/passports/${id}`);
+      const response = await apiClient<{ passport: Passport }>(`/passports/${id}`);
       return {
-        ...res,
+        ...response.passport,
         _isDemo: false,
       };
     } catch (err: any) {
@@ -182,12 +182,12 @@ export const passportService = {
     }
 
     try {
-      const res = await apiClient<Passport>('/passports', {
+      const response = await apiClient<{ passport: Passport }>('/passports', {
         method: 'POST',
         body: JSON.stringify({ vehicleId, visibility }),
       });
       return {
-        ...res,
+        ...response.passport,
         _isDemo: false,
       };
     } catch (err: any) {
@@ -209,12 +209,12 @@ export const passportService = {
     }
 
     try {
-      const res = await apiClient<Passport>(`/passports/${id}`, {
+      const response = await apiClient<{ passport: Passport }>(`/passports/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(updates),
       });
       return {
-        ...res,
+        ...response.passport,
         _isDemo: false,
       };
     } catch (err: any) {

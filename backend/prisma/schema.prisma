@@ -6,7 +6,7 @@ generator client {
 // engine loaded while the service-verification schema is generated.
 generator serviceVerificationClient {
   provider = "prisma-client-js"
-  output   = "../generated/service-verification-client"
+  output   = "../generated/service-verification-client-runtime"
 }
 
 datasource db {
@@ -278,6 +278,7 @@ enum VehicleTransferStatus {
 enum PassportVisibility {
   PRIVATE
   SHAREABLE
+  PUBLIC
 }
 
 enum PassportStatus {
@@ -295,8 +296,10 @@ enum AuditAction {
   ACCESS_GRANTED
   ACCESS_REVOKED
   PASSPORT_SHARED
+  PASSPORT_VISIBILITY_UPDATED
   PASSPORT_VIEWED
   PASSPORT_REVOKED
+  VEHICLE_PHOTO_VIEWED
   TRANSFER_INITIATED
   TRANSFER_COMPLETED
   AI_ANALYSIS_REQUESTED
@@ -829,6 +832,11 @@ model Vehicle {
   model                    String                           @db.VarChar(80)
   year                     Int
   mileageKm                Int                              @default(0)
+  exteriorColor            String?                          @db.VarChar(80)
+  photoStorageKey          String?                          @db.VarChar(300)
+  photoMimeType            String?                          @db.VarChar(50)
+  photoSha256              String?                          @db.VarChar(64)
+  photoUploadedAt          DateTime?
   status                   VehicleStatus                    @default(ACTIVE)
   dataSource               VehicleDataSource                @default(MANUAL)
   isSimulated              Boolean                          @default(false)

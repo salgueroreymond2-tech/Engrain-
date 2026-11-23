@@ -14,7 +14,7 @@ import { ServiceVerificationProjections } from "../service-verification/service-
 import { vehicleHistoryCoverageService } from "../history-coverage/history-coverage.service";
 
 type Actor = { id: string; role: UserRole };
-type CreatePassportInput = { vehicleId: string; expiresAt?: Date; snapshot?: Record<string, unknown> };
+type CreatePassportInput = { vehicleId: string; visibility?: "PRIVATE" | "SHAREABLE" | "PUBLIC"; expiresAt?: Date; snapshot?: Record<string, unknown> };
 
 const PASSPORT_DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 const generatePublicToken = (): string => randomBytes(32).toString("base64url");
@@ -179,7 +179,7 @@ export const passportService = {
             vehicleId: input.vehicleId,
             createdByUserId: actor.id,
             publicToken,
-            visibility: "SHAREABLE",
+            visibility: input.visibility ?? "SHAREABLE",
             expiresAt,
             snapshot: input.snapshot as Prisma.InputJsonValue | undefined
           }
@@ -196,6 +196,19 @@ export const passportService = {
   async getPrivate(id: string, actor: Actor) {
     const passport = await requirePassportManagement(id, actor);
     return { ...passport, publicUrl: publicUrlFor(passport.publicToken) };
+  },
+
+  async update(id: string, actor: Actor, input: { visibility?: "PRIVATE" | "SHAREABLE" | "PUBLIC"; status?: "ACTIVE" | "REVOKED" }, requestId?: string) {
+    const current = await requirePassportManagement(id, actor);
+    if (input.status === "REVOKED") return this.revoke(id, actor, requestId);
+    if (current.status === "REVOKED" && input.status === "ACTIVE") {
+      throw new AppError(409, "PASSPORT_REACTIVATION_FORBIDDEN", "Revoked passport links cannot be reactivated; create a new link instead.");
+    }
+    if (input.visibility === undefined) return current;
+    if (current.visibility === input.visibility) return current;
+    const updated = await prisma.vehiclePassport.update({ where: { id }, data: { visibility: input.visibility } });
+    await writeAudit({ actorUserId: actor.id, vehicleId: current.vehicleId, action: "PASSPORT_VISIBILITY_UPDATED", entityType: "VehiclePassport", entityId: id, requestId, metadata: { from: current.visibility, to: updated.visibility } });
+    return updated;
   },
 
   async revoke(id: string, actor: Actor, requestId?: string) {
@@ -225,7 +238,7 @@ export const passportService = {
       throw new AppError(404, "PASSPORT_NOT_FOUND", "The shared passport is unavailable.");
     }
     const passport = await prisma.vehiclePassport.findFirst({
-      where: { publicToken, visibility: "SHAREABLE", status: "ACTIVE", expiresAt: { gt: new Date() } },
+      where: { publicToken, visibility: { in: ["SHAREABLE", "PUBLIC"] }, status: "ACTIVE", expiresAt: { gt: new Date() } },
       include: passportInclude
     });
     if (!passport) throw new AppError(404, "PASSPORT_NOT_FOUND", "The shared passport is unavailable.");

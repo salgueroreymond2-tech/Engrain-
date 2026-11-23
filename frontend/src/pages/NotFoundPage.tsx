@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button';
 export const NotFoundPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-carbon text-platinum flex flex-col items-center justify-center p-6 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-brand/10 border border-brand/30 text-brand flex items-center justify-center mb-6 shadow-orange-glow">
+      <div className="w-16 h-16 rounded-2xl bg-brand/10 border border-brand/30 text-brand flex items-center justify-center mb-6 shadow-brand-glow">
         <ShieldAlert className="w-8 h-8" />
       </div>
 

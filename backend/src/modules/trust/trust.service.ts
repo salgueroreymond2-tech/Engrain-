@@ -1,4 +1,4 @@
-import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../../generated/service-verification-client";
+import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../../generated/service-verification-client-runtime";
 
 import { servicePrisma as prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

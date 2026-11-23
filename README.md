@@ -11,6 +11,12 @@ ENGRAIN reduce la incertidumbre de la compra de vehículos usados mediante un hi
 - Eventos Socket.IO preparados para notificaciones en tiempo real.
 - Swagger disponible en `/docs` y especificación JSON en `/docs.json`.
 
+## Experiencia Automotive Premium Dark
+
+La aplicación web usa tema grafito oscuro por defecto, garaje con registro guiado de cinco pasos, ficha de color, foto privada opcional y pasaporte con enlace/QR real. Revisa [`docs/UX_AUDIT.md`](docs/UX_AUDIT.md), [`docs/FRONTEND_PROGRESS.md`](docs/FRONTEND_PROGRESS.md) y el [sistema de diseño](docs/DESIGN_SYSTEM.md) para distinguir lo implementado de las verificaciones pendientes.
+
+Para verlo localmente, inicia backend con `npm run dev` y frontend con `npm --prefix frontend run dev`; abre el dashboard en `/owner` y el formulario en `/owner/garage`. La persistencia de color/foto requiere aplicar la migración del entorno antes de probar contra Supabase. No se aplicó una migración remota en esta iteración.
+
 ## Inicio rápido
 
 1. Copia `backend/.env.example` como `backend/.env`, usa la URL PostgreSQL de Supabase en `DATABASE_URL` y ajusta los secretos JWT.

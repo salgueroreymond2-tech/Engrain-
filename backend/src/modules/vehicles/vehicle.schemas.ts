@@ -12,6 +12,9 @@ export const createVehicleSchema = z.object({
   model: z.string().trim().min(1).max(80),
   year: z.coerce.number().int().min(1886).max(currentYear + 1),
   mileageKm: z.coerce.number().int().min(0).max(5_000_000).default(0),
+  exteriorColor: z.string().trim().min(1).max(80).optional(),
+  catalogModelYearId: z.string().cuid().optional(),
+  catalogTrimId: z.string().cuid().optional(),
   dataSource: z.enum(["MANUAL", "OBD2", "WORKSHOP", "DEALERSHIP", "IMPORTED"]).default("MANUAL"),
   registeredOrganizationId: z.string().cuid().optional()
 });
@@ -38,3 +41,8 @@ export const vehicleAccessGrantSchema = z
       context.addIssue({ code: "custom", path: ["expiresAt"], message: "expiresAt must be in the future." });
     }
   });
+
+export const vehiclePhotoUploadHeadersSchema = z.object({
+  fileName: z.string().trim().min(1).max(180),
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"])
+});

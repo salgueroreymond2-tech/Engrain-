@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -17,7 +17,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Select } from '../../components/ui/Select';
 import { PageLoading } from '../../components/ui/Loading';
 import { useToast } from '../../hooks/useToast';
-import { QRCodeSVG } from 'qrcode.react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { passportService } from '../../services/passportService';
 import { vehicleService } from '../../services/vehicleService';
 import { Vehicle } from '../../types/vehicle';
@@ -36,19 +36,25 @@ export const OwnerPassportPage: React.FC = () => {
   const [passportId, setPassportId] = useState<string>('');
   const [token, setToken] = useState<string>('');
   const [status, setStatus] = useState<PassportStatus>('ACTIVE');
+  const [expiresAt, setExpiresAt] = useState<string | undefined>();
   const [isDemo, setIsDemo] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [showScanner, setShowScanner] = useState(false);
+  const [pageError, setPageError] = useState('');
+  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const passportUrlInfo = getPassportUrlInfo(token, window.location.origin);
   const passportUrl = passportUrlInfo.publicUrl || '';
+  const qrUrl = passportUrl || passportUrlInfo.localUrl || '';
+  const canShare = Boolean(token && status === 'ACTIVE' && visibility !== 'PRIVATE');
 
-  // Load vehicles and initialize passport
+  // Load the owner vehicles and request a server passport. Demo tokens exist only in explicit demo mode.
   useEffect(() => {
     const init = async () => {
       setIsLoading(true);
+      setPageError('');
       const demoMode = isExplicitDemoMode();
       setIsDemo(demoMode);
 
@@ -60,43 +66,29 @@ export const OwnerPassportPage: React.FC = () => {
           const firstVeh = userVehicles[0];
           setSelectedVehicleId(firstVeh.id);
 
-          if (!demoMode) {
-            // Attempt to create / fetch real passport for first vehicle
+          if (demoMode) {
+            const demoToken = 'demo-token-123';
+            const demoStatus = demoLinkStore.getStatus(demoToken);
+            setToken(demoToken);
+            setStatus(demoStatus);
+          } else {
             try {
               const pass = await passportService.createPassport(firstVeh.id, 'PUBLIC');
               setPassportId(pass.id);
               setToken(pass.publicToken);
               setStatus(pass.status);
               setVisibility(pass.visibility);
+              setExpiresAt(pass.expiresAt);
               setIsDemo(Boolean(pass._isDemo));
-            } catch (pErr: any) {
-              console.warn('Could not auto-create passport in backend, fallback to demo token if needed:', pErr);
-              // If backend failed (e.g., 501 or network), allow demo mode
-              const demoToken = 'demo-token-123';
-              setToken(demoToken);
-              setStatus('ACTIVE');
-              setIsDemo(true);
+            } catch (cause) {
+              setPageError(cause instanceof Error ? cause.message : 'No se pudo generar el enlace del pasaporte.');
             }
-          } else {
-            // In explicit demo mode
-            const demoToken = 'demo-token-123';
-            const demoStatus = demoLinkStore.getStatus(demoToken);
-            setToken(demoToken);
-            setStatus(demoStatus);
           }
         } else {
-          // No vehicles found, use demo
-          const demoToken = 'demo-token-123';
-          setToken(demoToken);
-          setStatus('ACTIVE');
-          setIsDemo(true);
+          setPageError('Registra un vehículo antes de crear un pasaporte digital.');
         }
-      } catch (err: any) {
-        console.warn('Error loading vehicles:', err);
-        const demoToken = 'demo-token-123';
-        setToken(demoToken);
-        setStatus('ACTIVE');
-        setIsDemo(true);
+      } catch (cause) {
+        setPageError(cause instanceof Error ? cause.message : 'No se pudieron cargar los vehículos.');
       } finally {
         setIsLoading(false);
       }
@@ -109,6 +101,11 @@ export const OwnerPassportPage: React.FC = () => {
     setSelectedVehicleId(vehicleId);
     if (isDemo) return;
 
+    setPageError('');
+    setToken('');
+    setPassportId('');
+    setExpiresAt(undefined);
+    setStatus('ACTIVE');
     setIsProcessing(true);
     try {
       const pass = await passportService.createPassport(vehicleId, visibility);
@@ -116,21 +113,49 @@ export const OwnerPassportPage: React.FC = () => {
       setToken(pass.publicToken);
       setStatus(pass.status);
       setVisibility(pass.visibility);
+      setExpiresAt(pass.expiresAt);
       setIsDemo(Boolean(pass._isDemo));
+      setPageError('');
       success('Pasaporte vinculado', `Asociado al vehículo seleccionado.`);
     } catch (err: any) {
+      setPageError(err.message || 'No se pudo generar el pasaporte para este vehículo.');
       toastError('Error al vincular pasaporte', err.message);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const handleCopy = () => {
-    if (!passportUrl) return;
-    navigator.clipboard.writeText(passportUrl);
-    setCopied(true);
-    success('Enlace copiado', 'Puedes enviar este enlace a cualquier interesado o comprador.');
-    setTimeout(() => setCopied(false), 3000);
+  const handleCopy = async () => {
+    const urlToCopy = canShare ? (passportUrl || passportUrlInfo.localUrl) : null;
+    if (!urlToCopy) return;
+    try {
+      await navigator.clipboard.writeText(urlToCopy);
+      setCopied(true);
+      success('Enlace copiado', passportUrl ? 'El enlace HTTPS está listo para compartir.' : 'Copiaste un enlace local; sólo será accesible desde este entorno.');
+      setTimeout(() => setCopied(false), 3000);
+    } catch {
+      toastError('No se pudo copiar', 'Selecciona el enlace y cópialo manualmente.');
+    }
+  };
+
+  const handleDownloadQr = () => {
+    const canvas = qrCanvasRef.current;
+    if (!canvas || !qrUrl || !canShare) return;
+    const anchor = document.createElement('a');
+    anchor.href = canvas.toDataURL('image/png');
+    anchor.download = 'engrain-pasaporte-qr.png';
+    anchor.click();
+  };
+
+  const handleShare = async () => {
+    const urlToShare = canShare ? (passportUrl || passportUrlInfo.localUrl) : null;
+    if (!urlToShare) return;
+    if (navigator.share && passportUrl) {
+      try { await navigator.share({ title: 'Pasaporte digital ENGRAIN', url: urlToShare }); }
+      catch (cause) { if (cause instanceof Error && cause.name !== 'AbortError') toastError('No se pudo compartir', cause.message); }
+      return;
+    }
+    await handleCopy();
   };
 
   const handleOpenLocal = () => {
@@ -143,15 +168,13 @@ export const OwnerPassportPage: React.FC = () => {
       if (!isDemo && selectedVehicleId) {
         // En backend real: revocar anterior si existe y crear nuevo pasaporte
         if (passportId) {
-          try {
-            await passportService.revokePassport(passportId, token);
-          } catch (e) {
-            console.warn('Revoke previous failed, continuing create:', e);
-          }
+          await passportService.revokePassport(passportId, token);
+          setStatus('REVOKED');
         }
         const newPass = await passportService.createPassport(selectedVehicleId, visibility);
         setPassportId(newPass.id);
         setToken(newPass.publicToken);
+        setExpiresAt(newPass.expiresAt);
         setStatus('ACTIVE');
         success('Token renovado en Backend', 'El token anterior ha sido revocado y se generó uno nuevo.');
       } else {
@@ -189,15 +212,16 @@ export const OwnerPassportPage: React.FC = () => {
   };
 
   const handleVisibilityChange = async (newVis: PassportVisibility) => {
-    setVisibility(newVis);
     if (!isDemo && passportId) {
       try {
         await passportService.updatePassport(passportId, { visibility: newVis });
+        setVisibility(newVis);
         success('Visibilidad modificada', `El pasaporte ahora es ${newVis}.`);
       } catch (err: any) {
         toastError('Error al actualizar visibilidad', err.message);
       }
     } else {
+      setVisibility(newVis);
       success('Visibilidad modificada', `El pasaporte ahora es ${newVis} (Demo).`);
     }
   };
@@ -210,9 +234,9 @@ export const OwnerPassportPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="Gestión del Pasaporte Digital"
-        description="Configura la privacidad y comparte el expediente certificado de tu automóvil sin comprometer tus datos personales."
+        description="Controla el acceso a los registros que compartes sobre tu vehículo."
         actions={
-          token && status === 'ACTIVE' ? (
+          canShare ? (
             <Link to={`/passport/${token}`} target="_blank">
               <Button size="sm" variant="outline" rightIcon={<ExternalLink className="w-3.5 h-3.5" />}>
                 Ver Vista Pública
@@ -240,6 +264,13 @@ export const OwnerPassportPage: React.FC = () => {
             }
           }}
         />
+      )}
+
+      {pageError && (
+        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
+          <span>{pageError}</span>
+          {vehicles.length === 0 ? <Link to="/owner/garage" className="font-semibold underline">Ir a mi garaje</Link> : !token && <Button size="sm" variant="outline" disabled={isProcessing} onClick={() => void handleVehicleChange(selectedVehicleId)}>Reintentar</Button>}
+        </div>
       )}
 
       {/* Demo vs Real Banner */}
@@ -279,7 +310,7 @@ export const OwnerPassportPage: React.FC = () => {
                 onChange={(e) => handleVehicleChange(e.target.value)}
                 options={vehicles.map((v) => ({
                   value: v.id,
-                  label: `${v.year} ${v.make} ${v.model} (${v.plate})`,
+                  label: `${v.year} ${v.make} ${v.model}${v.plate ? ` (${v.plate})` : ''}`,
                 }))}
               />
             </div>
@@ -294,10 +325,10 @@ export const OwnerPassportPage: React.FC = () => {
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="w-5 h-5 text-brand" />
               <CardTitle className="text-base text-white">
-                {status === 'ACTIVE' ? 'Enlace de Verificación Activo' : 'Enlace de Verificación Revocado'}
+                {!token ? 'Pasaporte digital' : status === 'ACTIVE' ? 'Enlace de pasaporte activo' : 'Enlace de pasaporte revocado'}
               </CardTitle>
             </div>
-            {status === 'ACTIVE' ? (
+            {!token ? <Badge variant="default" size="sm">SIN ENLACE</Badge> : status === 'ACTIVE' ? (
               <Badge variant="success" size="sm" dot>ACTIVO</Badge>
             ) : (
               <Badge variant="danger" size="sm" dot>REVOCADO</Badge>
@@ -311,54 +342,51 @@ export const OwnerPassportPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <input
                   readOnly
-                  value={passportUrl || passportUrlInfo.localUrl || 'Generando enlace...'}
-                  disabled={status === 'REVOKED'}
+                  value={passportUrl || passportUrlInfo.localUrl || 'Genera un enlace para mostrarlo aquí'}
+                  disabled={!canShare}
                   className="flex-1 bg-carbon-900 border border-graphite-700/80 rounded-xl px-4 py-2.5 text-xs font-mono text-platinum truncate select-all disabled:opacity-50"
                 />
                 <Button
                   size="sm"
                   variant="primary"
                   onClick={handleCopy}
-                  disabled={!passportUrl || status === 'REVOKED'}
+                  disabled={!canShare}
                   leftIcon={<Copy className="w-3.5 h-3.5" />}
                 >
                   {copied ? 'Copiado' : 'Copiar'}
                 </Button>
-                {!passportUrl && passportUrlInfo.localUrl && (
+                {!passportUrl && passportUrlInfo.localUrl && canShare && (
                   <Button size="sm" variant="outline" onClick={handleOpenLocal} leftIcon={<ExternalLink className="w-3.5 h-3.5" />}>
                     Abrir local
                   </Button>
                 )}
               </div>
               <p className="text-[11px] text-graphite-400">
-                {status === 'ACTIVE' && passportUrl
-                  ? 'Cualquier persona con este enlace HTTPS podrá consultar el expediente público del vehículo.'
-                  : status === 'ACTIVE'
-                    ? 'Enlace local de desarrollo. ' + passportUrlInfo.reason + ' No es compartible desde otro dispositivo.'
-                  : 'Este enlace está revocado. Navegar a esta URL mostrará estado inválido/revocado sin datos del vehículo.'}
+                {!token ? 'Selecciona un vehículo para generar un enlace autorizado.'
+                  : status === 'ACTIVE' && passportUrl
+                    ? `Enlace HTTPS activo. Expira: ${expiresAt ? new Date(expiresAt).toLocaleString() : 'sin fecha informada por el servidor'}.`
+                    : status === 'ACTIVE'
+                      ? `Enlace local de desarrollo; no es accesible desde otro dispositivo. ${passportUrlInfo.reason || ''}`
+                      : 'Este enlace fue revocado; la vista pública no debe mostrar información del vehículo.'}
               </p>
+              {token && expiresAt && <p className="text-[11px] text-graphite-400">Vigencia hasta {new Date(expiresAt).toLocaleString()}</p>}
+              {canShare && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => void handleShare()} leftIcon={<ExternalLink className="h-3.5 w-3.5" />}>Compartir</Button></div>}
             </div>
 
             {/* QR Code */}
-            {passportUrl && token && status === 'ACTIVE' && (
+            {qrUrl && canShare && (
               <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-carbon-900 border border-graphite-700/60">
                 <div className="p-2 bg-white rounded-lg shrink-0">
-                  <QRCodeSVG value={passportUrl} size={160} level="Q" includeMargin role="img" aria-label="Código QR del pasaporte público" />
+                  <QRCodeCanvas ref={qrCanvasRef} value={qrUrl} size={180} level="Q" includeMargin title="Código QR del pasaporte digital" />
                 </div>
                 <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-xs font-bold text-white">Código QR Certificado</p>
+                  <p className="text-xs font-bold text-white">Código QR del pasaporte</p>
                   <p className="text-[11px] text-graphite-400">
-                    Generado con URL pública HTTPS (<span className="font-mono break-all">{new URL(passportUrl).origin}</span>).
+                    {passportUrl ? <>Enlace HTTPS: <span className="font-mono break-all">{new URL(passportUrl).origin}</span>.</> : 'Enlace local de desarrollo; el QR no se podrá abrir desde otro teléfono.'}
                   </p>
-                  <p className="text-[10px] text-graphite-500 font-mono">
-                    Token: {token}
-                  </p>
+                  <p className="text-[11px] text-graphite-400">El código contiene únicamente el enlace aleatorio del pasaporte.</p>
+                  <Button size="sm" variant="outline" onClick={handleDownloadQr}>Descargar QR en PNG</Button>
                 </div>
-              </div>
-            )}
-            {!passportUrl && token && status === 'ACTIVE' && (
-              <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                El QR no se muestra porque el enlace actual es local. Configura <code>VITE_PUBLIC_APP_URL</code> con la URL HTTPS del frontend desplegado para compartirlo desde otro celular.
               </div>
             )}
 
@@ -376,7 +404,7 @@ export const OwnerPassportPage: React.FC = () => {
                   <button
                     key={opt.id}
                     type="button"
-                    disabled={isProcessing}
+                    disabled={isProcessing || !token}
                     onClick={() => handleVisibilityChange(opt.id as PassportVisibility)}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       visibility === opt.id
@@ -406,7 +434,7 @@ export const OwnerPassportPage: React.FC = () => {
                 >
                   Revocar y Regenerar
                 </Button>
-                {status === 'ACTIVE' && (
+                {token && status === 'ACTIVE' && (
                   <Button
                     size="sm"
                     variant="danger"
@@ -428,13 +456,13 @@ export const OwnerPassportPage: React.FC = () => {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-trust" />
-                <CardTitle className="text-base">Privacidad Garantizada</CardTitle>
+              <CardTitle className="text-base">Privacidad del pasaporte</CardTitle>
               </div>
             </CardHeader>
             <CardContent className="space-y-3 text-xs text-graphite-300">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-trust shrink-0 mt-0.5" />
-                <span>Tu nombre completo y correo electrónico nunca se publican.</span>
+                <span>La vista compartida no muestra el nombre ni el correo del propietario.</span>
               </div>
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-trust shrink-0 mt-0.5" />
@@ -443,7 +471,7 @@ export const OwnerPassportPage: React.FC = () => {
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-trust shrink-0 mt-0.5" />
                 <span>
-                  La información expuesta corresponde exclusivamente a una instantánea (snapshot) de mantenimientos certificados.
+                  Los registros dependen de la visibilidad autorizada y de la información disponible; el pasaporte no certifica el estado mecánico.
                 </span>
               </div>
             </CardContent>

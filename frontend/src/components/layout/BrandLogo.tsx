@@ -11,8 +11,17 @@ export interface BrandLogoProps {
 export const BrandLogo: React.FC<BrandLogoProps> = ({ className, collapsed = false, to = '/' }) => {
   return (
     <Link to={to} className={cn('inline-flex items-center gap-2.5 group select-none', className)}>
-      {/* Logo image */}
-      <img src="/logo.png" alt="ENGRAIN" className="h-9 w-auto" />
+      {collapsed ? (
+        <>
+          <img src="/brandmark-dark.png" alt="ENGRAIN" className="logo-theme-dark h-9 w-9 object-contain" />
+          <img src="/brandmark-light.png" alt="ENGRAIN" className="logo-theme-light hidden h-9 w-9 object-contain" />
+        </>
+      ) : (
+        <>
+          <img src="/logo-dark.png" alt="ENGRAIN" className="logo-theme-dark h-9 w-auto object-contain" />
+          <img src="/logo-light.png" alt="ENGRAIN" className="logo-theme-light hidden h-9 w-auto object-contain" />
+        </>
+      )}
     </Link>
   );
 };

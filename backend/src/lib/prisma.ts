@@ -1,5 +1,5 @@
 import type { PrismaClient as LegacyPrismaClient } from "@prisma/client";
-import { PrismaClient as ServiceVerificationPrismaClient } from "../../generated/service-verification-client";
+import { PrismaClient as ServiceVerificationPrismaClient } from "../../generated/service-verification-client-runtime";
 
 import { env } from "../config/env";
 

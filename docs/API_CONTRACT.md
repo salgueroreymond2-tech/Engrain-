@@ -74,6 +74,18 @@ Crear una organización incorpora al solicitante como `WORKSHOP_ADMIN` o `DEALER
 
 ## Vehículos, propiedad y grants
 
+### Color, catálogo y fotografía privada
+
+`POST /api/v1/vehicles` acepta `exteriorColor`, `catalogModelYearId` y `catalogTrimId` opcionales. El servidor valida que el año de catálogo corresponda a un año modelo activo y que la versión pertenezca a ese año. Si no hay coincidencia confirmada, se conserva la ficha manual sin asignación automática.
+
+| Método y ruta | Acceso | Body / parámetros | Respuestas |
+| --- | --- | --- | --- |
+| `POST /vehicles/:id/photo` | Dueño actual o grant `MANAGE` | `application/octet-stream`; headers `X-Vehicle-Photo-Filename`, `X-Vehicle-Photo-Mime-Type` (`image/jpeg`, `image/png`, `image/webp`); máximo 10 MB | `201`, `401`, `403`, `404`, `413`, `422`, `503` |
+| `GET /vehicles/:id/photo` | Dueño actual o grant activo | CUID `id` | `200` con URL firmada temporal, `404`, `503` |
+| `DELETE /vehicles/:id/photo` | Dueño actual o grant `MANAGE` | CUID `id` | `204`, `403`, `404` |
+
+La clave de almacenamiento no se devuelve. El servidor valida firma, calcula SHA-256, almacena en el bucket privado de Supabase y audita cargas, lecturas de enlaces firmados y eliminaciones. El hash acredita coincidencia de bytes con la versión registrada, no autenticidad de la fotografía. `GET /vehicles/:id` devuelve `hasPhoto`, `photoMimeType` y `photoUploadedAt`, nunca la clave privada.
+
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
 | `GET /vehicles` | Sesión activa | — | `200`, `401` |
@@ -398,13 +410,14 @@ Cada ejecución registrada conserva `modelRegistry`, hash de entrada/salida, tip
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /passports` | Dueño / `MANAGE` / super admin | `vehicleId`, `expiresAt?` (por defecto 7 días), `snapshot?` privado | `201`, `403`, `404`, `422` |
+| `POST /passports` | Dueño / `MANAGE` / super admin | `vehicleId`, `visibility?` (`PRIVATE`, `SHAREABLE`, `PUBLIC`; por defecto `SHAREABLE`) | `201`, `403`, `404`, `422` |
 | `GET /passports/:id` | Dueño / `MANAGE` / super admin | CUID `id` | `200`, `404` |
+| `PATCH /passports/:id` | Dueño / `MANAGE` / super admin | `visibility?`, `status?` (`ACTIVE`/`REVOKED`); los enlaces revocados no se reactivan | `200`, `403`, `404`, `409`, `422` |
 | `GET /passports/:id/qr` | Dueño / `MANAGE` / super admin | CUID `id` | `200`, `404`, `409` |
-| `POST /passports/:id/revoke` | Dueño / `MANAGE` / super admin | CUID `id` | `200`, `404` |
+| `DELETE /passports/:id` | Dueño / `MANAGE` / super admin | CUID `id` | `200`, `403`, `404` |
 | `GET /passports/public/:publicToken` | Público; token compartible activo, no revocado y no expirado | token aleatorio URL-safe | `200`, `404`, `429` |
 
-Al crear un enlace, el backend genera un token aleatorio de 256 bits, URL-safe y único. El token vence obligatoriamente (7 días si no se indica `expiresAt`), puede revocarse de inmediato y nunca se deriva del VIN ni de datos de usuario. El QR se crea en memoria y contiene `publicUrl`; no se almacena como evidencia ni archivo.
+Al crear un enlace, el backend genera un token aleatorio de 256 bits, URL-safe y único. El enlace vence a los siete días, puede revocarse de inmediato y nunca se deriva del VIN ni de datos de usuario. `PUBLIC` y `SHAREABLE` permiten el acceso mediante el token; `PRIVATE` bloquea la consulta pública. El QR se crea en memoria y contiene `publicUrl`; no se almacena como evidencia ni archivo.
 
 La respuesta pública no requiere JWT y contiene el VIN enmascarado, marca/modelo/año, kilometraje, mantenimientos/reparaciones finalizados o completados, diagnósticos y DTCs, kilometraje histórico, talleres por nombre, alertas neutrales, metadatos de evidencia con SHA-256, indicadores de cobertura y períodos sin datos técnicos. `isSimulated: true` se conserva para diagnósticos demo. No expone propietarios actuales o anteriores, usuarios, correos, teléfonos, grants, `snapshot`, `storageKey`, URLs de archivos, binarios ni datos de organización sensibles. Cada consulta pública válida crea `AuditLog` `PASSPORT_VIEWED`; los intentos públicos se limitan por IP.
 

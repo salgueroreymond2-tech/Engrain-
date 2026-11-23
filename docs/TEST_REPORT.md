@@ -1,5 +1,29 @@
 # Reporte de pruebas — ENGRAIN
 
+## Iteración de rediseño y funciones críticas — 22 de noviembre de 2026
+
+Esta sección es el resultado más reciente de esta rama y reemplaza cualquier estado posterior que indique que el frontend no estaba disponible.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Build backend TypeScript | Aprobado con `npm --prefix backend run build`. |
+| Pruebas backend | 137 aprobadas; 15 escenarios Supabase omitidos en la ejecución normal. 34 archivos pasaron y el archivo de integración de Supabase quedó omitido. |
+| Build frontend | Aprobado con `npm --prefix frontend run build` después de corregir una búsqueda que asumía que las placas nunca son nulas. Vite muestra una advertencia de chunk de más de 500 kB. |
+| Pruebas unitarias frontend | 11 aprobadas en 6 archivos. JSDOM no implementa `HTMLCanvasElement.getContext()`; esto no valida la decodificación física de un QR. |
+| Pruebas E2E frontend | 8 aprobadas en Chrome local: accesibilidad axe en cinco vistas, preferencias por teclado y ausencia de desbordamiento horizontal en siete anchos (320–1440 px). |
+| Prisma | Cliente principal y cliente de runtime de Service Verification generados localmente. No se ejecutaron migraciones contra Supabase. |
+| Storage privado de fotos | Código de autorización, validación MIME/contenido, tamaño, SHA-256 y URLs firmadas implementado. No se probó una carga real a Supabase Storage. |
+| Pasaporte QR | Generación, copia y descarga están implementadas en la interfaz y la ruta pública está integrada. No se hizo una decodificación E2E de la imagen ni prueba desde un segundo teléfono/dominio. |
+| Inspección visual | Capturas locales de escritorio y móvil revisadas. No se pudo comparar contra la referencia solicitada porque no venía adjunta al mensaje. |
+
+La gráfica del panel de taller ahora se calcula desde órdenes cargadas; retiré cifras y vehículos de ejemplo presentados como actividad real. El banner de demostración sólo aparece con el modo demo explícito. Las vistas de diagnóstico consultan el historial autorizado del vehículo y distinguen datos simulados; no muestran métricas o estados mecánicos ficticios como lecturas reales. Las variantes del logo se regeneraron a partir del PNG original y el parallax conserva sus imágenes al capturar y recorrer la página.
+
+Pendiente antes de despliegue: aplicar la migración aditiva `backend/prisma/migrations/20261122170000_vehicle_photo_color` en el entorno elegido y probar ahí el upload/lectura/borrado de Storage, así como el enlace QR en HTTPS. Esta iteración conserva Supabase/PostgreSQL; no se conecta ni migra a MySQL.
+
+## Resultados históricos
+
+Los registros de abajo pertenecen a ejecuciones anteriores y no representan pruebas de esta iteración.
+
 Fecha: 21 de noviembre de 2026.
 
 Suite unitaria final: 17 archivos aprobados, 42 pruebas aprobadas y 9 escenarios de Supabase omitidos por defecto. El archivo de integracion se habilito expresamente despues de aplicar migracion/seed y aprobo 9/9. La comprobacion final de `prisma generate` no pudo reemplazar el DLL de query engine (`EPERM`, otro proceso Node lo mantenia cargado); el cliente generado actual paso TypeScript build y la integracion remota. `prisma validate`, migracion, seed y conteos agregados fueron exitosos.

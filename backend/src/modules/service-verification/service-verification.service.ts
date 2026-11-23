@@ -1,4 +1,4 @@
-import { Prisma, type UserRole } from "../../../generated/service-verification-client";
+import { Prisma, type UserRole } from "../../../generated/service-verification-client-runtime";
 import { z } from "zod";
 
 import { servicePrisma } from "../../lib/prisma";

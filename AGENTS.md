@@ -14,6 +14,16 @@
 - No confirmar secretos, archivos `.env`, claves JWT, credenciales ni evidencias reales.
 - Toda nueva ruta debe tener control de autorización, validación, documentación de contrato y manejo de errores.
 
+## Interfaz y marca
+
+- El frontend sólo se modifica con autorización explícita del usuario. Para esta iteración se autorizó el rediseño de Engrain 5.0.
+- La identidad visual vigente es Automotive Premium Dark: fondo `#202830`, sidebar `#151F26`, tarjetas `#29353D`, acento turquesa `#00B8A9`. Mantener tokens en Tailwind/CSS, no repetir colores ad hoc.
+- `frontend/public/logo.png` es el original. No redibujar ni reemplazarlo; utilizar sus variantes transparentes con `BrandLogo`.
+- No asociar imágenes genéricas con marca/año de un vehículo. Las referencias de catálogo requieren licencia conocida y coincidencia con año modelo o versión. Preferir foto privada del propietario y usar silueta si no hay imagen verificable.
+- La UI debe distinguir modo demo del modo real. Un error de red nunca se convierte en éxito simulado. No agregar botones, contadores ni URLs demo que aparenten estar conectados.
+- El registro de un vehículo no verifica titularidad legal. Los intervalos sin datos no prueban que un mantenimiento no ocurrió.
+- Las fotos se cargan al bucket privado. Sólo devolver URLs firmadas temporales a usuarios con autorización del vehículo; nunca exponer claves de almacenamiento.
+
 ## Restricciones de inteligencia artificial y gobernanza
 
 - El alcance vigente de hackathon usa PostgreSQL administrado por Supabase como excepción explícita al requisito histórico de MySQL; no introducir otra base de datos para IA, vectores o gobernanza.

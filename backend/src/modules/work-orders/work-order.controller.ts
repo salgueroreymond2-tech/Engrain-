@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
-import type { Prisma, WorkOrderStatus } from "../../../generated/service-verification-client";
+import type { Prisma, WorkOrderStatus } from "../../../generated/service-verification-client-runtime";
 
 import { servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

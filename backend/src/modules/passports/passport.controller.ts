@@ -15,6 +15,12 @@ export const getPassport: RequestHandler = asyncHandler(async (request, response
   response.status(200).json({ success: true, data: { passport } });
 });
 
+export const updatePassport: RequestHandler = asyncHandler(async (request, response) => {
+  const { id } = request.params as { id: string };
+  const passport = await passportService.update(id, response.locals.auth!, request.body, response.locals.requestId);
+  response.status(200).json({ success: true, data: { passport } });
+});
+
 export const revokePassport: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   const passport = await passportService.revoke(id, response.locals.auth!, response.locals.requestId);

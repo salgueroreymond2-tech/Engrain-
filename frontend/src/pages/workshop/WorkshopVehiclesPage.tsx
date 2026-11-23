@@ -135,7 +135,7 @@ export const WorkshopVehiclesPage: React.FC = () => {
     const matchesSearch =
       v.make.toLowerCase().includes(searchTerm.toLowerCase()) ||
       v.model.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      v.plate.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (v.plate ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       v.vin.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesSource = sourceFilter === 'ALL' || v.dataSource === sourceFilter;

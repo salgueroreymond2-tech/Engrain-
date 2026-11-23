@@ -34,7 +34,7 @@ export const openapiDocument = {
         properties: {
           vin: { type: "string", example: "1HGCM82633A004352" }, plate: { type: "string", example: "DEMO-001" },
           make: { type: "string", example: "Honda" }, model: { type: "string", example: "Accord" }, year: { type: "integer", example: 2020 },
-          mileageKm: { type: "integer", example: 72450 }, dataSource: { type: "string", enum: ["MANUAL", "OBD2", "WORKSHOP", "DEALERSHIP", "IMPORTED"] }
+          mileageKm: { type: "integer", example: 72450 }, exteriorColor: { type: "string", maxLength: 80, example: "Gris plata" }, catalogModelYearId: { type: "string", description: "Optional catalog model-year CUID; the server validates make, model and year." }, catalogTrimId: { type: "string", description: "Optional trim belonging to catalogModelYearId." }, dataSource: { type: "string", enum: ["MANUAL", "OBD2", "WORKSHOP", "DEALERSHIP", "IMPORTED"] }
         }
       },
       VehicleAccessGrantInput: {
@@ -60,8 +60,8 @@ export const openapiDocument = {
       PassportInput: {
         type: "object",
         required: ["vehicleId"],
-        properties: { vehicleId: { type: "string" }, expiresAt: { type: "string", format: "date-time" } },
-        description: "Creates a random, expiring public link. expiresAt defaults to seven days when omitted. snapshot is never exposed by the public endpoint."
+        properties: { vehicleId: { type: "string" }, visibility: { type: "string", enum: ["PRIVATE", "SHAREABLE", "PUBLIC"], default: "SHAREABLE" } },
+        description: "Creates a random link with a server-assigned seven-day expiry. Private visibility cannot be opened through the public route. snapshot is never exposed by the public endpoint."
       },
       VehicleStudyInput: {
         type: "object", required: ["plate"],
@@ -330,6 +330,12 @@ export const openapiDocument = {
       patch: { tags: ["Vehicles"], security: bearer, summary: "Update with MANAGE access", responses: { "200": { description: "Vehicle updated" }, ...standardErrors } },
       delete: { tags: ["Vehicles"], security: bearer, summary: "Archive with MANAGE access", responses: { "204": { description: "Archived" }, ...standardErrors } }
     },
+    "/vehicles/{id}/photo": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      post: { tags: ["Vehicles"], security: bearer, summary: "Upload or replace a private owner photo; requires MANAGE access", parameters: [{ name: "x-vehicle-photo-filename", in: "header", required: true, schema: { type: "string", maxLength: 180 } }, { name: "x-vehicle-photo-mime-type", in: "header", required: true, schema: { type: "string", enum: ["image/jpeg", "image/png", "image/webp"] } }], requestBody: { required: true, content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } } }, responses: { ...standardErrors, "201": { description: "Photo stored privately; response contains a server hash and no storage key" }, "413": { description: "Photo exceeds 10 MB" } } },
+      get: { tags: ["Vehicles"], security: bearer, summary: "Get a short-lived signed photo URL for an authorized vehicle", responses: { ...standardErrors, "200": { description: "Private temporary URL and expiry" } } },
+      delete: { tags: ["Vehicles"], security: bearer, summary: "Remove the owner photo with MANAGE access; action is audited", responses: { "204": { description: "Photo removed" }, ...standardErrors } }
+    },
     "/vehicles/{id}/access-grants": { post: { tags: ["Vehicle access"], security: bearer, summary: "Grant user, organization or workshop access", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleAccessGrantInput" } } } }, responses: { "201": { description: "Grant created" }, ...standardErrors } } },
     "/vehicles/{id}/timeline": { get: { tags: ["Vehicles"], security: bearer, summary: "Technical history tied to the vehicle", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Maintenance, diagnostics and mileage" }, ...standardErrors } } },
     "/vehicles/{id}/external-queries": {
@@ -436,9 +442,28 @@ export const openapiDocument = {
     "/vehicle-studies/public/{publicToken}/questions": { post: { tags: ["Vehicle intelligence", "Engrain RAG"], summary: "Ask a local evidence-only question over shared sections", parameters: [{ name: "publicToken", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VehicleStudyQuestion" } } } }, responses: { "200": { description: "Local answer with citations restricted to shared sections" }, "404": { description: "Expired, revoked or unavailable" }, "429": { description: "Public-link rate limit exceeded" } } } },
     "/vehicle-studies/public/{publicToken}/report.pdf": { get: { tags: ["Vehicle intelligence", "Passports"], summary: "Download the scoped public study PDF", parameters: [{ name: "publicToken", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Scoped PDF, visibly marked if simulated" }, "404": { description: "Expired, revoked or unavailable" }, "429": { description: "Public-link rate limit exceeded" } } } },
     "/passports": { post: { tags: ["Passports"], security: bearer, summary: "Create a random, expiring shareable passport", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/PassportInput" } } } }, responses: { "201": { description: "Passport with publicUrl and 256-bit public token" }, ...standardErrors } } },
-    "/passports/{id}": { get: { tags: ["Passports"], security: bearer, summary: "Read a private passport with MANAGE access", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Private passport" }, ...standardErrors } } },
+    "/passports/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      get: { tags: ["Passports"], security: bearer, summary: "Read a private passport with MANAGE access", responses: { "200": { description: "Private passport" }, ...standardErrors } },
+      patch: {
+        tags: ["Passports"], security: bearer, summary: "Change visibility or revoke a link; revoked links cannot be reactivated",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: { visibility: { type: "string", enum: ["PRIVATE", "SHAREABLE", "PUBLIC"] }, status: { type: "string", enum: ["ACTIVE", "REVOKED"] } },
+                additionalProperties: false
+              }
+            }
+          }
+        },
+        responses: { "200": { description: "Updated passport" }, "409": { description: "Revoked link cannot be reactivated" }, ...standardErrors }
+      },
+      delete: { tags: ["Passports"], security: bearer, summary: "Revoke a passport link immediately", responses: { "200": { description: "Revoked passport" }, ...standardErrors } }
+    },
     "/passports/{id}/qr": { get: { tags: ["Passports"], security: bearer, summary: "Generate an in-memory PNG QR code for an active passport link", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "publicUrl and qrCodeDataUrl" }, "409": { description: "Passport is revoked or expired" }, ...standardErrors } } },
-    "/passports/{id}/revoke": { post: { tags: ["Passports"], security: bearer, summary: "Revoke a passport link immediately", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Revoked passport" }, ...standardErrors } } },
     "/passports/public/{publicToken}": { get: { tags: ["Passports"], summary: "Public privacy-filtered vehicle passport; no login required", parameters: [{ name: "publicToken", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Technical history, evidence metadata, coverage, gaps and alerts without personal data" }, "404": { description: "Unavailable, revoked or expired" }, "429": { description: "Public-link rate limit exceeded" } } } }
     , "/vehicles/{id}/transfers": { post: { tags: ["Transfers"], security: bearer, summary: "Initiate a platform-only digital ownership transfer", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "201": { description: "Pending transfer and legal limitation notice" }, ...standardErrors } } }
     , "/transfers/{id}/accept": { post: { tags: ["Transfers"], security: bearer, summary: "Accept a pending transfer as the invited account", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Ownership updated; active grants and passport links revoked" }, "409": { description: "Transfer expired or no longer pending" }, ...standardErrors } } },

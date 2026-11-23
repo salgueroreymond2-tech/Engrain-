@@ -1,259 +1,137 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Car,
-  Sparkles,
-  Info,
-  Radio,
-  Gauge,
-  Thermometer,
-  Zap,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Car, Info, Radio, Sparkles, Thermometer, Zap, Gauge } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
-import { diagnosticService } from '../../services/diagnosticService';
-import { vehicleService } from '../../services/vehicleService';
-import { Diagnostic } from '../../types/diagnostic';
-import { Vehicle } from '../../types/vehicle';
 import { PageLoading } from '../../components/ui/Loading';
 import { useToast } from '../../hooks/useToast';
+import { diagnosticService } from '../../services/diagnosticService';
+import { vehicleService } from '../../services/vehicleService';
+import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { Diagnostic } from '../../types/diagnostic';
+import { Vehicle } from '../../types/vehicle';
+
+type Analysis = Awaited<ReturnType<typeof diagnosticService.explain>>;
+
+const metricValue = (scan: Diagnostic | undefined, metrics: string[]) => {
+  const reading = scan?.measurements?.find((item) => metrics.includes(item.metric.toLowerCase()));
+  if (!reading) return 'No disponible';
+  const value = reading.normalizedValue ?? reading.rawValue;
+  return value === undefined || value === null ? 'No disponible' : `${value}${reading.unit ? ` ${reading.unit}` : ''}`;
+};
 
 export const WorkshopDiagnosticsPage: React.FC = () => {
-  const { success } = useToast();
-  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const { error: toastError } = useToast();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>('veh-001');
+  const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const [latestDiagnostic, setLatestDiagnostic] = useState<Diagnostic>();
+  const [analysis, setAnalysis] = useState<Analysis>();
   const [isLoading, setIsLoading] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [pageError, setPageError] = useState('');
+  const isDemo = isExplicitDemoMode();
+  const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const [diag, veh] = await Promise.all([
-          diagnosticService.getDiagnostics(),
-          vehicleService.getVehicles(),
-        ]);
-        setDiagnostics(diag);
-        setVehicles(veh);
-      } catch (err) {
-        console.error('Error fetching diagnostics', err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    load();
+  const loadVehicleDiagnostics = useCallback(async (vehicleId: string) => {
+    setDiagnostics([]);
+    setLatestDiagnostic(undefined);
+    setAnalysis(undefined);
+    if (!vehicleId) return;
+    const records = await diagnosticService.getDiagnostics(vehicleId);
+    setDiagnostics(records);
+    if (records[0]) {
+      try { setLatestDiagnostic(await diagnosticService.getDiagnostic(records[0].id)); }
+      catch { setLatestDiagnostic(records[0]); }
+    }
   }, []);
 
-  const handleRunScan = () => {
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-      success('Escaneo OBD2 finalizado con éxito', 'Se completó la lectura de telemetría CAN Bus y análisis DTC.');
-    }, 1600);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const availableVehicles = await vehicleService.getVehicles();
+        if (!active) return;
+        setVehicles(availableVehicles);
+        const firstVehicleId = availableVehicles[0]?.id ?? '';
+        setSelectedVehicleId(firstVehicleId);
+        if (firstVehicleId) await loadVehicleDiagnostics(firstVehicleId);
+      } catch (cause) {
+        if (active) setPageError(cause instanceof Error ? cause.message : 'No se pudieron cargar los diagnósticos.');
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [loadVehicleDiagnostics]);
+
+  const latestCodes = latestDiagnostic?.dtcs ?? [];
+  const latestSource = useMemo(() => {
+    if (!latestDiagnostic) return 'Sin lecturas disponibles';
+    if (latestDiagnostic.isSimulated) return 'Datos de demostración';
+    if (latestDiagnostic.physicalConnectionVerified) return 'Conexión física registrada';
+    return latestDiagnostic.recordSource || latestDiagnostic.source;
+  }, [latestDiagnostic]);
+
+  const handleVehicleChange = async (vehicleId: string) => {
+    setSelectedVehicleId(vehicleId);
+    setPageError('');
+    try { await loadVehicleDiagnostics(vehicleId); }
+    catch (cause) { setPageError(cause instanceof Error ? cause.message : 'No se pudo consultar el historial del vehículo.'); }
   };
 
-  const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId) || vehicles[0];
-  const vehicleDiagnostics = diagnostics.filter((d) => d.vehicleId === selectedVehicleId);
-  const latestDiagnostic = vehicleDiagnostics[0] || diagnostics[0];
+  const handleExplain = async () => {
+    if (!selectedVehicleId || !latestDiagnostic) return;
+    setIsAnalyzing(true);
+    setPageError('');
+    try { setAnalysis(await diagnosticService.explain(selectedVehicleId, latestDiagnostic.id)); }
+    catch (cause) { toastError('No se pudo obtener la explicación', cause instanceof Error ? cause.message : 'Intenta de nuevo más tarde.'); }
+    finally { setIsAnalyzing(false); }
+  };
+
+  if (isLoading) return <PageLoading message="Cargando historial de diagnósticos..." />;
 
   return (
     <div className="space-y-6">
-      {/* Explicit Demo Disclaimer as requested in Section 9 */}
-      <div className="p-3.5 rounded-xl bg-graphite-800/90 border border-brand/40 flex items-start justify-between gap-3 text-xs text-graphite-300">
-        <div className="flex items-start gap-2.5">
-          <Info className="w-4 h-4 text-brand shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold text-platinum block">MODO DEMOSTRACIÓN — TELEMETRÍA VEHICULAR</span>
-            <p className="mt-0.5">
-              Sin adaptador OBD2 físico enlazado en este equipo. Los datos telemáticos corresponden al contrato oficial v1 y adaptadores simulados para validación de UX.
-            </p>
-          </div>
-        </div>
-        <Badge variant="warning" size="sm" dot>DEMOSTRACIÓN</Badge>
-      </div>
-
+      {isDemo && <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning"><Info className="mt-0.5 h-4 w-4 shrink-0" /><p>Modo demostración: los registros de ejemplo están marcados como simulados y no representan una lectura de este vehículo.</p></div>}
       <PageHeader
-        title="Diagnóstico Electrónico y Escáner OBD2"
-        description="Lectura telemática del bus CAN vehicular, análisis de códigos de diagnóstico (DTC) y asistencia inteligente."
-        actions={
-          <div className="flex items-center gap-2.5">
-            <Button
-              size="sm"
-              variant="primary"
-              isLoading={isScanning}
-              onClick={handleRunScan}
-              leftIcon={<Activity className="w-3.5 h-3.5" />}
-            >
-              Iniciar Escaneo en Bahía
-            </Button>
-          </div>
-        }
+        title="Diagnósticos del vehículo"
+        description="Consulta lecturas registradas, sus códigos y el origen de los datos. Una lectura OBD2 no es una inspección mecánica completa."
+        actions={<Badge variant="outline" size="sm"><Radio className="mr-1.5 h-3.5 w-3.5" /> Adaptador físico no conectado</Badge>}
       />
 
-      {/* Vehicle Selector Bar */}
-      <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-carbon border border-graphite-600/50 flex items-center justify-center text-brand shrink-0">
-              <Car className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-graphite-400">
-                Vehículo Seleccionado para Diagnóstico
-              </p>
-              {selectedVehicle && (
-                <p className="text-base font-bold text-white">
-                  {selectedVehicle.year} {selectedVehicle.make} {selectedVehicle.model} ({selectedVehicle.plate})
-                </p>
-              )}
-            </div>
-          </div>
+      {pageError && <div role="alert" className="rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">{pageError}</div>}
 
-          <div className="w-full sm:w-72">
-            <Select
-              value={selectedVehicleId}
-              onChange={(e) => setSelectedVehicleId(e.target.value)}
-              options={vehicles.map((v) => ({
-                value: v.id,
-                label: `${v.plate} — ${v.year} ${v.make} ${v.model}`,
-              }))}
-            />
-          </div>
-        </div>
-      </Card>
+      {vehicles.length === 0 ? (
+        <Card><CardContent className="py-10 text-center"><Car className="mx-auto mb-3 h-8 w-8 text-graphite-400" /><p className="font-semibold">No hay vehículos disponibles para consultar.</p><p className="mt-1 text-sm text-graphite-400">Registra un vehículo o solicita acceso antes de revisar diagnósticos.</p></CardContent></Card>
+      ) : <>
+        <Card><CardContent className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3"><Car className="h-5 w-5 text-brand" /><div><p className="text-xs text-graphite-400">Vehículo</p><p className="font-semibold">{selectedVehicle ? `${selectedVehicle.year} ${selectedVehicle.make} ${selectedVehicle.model}` : 'Selecciona un vehículo'}</p></div></div>
+          <div className="w-full sm:w-80"><Select value={selectedVehicleId} onChange={(event) => void handleVehicleChange(event.target.value)} options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.year} ${vehicle.make} ${vehicle.model}${vehicle.plate ? ` · ${vehicle.plate}` : ''}` }))} /></div>
+        </CardContent></Card>
 
-      {/* OBD2 Hardware & Telemetry Status Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-carbon-900 border border-graphite-700/60 space-y-1">
-          <span className="text-[10px] font-mono text-graphite-400 uppercase flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-trust animate-pulse" /> Estado del Enlace OBD2
-          </span>
-          <p className="text-base font-bold text-trust">Conectado (Simulado)</p>
-          <p className="text-[11px] text-graphite-400 font-mono">ISO 15765-4 (CAN 29/500)</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Card><CardContent className="space-y-2"><p className="flex items-center gap-2 text-xs text-graphite-400"><Radio className="h-4 w-4 text-brand" /> Origen de la última lectura</p><p className="font-semibold">{latestSource}</p><p className="text-xs text-graphite-400">{latestDiagnostic?.scannedAt ? new Date(latestDiagnostic.scannedAt).toLocaleString('es-CR') : 'Sin fecha de lectura'}</p></CardContent></Card>
+          <Card><CardContent className="space-y-2"><p className="flex items-center gap-2 text-xs text-graphite-400"><Zap className="h-4 w-4 text-brand" /> Voltaje registrado</p><p className="font-mono text-xl font-bold">{metricValue(latestDiagnostic, ['voltage', 'battery_voltage'])}</p><p className="text-xs text-graphite-400">Sólo se muestra cuando existe una medición fuente.</p></CardContent></Card>
+          <Card><CardContent className="space-y-2"><p className="flex items-center gap-2 text-xs text-graphite-400"><Thermometer className="h-4 w-4 text-info" /> Temperatura de refrigerante</p><p className="font-mono text-xl font-bold">{metricValue(latestDiagnostic, ['coolant_temperature', 'coolant_temp'])}</p><p className="text-xs text-graphite-400">Dato no disponible no implica estado normal.</p></CardContent></Card>
+          <Card><CardContent className="space-y-2"><p className="flex items-center gap-2 text-xs text-graphite-400"><Gauge className="h-4 w-4 text-brand" /> RPM registradas</p><p className="font-mono text-xl font-bold">{metricValue(latestDiagnostic, ['rpm', 'engine_rpm'])}</p><p className="text-xs text-graphite-400">La disponibilidad depende de la lectura original.</p></CardContent></Card>
         </div>
 
-        <div className="p-4 rounded-xl bg-carbon-900 border border-graphite-700/60 space-y-1">
-          <span className="text-[10px] font-mono text-graphite-400 uppercase flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-brand" /> Voltaje en Reposo
-          </span>
-          <p className="text-base font-mono font-bold text-platinum">
-            {latestDiagnostic?.payload?.voltage ? `${latestDiagnostic.payload.voltage} V` : '13.8 V'}
-          </p>
-          <p className="text-[11px] text-trust font-medium">Batería en rango óptimo</p>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2"><CardHeader><div><CardTitle>Códigos de falla registrados</CardTitle><p className="mt-1 text-xs text-graphite-400">{diagnostics.length} lecturas disponibles para este vehículo</p></div><Badge variant={latestCodes.length ? 'warning' : 'outline'}>{latestCodes.length ? `${latestCodes.length} códigos en la última lectura` : 'Sin códigos en la última lectura'}</Badge></CardHeader><CardContent className="space-y-3">
+            {!latestDiagnostic ? <p className="rounded-xl border border-graphite-700 p-4 text-sm text-graphite-400">No hay diagnósticos disponibles. Un historial vacío no indica que el vehículo esté libre de fallas.</p> : latestCodes.length ? latestCodes.map((code) => <div key={code.code} className="rounded-xl border border-graphite-700 bg-carbon-900 p-4"><div className="flex flex-wrap items-center gap-2"><AlertTriangle className="h-4 w-4 text-warning" /><span className="font-mono font-bold text-brand">{code.code}</span><Badge variant="warning" size="sm">{code.severity || 'Prioridad no disponible'}</Badge><Badge variant="outline" size="sm">{code.status}</Badge></div><p className="mt-2 text-sm text-graphite-300">{code.description}</p></div>) : <p className="rounded-xl border border-graphite-700 p-4 text-sm text-graphite-400">Esta lectura no contiene códigos registrados. Eso no demuestra que el vehículo esté libre de problemas.</p>}
+          </CardContent></Card>
+
+          <Card><CardHeader><div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-brand" /><CardTitle>Explicación asistida</CardTitle></div></CardHeader><CardContent className="space-y-4">
+            <p className="text-xs text-graphite-400">La explicación consulta únicamente los registros autorizados y puede usar un proveedor local si no hay IA remota disponible.</p>
+            <Button className="w-full" onClick={() => void handleExplain()} disabled={!latestDiagnostic || isAnalyzing} isLoading={isAnalyzing}>Explicar última lectura</Button>
+            {analysis && <div className="space-y-3" aria-live="polite"><p className="text-sm text-graphite-200">{analysis.response.summary}</p>{analysis.response.findings.map((finding, index) => <div key={`${finding.title}-${index}`} className="rounded-lg border border-graphite-700 p-3"><p className="text-xs font-semibold">{finding.title}</p><p className="mt-1 text-xs text-graphite-400">{finding.message}</p></div>)}{analysis.supportingRecords.length > 0 && <p className="text-[11px] text-graphite-400">Fuentes: {analysis.supportingRecords.map((source) => source.label).join(' · ')}</p>}<p className="text-[11px] text-warning">No es una certificación mecánica. {analysis.simulatedDataIncluded ? 'La respuesta incluye datos simulados.' : ''}</p></div>}
+          </CardContent></Card>
         </div>
-
-        <div className="p-4 rounded-xl bg-carbon-900 border border-graphite-700/60 space-y-1">
-          <span className="text-[10px] font-mono text-graphite-400 uppercase flex items-center gap-1.5">
-            <Thermometer className="w-3.5 h-3.5 text-blue-400" /> Temperatura Anticongelante
-          </span>
-          <p className="text-base font-mono font-bold text-platinum">
-            {latestDiagnostic?.payload?.coolantTempC ? `${latestDiagnostic.payload.coolantTempC} °C` : '89 °C'}
-          </p>
-          <p className="text-[11px] text-trust font-medium">Termostato operativo</p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-carbon-900 border border-graphite-700/60 space-y-1">
-          <span className="text-[10px] font-mono text-graphite-400 uppercase flex items-center gap-1.5">
-            <Gauge className="w-3.5 h-3.5 text-purple-400" /> Régimen en Ralentí
-          </span>
-          <p className="text-base font-mono font-bold text-platinum">
-            {latestDiagnostic?.payload?.rpm ? `${latestDiagnostic.payload.rpm} RPM` : '720 RPM'}
-          </p>
-          <p className="text-[11px] text-graphite-400">Estabilidad estequiométrica</p>
-        </div>
-      </div>
-
-      {isLoading ? (
-        <PageLoading message="Sincronizando bus CAN del vehículo..." />
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main DTC Codes List */}
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <div>
-                <CardTitle className="text-base text-white">Códigos de Falla Detectados (DTC)</CardTitle>
-                <p className="text-xs text-graphite-400 mt-0.5">
-                  Resultados del barrido de la ECU del motor y subsistemas de emisiones
-                </p>
-              </div>
-              <Badge
-                variant={latestDiagnostic?.dtcs?.length ? 'warning' : 'success'}
-                size="sm"
-                dot
-              >
-                {latestDiagnostic?.dtcs?.length ? `${latestDiagnostic.dtcs.length} DTCs DETECTADOS` : 'SIN ANOMALÍAS'}
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {latestDiagnostic?.dtcs && latestDiagnostic.dtcs.length > 0 ? (
-                latestDiagnostic.dtcs.map((dtc) => (
-                  <div
-                    key={dtc.code}
-                    className="p-4 rounded-xl bg-carbon-900 border border-brand/30 space-y-2 hover:border-brand/60 transition-colors"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <AlertTriangle className="w-5 h-5 text-brand shrink-0" />
-                        <span className="font-mono text-base font-bold text-brand">{dtc.code}</span>
-                        <span className="text-graphite-500">•</span>
-                        <Badge variant="warning" size="sm">{dtc.severity || 'MEDIA'}</Badge>
-                      </div>
-                      <Badge variant="outline" size="sm" className="font-mono">{dtc.status}</Badge>
-                    </div>
-                    <p className="text-xs text-graphite-200 leading-relaxed pl-7">
-                      {dtc.description}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <div className="p-6 rounded-xl bg-carbon-900 border border-trust/40 flex flex-col items-center justify-center text-center space-y-2">
-                  <CheckCircle2 className="w-8 h-8 text-trust" />
-                  <p className="text-sm font-bold text-white">Línea CAN Bus Limpia</p>
-                  <p className="text-xs text-graphite-400 max-w-sm">
-                    No se han detectado fallas activas ni códigos pendientes en la memoria permanente de la computadora del vehículo.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* AI Diagnostic Explanation Widget */}
-          <div className="space-y-6">
-            <Card className="border-brand/40 bg-gradient-to-br from-graphite-800 via-carbon to-carbon">
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-purple-400 animate-pulse" />
-                  <CardTitle className="text-base text-white">Interpretación ENGRAIN AI</CardTitle>
-                </div>
-                <Badge variant="warning" size="sm">ANÁLISIS TÉCNICO</Badge>
-              </CardHeader>
-              <CardContent className="space-y-3 text-xs leading-relaxed">
-                <p className="text-graphite-300">
-                  El código <span className="font-mono font-bold text-brand">P0420</span> indica que la señal del sensor de oxígeno secundario (Downstream) replica el comportamiento del sensor primario (Upstream), lo que sugiere degradación del convertidor catalítico o residuo de combustión incompleta.
-                </p>
-
-                <div className="p-3 rounded-lg bg-carbon border border-graphite-700 space-y-1.5">
-                  <span className="font-semibold text-platinum block">Procedimiento Recomendado:</span>
-                  <ul className="list-disc list-inside space-y-0.5 text-graphite-400">
-                    <li>Inspección de fugas en junta de múltiple de escape.</li>
-                    <li>Prueba de banco al sensor MAF y descarbonización.</li>
-                    <li>Verificación de mezcla estequiométrica con analizador de 4 gases.</li>
-                  </ul>
-                </div>
-
-                <div className="pt-2 text-[11px] text-graphite-500 italic">
-                  ENGRAIN AI asiste en el triaje de taller y nunca sustituye la inspección física y mediciones de un técnico certificado.
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      )}
+      </>}
     </div>
   );
 };

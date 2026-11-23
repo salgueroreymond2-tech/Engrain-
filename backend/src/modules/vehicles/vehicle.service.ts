@@ -1,10 +1,13 @@
 import type { UserRole, VehicleAccessPermission, VehicleDataSource } from "@prisma/client";
+import { createHash, randomUUID } from "node:crypto";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { hashRecord } from "../../shared/security/integrity";
 import { writeAudit } from "../../shared/services/audit.service";
+import { createPrivateEvidenceSignedUrl, deletePrivateEvidence, uploadPrivateEvidence } from "../external-data/supabase-storage";
 import { VehicleHistoryAuditService } from "../trust-engine/vehicle-history-audit.service";
+import { VEHICLE_PHOTO_MAX_BYTES, vehiclePhotoMatches } from "./vehicle-photo.validation";
 import {
   mayManageVehicle,
   resolveVehicleAccess,
@@ -20,11 +23,14 @@ type CreateVehicleInput = {
   model: string;
   year: number;
   mileageKm: number;
+  exteriorColor?: string;
+  catalogModelYearId?: string;
+  catalogTrimId?: string;
   dataSource: VehicleDataSource;
   registeredOrganizationId?: string;
 };
 
-type UpdateVehicleInput = Partial<Omit<CreateVehicleInput, "vin" | "registeredOrganizationId">>;
+type UpdateVehicleInput = Partial<Omit<CreateVehicleInput, "vin" | "registeredOrganizationId" | "catalogModelYearId" | "catalogTrimId">>;
 type GrantInput = {
   granteeUserId?: string;
   organizationId?: string;
@@ -99,10 +105,12 @@ export const authorizedVehicle = async (id: string, actor: Actor) => {
   return { vehicle, access };
 };
 
-const serializeVehicle = <T extends { ownerships?: unknown; accessGrants?: unknown }>(vehicle: T) => {
-  const { ownerships: _ownerships, accessGrants: _accessGrants, ...publicVehicle } = vehicle;
-  return publicVehicle;
+const serializeVehicle = <T extends { ownerships?: unknown; accessGrants?: unknown; photoStorageKey?: string | null; photoMimeType?: string | null; photoUploadedAt?: Date | null; photoSha256?: string | null }>(vehicle: T) => {
+  const { ownerships: _ownerships, accessGrants: _accessGrants, photoStorageKey, photoSha256: _photoSha256, ...publicVehicle } = vehicle;
+  return { ...publicVehicle, hasPhoto: Boolean(photoStorageKey) };
 };
+
+const imageExtension = (mimeType: string) => mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp";
 
 export const vehicleService = {
   async list(actor: Actor) {
@@ -148,12 +156,39 @@ export const vehicleService = {
 
   async create(actor: Actor, input: CreateVehicleInput, requestId?: string) {
     return prisma.$transaction(async (transaction) => {
-      const vehicle = await transaction.vehicle.create({ data: input });
+      let catalogModelYearId: string | undefined;
+      let catalogTrimId: string | undefined;
+      if (input.catalogModelYearId) {
+        const modelYear = await transaction.vehicleModelYear.findFirst({
+          where: { id: input.catalogModelYearId, year: input.year, yearKind: "MODEL_YEAR", status: "ACTIVE", model: { status: "ACTIVE", brand: { status: "ACTIVE" } } },
+          include: { model: { include: { brand: true } } }
+        });
+        if (!modelYear) throw new AppError(422, "CATALOG_YEAR_MISMATCH", "The selected catalog year is not an active model year for this vehicle.");
+        if (modelYear.model.name.toLocaleLowerCase() !== input.model.toLocaleLowerCase() || modelYear.model.brand.name.toLocaleLowerCase() !== input.make.toLocaleLowerCase()) {
+          throw new AppError(422, "CATALOG_MODEL_MISMATCH", "The selected catalog entry does not match the vehicle make and model.");
+        }
+        catalogModelYearId = modelYear.id;
+        if (input.catalogTrimId) {
+          const trim = await transaction.vehicleTrim.findFirst({ where: { id: input.catalogTrimId, modelYearId: modelYear.id, status: "ACTIVE" }, select: { id: true } });
+          if (!trim) throw new AppError(422, "CATALOG_TRIM_MISMATCH", "The selected trim does not belong to the selected model year.");
+          catalogTrimId = trim.id;
+        }
+      } else if (input.catalogTrimId) {
+        throw new AppError(422, "CATALOG_YEAR_REQUIRED", "A catalog model year must be selected before selecting a trim.");
+      }
+      const vehicle = await transaction.vehicle.create({
+        data: {
+          ...input,
+          catalogModelYearId,
+          catalogTrimId,
+          ...(catalogModelYearId ? { catalogMatchStatus: "CONFIRMED", catalogLinkedAt: new Date(), catalogLinkedById: actor.id } : {})
+        }
+      });
       await transaction.vehicleOwnership.create({
         data: { vehicleId: vehicle.id, userId: actor.id, ownerKind: "USER", isCurrent: true }
       });
       const source = sourceForVehicleData(vehicle.dataSource);
-      const contentHash = hashRecord({ vin: vehicle.vin, make: vehicle.make, model: vehicle.model, year: vehicle.year, mileageKm: vehicle.mileageKm, source });
+      const contentHash = hashRecord({ vin: vehicle.vin, make: vehicle.make, model: vehicle.model, year: vehicle.year, mileageKm: vehicle.mileageKm, exteriorColor: vehicle.exteriorColor, catalogModelYearId: vehicle.catalogModelYearId, catalogTrimId: vehicle.catalogTrimId, source });
       await transaction.vehicleEvent.create({
         data: {
           vehicleId: vehicle.id,
@@ -197,7 +232,7 @@ export const vehicleService = {
     const changedFields = Object.keys(input).filter((key) => key !== "mileageKm").sort();
     return prisma.$transaction(async (transaction) => {
       const vehicle = await transaction.vehicle.update({ where: { id }, data: input });
-      const snapshotHash = hashRecord({ vehicleId: id, changedFields, before: { plate: previous.plate, make: previous.make, model: previous.model, year: previous.year }, after: { plate: vehicle.plate, make: vehicle.make, model: vehicle.model, year: vehicle.year } });
+      const snapshotHash = hashRecord({ vehicleId: id, changedFields, before: { plate: previous.plate, make: previous.make, model: previous.model, year: previous.year, exteriorColor: previous.exteriorColor }, after: { plate: vehicle.plate, make: vehicle.make, model: vehicle.model, year: vehicle.year, exteriorColor: vehicle.exteriorColor } });
       await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "VEHICLE_UPDATED", entityType: "Vehicle", entityId: id, snapshotHash });
       await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId, metadata: { changedFields } }, transaction);
       return vehicle;
@@ -268,6 +303,49 @@ export const vehicleService = {
       prisma.vehicleMileageLog.findMany({ where: { vehicleId: id }, orderBy: { recordedAt: "desc" } })
     ]);
     return { maintenanceRecords, diagnosticScans, mileageLogs };
+  },
+
+  async uploadPhoto(id: string, actor: Actor, input: { bytes: Buffer; fileName: string; mimeType: "image/jpeg" | "image/png" | "image/webp" }, requestId?: string) {
+    const { vehicle, access } = await authorizedVehicle(id, actor);
+    if (!mayManageVehicle(access)) throw new AppError(403, "FORBIDDEN", "MANAGE access is required to change the vehicle photo.");
+    if (input.bytes.length === 0 || input.bytes.length > VEHICLE_PHOTO_MAX_BYTES) throw new AppError(input.bytes.length > VEHICLE_PHOTO_MAX_BYTES ? 413 : 422, "INVALID_VEHICLE_PHOTO_SIZE", "The vehicle photo must be between 1 byte and 10 MB.");
+    if (!vehiclePhotoMatches(input.mimeType, input.bytes)) throw new AppError(422, "VEHICLE_PHOTO_CONTENT_TYPE_MISMATCH", "The image bytes do not match the declared file type.");
+    const sha256 = createHash("sha256").update(input.bytes).digest("hex");
+    const storageKey = `vehicle-photos/${id}/${randomUUID()}.${imageExtension(input.mimeType)}`;
+    await uploadPrivateEvidence(storageKey, input.bytes, input.mimeType);
+    try {
+      const updated = await prisma.$transaction(async (transaction) => {
+        const saved = await transaction.vehicle.update({ where: { id }, data: { photoStorageKey: storageKey, photoMimeType: input.mimeType, photoSha256: sha256, photoUploadedAt: new Date() } });
+        await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "VEHICLE_PHOTO_UPDATED", entityType: "Vehicle", entityId: id, snapshotHash: hashRecord({ vehicleId: id, photoSha256: sha256, mimeType: input.mimeType }) });
+        await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "VehiclePhoto", entityId: id, requestId, metadata: { sha256, mimeType: input.mimeType, sizeBytes: input.bytes.length } }, transaction);
+        return saved;
+      });
+      if (vehicle.photoStorageKey) await deletePrivateEvidence(vehicle.photoStorageKey).catch(() => undefined);
+      return { vehicleId: id, hasPhoto: true, mimeType: updated.photoMimeType, sha256, uploadedAt: updated.photoUploadedAt };
+    } catch (error) {
+      await deletePrivateEvidence(storageKey).catch(() => undefined);
+      throw error;
+    }
+  },
+
+  async getPhoto(id: string, actor: Actor, requestId?: string) {
+    const { vehicle } = await authorizedVehicle(id, actor);
+    if (!vehicle.photoStorageKey) throw new AppError(404, "VEHICLE_PHOTO_NOT_FOUND", "No owner photo has been uploaded for this vehicle.");
+    const link = await createPrivateEvidenceSignedUrl(vehicle.photoStorageKey);
+    await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "VEHICLE_PHOTO_VIEWED", entityType: "VehiclePhoto", entityId: id, requestId, metadata: { expiresAt: link.expiresAt.toISOString() } });
+    return { ...link, mimeType: vehicle.photoMimeType, uploadedAt: vehicle.photoUploadedAt };
+  },
+
+  async deletePhoto(id: string, actor: Actor, requestId?: string) {
+    const { vehicle, access } = await authorizedVehicle(id, actor);
+    if (!mayManageVehicle(access)) throw new AppError(403, "FORBIDDEN", "MANAGE access is required to remove the vehicle photo.");
+    if (!vehicle.photoStorageKey) return;
+    await prisma.$transaction(async (transaction) => {
+      await transaction.vehicle.update({ where: { id }, data: { photoStorageKey: null, photoMimeType: null, photoSha256: null, photoUploadedAt: null } });
+      await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "VEHICLE_PHOTO_REMOVED", entityType: "Vehicle", entityId: id, snapshotHash: hashRecord({ vehicleId: id, removedSha256: vehicle.photoSha256 }) });
+      await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "VehiclePhoto", entityId: id, requestId, metadata: { removed: true, sha256: vehicle.photoSha256 } }, transaction);
+    });
+    await deletePrivateEvidence(vehicle.photoStorageKey).catch(() => undefined);
   },
 
   async accessFor(id: string, actor: Actor): Promise<ResolvedVehicleAccess> {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Car, ExternalLink, Gauge, Plus, ShieldCheck } from 'lucide-react';
+import { Activity, ArrowRight, Car, Clock3, ExternalLink, Gauge, Plus, ShieldCheck, Wrench } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -10,6 +10,7 @@ import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryC
 import { vehicleService } from '../../services/vehicleService';
 import { Vehicle } from '../../types/vehicle';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { VehiclePhoto } from '../../components/vehicles/VehiclePhoto';
 
 export const OwnerOverviewPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -46,13 +47,14 @@ export const OwnerOverviewPage: React.FC = () => {
       {!loading && primaryVehicle && <>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="border-brand/30 lg:col-span-2">
+            <VehiclePhoto vehicle={primaryVehicle} className="mx-4 mt-4 h-64 sm:h-72" imageClassName="object-center" />
             <CardHeader>
               <div>
                 <div className="flex items-center gap-2.5">
                   <CardTitle className="text-xl text-white">{primaryVehicle.year} {primaryVehicle.make} {primaryVehicle.model}</CardTitle>
                   <Badge variant="info" size="sm">VEHÍCULO</Badge>
                 </div>
-                <p className="mt-1 font-mono text-xs font-bold text-brand">PLACA: {primaryVehicle.plate} · VIN: {primaryVehicle.vin}</p>
+                <p className="mt-1 font-mono text-xs font-bold text-brand">PLACA: {primaryVehicle.plate || 'No indicada'} · {primaryVehicle.exteriorColor || 'Color no indicado'}</p>
               </div>
               <Link to={`/owner/vehicles/${primaryVehicle.id}`}><Button variant="ghost" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>Ver expediente</Button></Link>
             </CardHeader>
@@ -63,8 +65,8 @@ export const OwnerOverviewPage: React.FC = () => {
                   <p className="mt-1 flex items-center gap-1.5 text-base font-bold text-platinum"><Gauge className="h-4 w-4 text-brand" />{primaryVehicle.mileageKm.toLocaleString()} km</p>
                 </div>
                 <div className="rounded-xl border border-graphite-700/60 bg-carbon p-3">
-                  <span className="font-mono text-[10px] uppercase text-graphite-400">Fuente declarada</span>
-                  <p className="mt-1 text-base font-bold text-platinum">{primaryVehicle.dataSource}</p>
+                  <span className="font-mono text-[10px] uppercase text-graphite-400">Origen del registro</span>
+                  <p className="mt-1 text-base font-bold text-platinum">{primaryVehicle.dataSource === 'MANUAL' ? 'Declarado' : primaryVehicle.dataSource}</p>
                 </div>
                 <div className="col-span-2 rounded-xl border border-graphite-700/60 bg-carbon p-3 sm:col-span-1">
                   <span className="font-mono text-[10px] uppercase text-graphite-400">Pasaporte digital</span>
@@ -72,6 +74,12 @@ export const OwnerOverviewPage: React.FC = () => {
                 </div>
               </div>
               <Link to="/owner/garage" className="inline-flex items-center gap-2 text-xs font-semibold text-brand"><Car className="h-4 w-4" />Ver todos los vehículos</Link>
+              <div className="grid grid-cols-2 gap-2 border-t border-graphite-700/60 pt-4 sm:grid-cols-4">
+                <Link to={`/owner/vehicles/${primaryVehicle.id}`} className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><Clock3 className="h-4 w-4 text-primary" />Ver historial</Link>
+                <Link to="/owner/maintenance" className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><Wrench className="h-4 w-4 text-primary" />Mantenimientos</Link>
+                <Link to="/owner/diagnostics" className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><Activity className="h-4 w-4 text-primary" />Revisar diagnóstico</Link>
+                <Link to="/owner/passport" className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><ShieldCheck className="h-4 w-4 text-primary" />Pasaporte digital</Link>
+              </div>
             </CardContent>
           </Card>
 

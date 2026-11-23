@@ -1,5 +1,11 @@
 # Engrain RAG
 
+## Color del vehículo y fotografía privada (migración 20261122170000)
+
+La migración `20261122170000_vehicle_photo_color` agrega a `vehicles` el color exterior declarado y metadatos de una foto personal (`photoStorageKey`, MIME, SHA-256 y fecha de carga). La imagen permanece en el bucket privado de Supabase; la base sólo conserva la ruta interna y el hash. El DTO omite `photoStorageKey` y el hash del archivo, mientras que la URL firmada se genera tras comprobar acceso al vehículo. Añade los valores `PUBLIC` a `PassportVisibility` y dos eventos de auditoría.
+
+Es una migración PostgreSQL aditiva, no aplicada remotamente en esta iteración. Generar clientes Prisma no modifica la base.
+
 Catalog schema entities, relations and constraints are documented in [CATALOG_DATABASE.md](CATALOG_DATABASE.md); data coverage and source rights are in [CATALOG_COVERAGE.md](CATALOG_COVERAGE.md).
 
 La migracion `20261122010000_engrain_rag` agrega `KnowledgeDocument`, `DocumentChunk`, `DocumentEmbedding`, `AIConversation`, `AIMessage`, `AIQueryLog` y `AIResponseSource`. El índice GIN `document_chunks_content_fts_idx` usa `to_tsvector('simple', content)` para la recuperación inicial en PostgreSQL/Supabase.
