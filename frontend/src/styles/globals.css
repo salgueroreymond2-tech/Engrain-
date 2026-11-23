@@ -118,4 +118,5 @@ html[data-theme='dark'] .logo-theme-dark { display: block; }
 
 @media (min-width: 768px) {
   body > #root .fixed.bottom-4.left-4.z-40 { left: auto; right: 1rem; }
+  body > #root .fixed.bottom-4.left-4.z-40 > #accessibility-panel { left: auto; right: 0; }
 }
