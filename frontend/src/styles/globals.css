@@ -72,7 +72,7 @@
 
 @layer components {
   .eyebrow { @apply text-xs font-bold uppercase tracking-[.2em] text-primary; }
-  .section-title { @apply max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl; }
+  .section-title { @apply max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl; color: #F5F8FA !important; }
   .text-ink { color: var(--color-text); }
   .text-muted { color: var(--color-text-secondary); }
   .bg-soft { background: var(--color-surface-elevated); }
