@@ -10,6 +10,7 @@ import { vehicleService } from '../../services/vehicleService';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { Diagnostic } from '../../types/diagnostic';
 import { Vehicle } from '../../types/vehicle';
+import { JevSimulationPanel } from '../../components/ai/JevSimulationPanel';
 
 export const OwnerDiagnosticsPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -65,6 +66,7 @@ export const OwnerDiagnosticsPage: React.FC = () => {
           </CardContent>
         </Card>)}
       </>}
+      <JevSimulationPanel isDemo={isDemo} />
     </div>
   );
 };

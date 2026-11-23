@@ -12,6 +12,7 @@ import { vehicleService } from '../../services/vehicleService';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { Diagnostic } from '../../types/diagnostic';
 import { Vehicle } from '../../types/vehicle';
+import { JevSimulationPanel } from '../../components/ai/JevSimulationPanel';
 
 type Analysis = Awaited<ReturnType<typeof diagnosticService.explain>>;
 
@@ -132,6 +133,7 @@ export const WorkshopDiagnosticsPage: React.FC = () => {
           </CardContent></Card>
         </div>
       </>}
+      <JevSimulationPanel isDemo={isDemo} />
     </div>
   );
 };

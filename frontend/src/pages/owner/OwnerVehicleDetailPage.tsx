@@ -23,6 +23,7 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { MOCK_PASSPORT } from '../../services/mockAdapters';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryCoveragePanel';
+import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/VehicleInstitutionalStudyPanel';
 
 export const OwnerVehicleDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -93,6 +94,8 @@ export const OwnerVehicleDetailPage: React.FC = () => {
           <Badge variant="warning" size="sm">Modo demostración</Badge>
         </div>
       )}
+
+      <VehicleInstitutionalStudyPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} />
 
       {/* Tabs View */}
       <Tabs defaultValue="timeline">
