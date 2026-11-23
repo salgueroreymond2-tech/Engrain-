@@ -1,6 +1,14 @@
 export type VehicleStatus = 'ACTIVE' | 'ARCHIVED' | 'TRANSFER_PENDING';
 export type DataSource = 'MANUAL' | 'OBD2' | 'WORKSHOP' | 'DEALERSHIP' | 'IMPORTED';
 
+export interface VehicleCatalogPhoto {
+  url: string;
+  sourceUrl: string;
+  author: string;
+  license: string;
+  licenseUrl: string;
+}
+
 export interface Vehicle {
   id: string;
   ownerId?: string;
@@ -14,6 +22,7 @@ export interface Vehicle {
   hasPhoto?: boolean;
   photoUploadedAt?: string | null;
   photoDataUrl?: string;
+  catalogPhoto?: VehicleCatalogPhoto;
   catalogModelYearId?: string | null;
   catalogTrimId?: string | null;
   status: VehicleStatus;

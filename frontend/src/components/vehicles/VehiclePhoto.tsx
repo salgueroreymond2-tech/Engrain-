@@ -13,7 +13,7 @@ interface VehiclePhotoProps {
 }
 
 export const VehiclePhoto: React.FC<VehiclePhotoProps> = ({ vehicle, className, imageClassName }) => {
-  const [src, setSrc] = useState<string | null>(vehicle.photoDataUrl || null);
+  const [src, setSrc] = useState<string | null>(vehicle.photoDataUrl || vehicle.catalogPhoto?.url || null);
   const [catalogImage, setCatalogImage] = useState<CatalogVehicleImage | null>(null);
 
   useEffect(() => {
@@ -27,19 +27,20 @@ export const VehiclePhoto: React.FC<VehiclePhotoProps> = ({ vehicle, className, 
         if (exact) { setCatalogImage(exact); setSrc(exact.url); }
       }).catch(() => undefined);
     };
+
     setCatalogImage(null);
-    setSrc(vehicle.photoDataUrl || null);
+    setSrc(vehicle.photoDataUrl || vehicle.catalogPhoto?.url || null);
     if (!vehicle.photoDataUrl && !isExplicitDemoMode()) {
       if (vehicle.hasPhoto) {
         vehicleService.getPhotoUrl(vehicle.id)
           .then((url) => { if (active) setSrc(url); })
-          .catch(() => { if (active) { setSrc(null); loadExactCatalogImage(); } });
-      } else {
+          .catch(() => { if (active) { setSrc(vehicle.catalogPhoto?.url || null); loadExactCatalogImage(); } });
+      } else if (!vehicle.catalogPhoto) {
         loadExactCatalogImage();
       }
     }
     return () => { active = false; };
-  }, [vehicle.id, vehicle.hasPhoto, vehicle.photoDataUrl, vehicle.catalogModelYearId, vehicle.catalogTrimId]);
+  }, [vehicle.id, vehicle.hasPhoto, vehicle.photoDataUrl, vehicle.catalogPhoto?.url, vehicle.catalogModelYearId, vehicle.catalogTrimId]);
 
   return (
     <div className={cn('relative overflow-hidden rounded-2xl bg-carbon-900 border border-graphite-700/60', className)}>
@@ -51,7 +52,14 @@ export const VehiclePhoto: React.FC<VehiclePhotoProps> = ({ vehicle, className, 
           <span className="text-[10px] font-medium uppercase tracking-widest">Sin fotografía</span>
         </div>
       )}
-      {(vehicle.hasPhoto || vehicle.photoDataUrl || catalogImage) && <span className="absolute bottom-2 left-2 max-w-[90%] truncate rounded-full bg-carbon-950/90 px-2.5 py-1 text-[10px] font-medium text-platinum" title={catalogImage ? `Referencia del catálogo · licencia ${catalogImage.license}${catalogImage.author ? ` · ${catalogImage.author}` : ''}` : undefined}>{catalogImage ? `Referencia · ${catalogImage.license}` : 'Foto del propietario'}</span>}
+      {(vehicle.hasPhoto || vehicle.photoDataUrl || catalogImage || vehicle.catalogPhoto) && (
+        <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg bg-carbon-950/95 px-2.5 py-1 text-[10px] font-medium text-platinum">
+          {vehicle.catalogPhoto && !vehicle.photoDataUrl && !vehicle.hasPhoto ? <>
+            <a href={vehicle.catalogPhoto.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">Imagen ilustrativa · {vehicle.catalogPhoto.author}</a>
+            <a href={vehicle.catalogPhoto.licenseUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{vehicle.catalogPhoto.license}</a>
+          </> : catalogImage && !vehicle.photoDataUrl ? <span title={`Referencia del catálogo · licencia ${catalogImage.license}${catalogImage.author ? ` · ${catalogImage.author}` : ''}`}>Referencia · {catalogImage.license}</span> : <span>Foto del propietario</span>}
+        </div>
+      )}
     </div>
   );
 };

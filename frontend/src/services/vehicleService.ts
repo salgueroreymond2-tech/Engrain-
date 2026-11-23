@@ -10,7 +10,11 @@ let localVehicles: Vehicle[] = (() => {
     const stored = localStorage.getItem('engrain_demo_vehicles');
     if (stored) {
       try {
-        return JSON.parse(stored) as Vehicle[];
+        const savedVehicles = JSON.parse(stored) as Vehicle[];
+        return savedVehicles.map((vehicle) => {
+          const demoReference = MOCK_VEHICLES.find((mockVehicle) => mockVehicle.id === vehicle.id)?.catalogPhoto;
+          return vehicle.catalogPhoto || !demoReference ? vehicle : { ...vehicle, catalogPhoto: demoReference };
+        });
       } catch {
         // ignore parse errors and fall back to mock data
       }
