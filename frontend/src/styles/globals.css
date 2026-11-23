@@ -87,7 +87,7 @@ html[data-theme='dark'] .text-gray-950, html[data-theme='dark'] .text-gray-900, 
 html[data-theme='dark'] .text-slate-950, html[data-theme='dark'] .text-slate-900, html[data-theme='dark'] .text-slate-800, html[data-theme='dark'] .text-slate-700,
 html[data-theme='dark'] .text-zinc-950, html[data-theme='dark'] .text-zinc-900, html[data-theme='dark'] .text-zinc-800, html[data-theme='dark'] .text-zinc-700,
 html[data-theme='dark'] .text-neutral-950, html[data-theme='dark'] .text-neutral-900, html[data-theme='dark'] .text-neutral-800, html[data-theme='dark'] .text-neutral-700,
-html[data-theme='dark'] .text-stone-950, html[data-theme='dark'] .text-stone-900, html[data-theme='dark'] .text-stone-800, html[data-theme='dark'] .text-stone-700 { color: var(--color-text) !important; }
+html[data-theme='dark'] .text-stone-950, html[data-theme='dark'] .text-stone-900, html[data-theme='dark'] .text-stone-800, html[data-theme='dark'] .text-stone-700 { color: #F5F8FA !important; }
 html[data-theme='dark'] .text-gray-600, html[data-theme='dark'] .text-gray-500,
 html[data-theme='dark'] .text-slate-600, html[data-theme='dark'] .text-slate-500,
 html[data-theme='dark'] .text-zinc-600, html[data-theme='dark'] .text-zinc-500,
