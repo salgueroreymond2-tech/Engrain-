@@ -1,10 +1,10 @@
-# Progreso de frontend — Engrain 5.1
+# Progreso de frontend — Engrain 5.0
 
 Fecha: 22 de noviembre de 2026. Rama: `ray`.
 
 ## Hecho en esta iteración
 
-- Tema Warm Beige Premium con fondo `#D8C8B3`, tarjetas `#F5EFE7`, sidebar grafito `#202830`, turquesa `#00B8A9`; el modo oscuro queda como alternativa. Foco visible y `prefers-reduced-motion` se conservan.
+- Tema grafito/turquesa con modo oscuro predeterminado, light mode secundario, foco visible y respeto a `prefers-reduced-motion`.
 - Variantes transparentes de marca derivadas del PNG original; variante horizontal y recorte de isotipo para menú compacto.
 - Navbar sin pasaporte ficticio, campana vacía ni selector de rol fuera del modo demo.
 - Sidebar sin contadores hardcodeados ni panel IA que no navegaba a una vista.
@@ -17,8 +17,8 @@ Fecha: 22 de noviembre de 2026. Rama: `ray`.
 - Diagnósticos de propietario y taller consultan el historial autorizado por vehículo; fallos de carga son visibles y las lecturas simuladas conservan esa procedencia.
 - Se corrigió el cliente de diagnóstico para consultar la ruta vigente por vehículo y pedir explicaciones sólo al endpoint autorizado; el taller muestra el historial del vehículo seleccionado.
 - El panel del taller calcula actividad desde órdenes existentes y ofrece colas operativas sin cifras de demo mezcladas con información real.
-- Landing, navegación, formularios y dashboards adaptados a la paleta Warm Beige; navegación lateral conserva grafito.
-- Verificación local E2E: 9 pruebas aprobadas, incluyendo cinco vistas auditadas con axe, prueba de tokens/tema y responsive entre 320 px y 1440 px.
+- Landing, navegación y logos adaptados al tema oscuro; parallax con imágenes visibles en capturas desktop y scroll móvil.
+- Verificación local E2E: 8 pruebas aprobadas, incluyendo cinco vistas auditadas con axe y responsive entre 320 px y 1440 px.
 
 ## Integración pendiente
 
