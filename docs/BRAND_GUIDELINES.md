@@ -14,7 +14,7 @@ ENGRAIN usa un isotipo de tres franjas con centro turquesa y el wordmark origina
 
 ## Paleta
 
-Fondo `#202830`, sidebar `#151F26`, tarjetas `#29353D`, turquesa `#00B8A9`, texto `#F5F8FA`. La paleta completa está en [el sistema de diseño](../frontend/DESIGN_SYSTEM.md).
+Fondo `#101216`, sidebar `#111318`, tarjetas `#1A1D25`, turquesa `#00B8A9`, texto `#F5F8FA`. La paleta completa está en [el sistema de diseño](../frontend/DESIGN_SYSTEM.md).
 
 ## Fotografía
 

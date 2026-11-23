@@ -6,18 +6,18 @@ Sistema visual vigente para las vistas web de propietario y taller. Manrope se u
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| Fondo | `#202830` | Superficie principal |
-| Sidebar | `#151F26` | Navegación y paneles de soporte |
-| Tarjeta | `#29353D` | Contenido principal |
-| Elevada | `#32414A` | Inputs, menús y tarjetas elevadas |
-| Interactiva | `#34454D` | Hover y controles |
+| Fondo | `#101216` | Superficie principal, según la captura aprobada |
+| Sidebar | `#111318` | Navegación y paneles de soporte |
+| Tarjeta | `#1A1D25` | Contenido principal |
+| Elevada | `#20242D` | Inputs, menús y tarjetas elevadas |
+| Interactiva | `#292E38` | Hover y controles |
 | Turquesa | `#00B8A9` | Acción y estado activo |
 | Turquesa hover | `#009A8D` | Estado hover |
 | Texto principal | `#F5F8FA` | Contenido principal |
-| Texto secundario | `#B4C0C8` | Descripciones |
-| Texto tenue | `#8FA1AD` | Metadatos |
-| Borde | `#40505A` | Separación principal |
-| Borde sutil | `#35434C` | Separación de baja jerarquía |
+| Texto secundario | `#C2CAD6` | Descripciones |
+| Texto tenue | `#9AA6B6` | Metadatos |
+| Borde | `#343A45` | Separación principal |
+| Borde sutil | `#292E38` | Separación de baja jerarquía |
 
 Tokens centralizados en `tailwind.config.js` y `src/styles/globals.css`. Los botones primarios usan texto oscuro sobre el turquesa para mantener contraste. Focus visible y `prefers-reduced-motion` se conservan.
 

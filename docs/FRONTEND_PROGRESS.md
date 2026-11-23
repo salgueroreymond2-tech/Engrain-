@@ -4,7 +4,7 @@ Fecha: 22 de noviembre de 2026. Rama: `ray`.
 
 ## Hecho en esta iteración
 
-- Tema grafito/turquesa con modo oscuro predeterminado, light mode secundario, foco visible y respeto a `prefers-reduced-motion`.
+- Fondo grafito casi negro tomado de la captura (`#101216`), sidebar `#111318`, tarjetas `#1A1D25`, acentos turquesa; tema claro alternativo, foco visible y respeto a `prefers-reduced-motion`.
 - Variantes transparentes de marca derivadas del PNG original; variante horizontal y recorte de isotipo para menú compacto.
 - Navbar sin pasaporte ficticio, campana vacía ni selector de rol fuera del modo demo.
 - Sidebar sin contadores hardcodeados ni panel IA que no navegaba a una vista.
