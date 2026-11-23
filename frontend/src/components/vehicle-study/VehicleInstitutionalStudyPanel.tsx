@@ -15,6 +15,7 @@ interface Props {
 
 const institutions = [
   { name: 'Hacienda', key: 'TAX', url: 'https://serviciosnet.hacienda.go.cr/AutoGestion/', detail: 'Valor fiscal y datos tributarios disponibles en su portal.' },
+  { name: 'INS · Instituto Nacional de Seguros', key: 'MARCHAMO', url: 'https://marchamo.ins-cr.com/marchamo/inicio.aspx', detail: 'Consulta del marchamo y seguro obligatorio.' },
   { name: 'DEKRA', key: 'INSPECTION', url: 'https://www.dekra.cr/es/inspeccion-vehicular/', detail: 'Consulta y documentación de inspecciones técnicas.' },
   { name: 'COSEVI', key: 'INFRACTIONS', url: 'https://www.csv.go.cr/web/guest/consulta-infracciones-publica', detail: 'Portal oficial de consulta de infracciones.' },
 ] as const;
@@ -78,14 +79,14 @@ export const VehicleInstitutionalStudyPanel: React.FC<Props> = ({ vehicleId, pla
           <div className="rounded-xl border border-brand/20 bg-brand/10 p-2 text-brand"><Building2 className="h-5 w-5" /></div>
           <div>
             <CardTitle>Historial de instituciones</CardTitle>
-            <p className="mt-1 text-xs text-graphite-400">Hacienda, DEKRA y COSEVI · consulta y procedencia</p>
+            <p className="mt-1 text-xs text-graphite-400">Hacienda, INS, DEKRA y COSEVI · consulta y procedencia</p>
           </div>
         </div>
         {study && <Badge variant={study.isSimulated ? 'warning' : 'info'} size="sm">{study.isSimulated ? 'SIMULADO' : 'ESTUDIO MANUAL'}</Badge>}
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {institutions.map((institution) => {
             const section = study?.sections.find((item) => item.key === institution.key);
             return (
