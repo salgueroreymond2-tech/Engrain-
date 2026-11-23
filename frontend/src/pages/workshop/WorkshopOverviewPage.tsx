@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Plus,
   ArrowRight,
-  Sparkles,
   Calendar,
   Wrench,
   Info,
@@ -23,7 +22,6 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend,
 } from 'recharts';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatCard } from '../../components/ui/StatCard';
@@ -33,21 +31,11 @@ import { Badge } from '../../components/ui/Badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/Table';
 import { workOrderService } from '../../services/workOrderService';
 import { vehicleService } from '../../services/vehicleService';
-import { maintenanceService } from '../../services/maintenanceService';
 import { WorkOrder, WorkOrderStatus } from '../../types/workshop';
 import { Vehicle } from '../../types/vehicle';
 
 import { PageLoading } from '../../components/ui/Loading';
-
-// Chart Data (Weekly service trend)
-const WEEKLY_SERVICES_DATA = [
-  { day: 'Lun', preventivos: 3, correctivos: 2, total: 5 },
-  { day: 'Mar', preventivos: 4, correctivos: 3, total: 7 },
-  { day: 'Mié', preventivos: 5, correctivos: 1, total: 6 },
-  { day: 'Jue', preventivos: 6, correctivos: 4, total: 10 },
-  { day: 'Vie', preventivos: 7, correctivos: 3, total: 10 },
-  { day: 'Sáb', preventivos: 4, correctivos: 2, total: 6 },
-];
+import { isExplicitDemoMode } from '../../lib/demo-mode';
 
 export const WorkshopOverviewPage: React.FC = () => {
   const navigate = useNavigate();
@@ -61,7 +49,6 @@ export const WorkshopOverviewPage: React.FC = () => {
         const [ord, veh] = await Promise.all([
           workOrderService.getWorkOrders(),
           vehicleService.getVehicles(),
-          maintenanceService.getMaintenances(),
         ]);
         setOrders(ord);
         setVehicles(veh);
@@ -85,13 +72,29 @@ export const WorkshopOverviewPage: React.FC = () => {
   const pendingApprovalOrders = orders.filter(
     (o) => o.budget?.status === 'PENDING_APPROVAL' || o.status === 'DRAFT'
   );
+  const cancelledOrders = orders.filter((order) => order.status === 'CANCELLED');
+  const attentionOrders = orders.filter((order) => order.status === 'IN_PROGRESS' || order.status === 'DRAFT' || order.budget?.status === 'PENDING_APPROVAL');
+  const isDemo = isExplicitDemoMode();
+  const weekOrders = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    const dateKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    const count = orders.filter((order) => {
+      const createdAt = new Date(order.createdAt);
+      return Number.isFinite(createdAt.getTime()) &&
+        `${createdAt.getFullYear()}-${createdAt.getMonth()}-${createdAt.getDate()}` === dateKey;
+    }).length;
+    return { day: date.toLocaleDateString('es-CR', { weekday: 'short' }), orders: count };
+  });
 
   // Status Distribution for Donut Chart
   const STATUS_DISTRIBUTION = [
-    { name: 'En Curso', value: activeOrders.length || 1, color: '#F97316' },
-    { name: 'Programadas', value: scheduledOrders.length || 1, color: '#38BDF8' },
-    { name: 'Completadas', value: completedOrders.length || 1, color: '#16A34A' },
-    { name: 'Borrador / Prep', value: pendingApprovalOrders.length || 1, color: '#64748B' },
+    { name: 'En curso', value: activeOrders.length, color: '#E5AD52' },
+    { name: 'Programadas', value: scheduledOrders.length, color: '#6BAEE8' },
+    { name: 'Completadas', value: completedOrders.length, color: '#25B58B' },
+    { name: 'Borrador / aprobación', value: pendingApprovalOrders.length, color: '#8FA1AD' },
+    { name: 'Canceladas', value: cancelledOrders.length, color: '#F07178' },
   ];
 
   const statusBadges: Record<WorkOrderStatus, React.ReactNode> = {
@@ -104,18 +107,13 @@ export const WorkshopOverviewPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Disclaimer banner for hackathon demo mode */}
-      <div className="p-3 rounded-xl bg-graphite-800/80 border border-brand/30 flex items-center justify-between text-xs text-graphite-300">
+      {isDemo && <div className="p-3 rounded-xl bg-graphite-800/80 border border-brand/30 flex items-center justify-between text-xs text-graphite-300">
         <div className="flex items-center gap-2">
           <Info className="w-4 h-4 text-brand shrink-0" />
-          <span>
-            <strong className="text-platinum font-semibold">Taller Activo:</strong> Precision Motors & Diagnostics (RFC-PMD880120-K9). Datos sincronizados con contrato REST v1.
-          </span>
+          <span><strong className="text-platinum font-semibold">Modo demostración:</strong> las órdenes y vehículos de este panel son datos ficticios.</span>
         </div>
-        <Badge variant="outline" size="sm" className="hidden sm:inline-flex text-[10px]">
-          MODO DEMOSTRACIÓN TALLER
-        </Badge>
-      </div>
+        <Badge variant="outline" size="sm" className="hidden sm:inline-flex text-[10px]">DEMO</Badge>
+      </div>}
 
       <PageHeader
         title="Consola de Gestión del Taller"
@@ -142,8 +140,7 @@ export const WorkshopOverviewPage: React.FC = () => {
           title="Órdenes Activas en Bahía"
           value={activeOrders.length}
           icon={<Wrench className="w-5 h-5" />}
-          trend={{ value: '3 en ejecución', isPositive: true }}
-          subtitle="En diagnóstico e intervención"
+          subtitle={`${activeOrders.length} ${activeOrders.length === 1 ? 'orden en proceso' : 'órdenes en proceso'}`}
         />
         <StatCard
           title="Vehículos en Taller"
@@ -155,15 +152,13 @@ export const WorkshopOverviewPage: React.FC = () => {
           title="Presupuestos por Aprobar"
           value={pendingApprovalOrders.length}
           icon={<DollarSign className="w-5 h-5 text-brand" />}
-          trend={{ value: 'Atención requerida', isPositive: false }}
-          subtitle="Esperando confirmación"
+          subtitle={pendingApprovalOrders.length ? 'Esperando confirmación' : 'Sin presupuestos pendientes'}
         />
         <StatCard
           title="Servicios Finalizados"
           value={completedOrders.length}
           icon={<CheckCircle2 className="w-5 h-5 text-trust" />}
-          trend={{ value: '100% sellados', isPositive: true }}
-          subtitle="Incorporados al pasaporte"
+          subtitle="Órdenes marcadas como completadas"
         />
       </div>
 
@@ -173,53 +168,31 @@ export const WorkshopOverviewPage: React.FC = () => {
         <Card className="lg:col-span-2">
           <CardHeader>
             <div>
-              <CardTitle className="text-base text-white">Servicios Atendidos por Semana</CardTitle>
+              <CardTitle className="text-base text-white">Órdenes creadas por día</CardTitle>
               <p className="text-xs text-graphite-400 mt-0.5">
-                Volumen acumulado de mantenimientos preventivos vs intervenciones correctivas
+                Últimos siete días según la fecha de creación registrada
               </p>
             </div>
-            <Badge variant="warning" size="sm">SEMANA 47</Badge>
+            {isDemo && <Badge variant="outline" size="sm">DEMO</Badge>}
           </CardHeader>
           <CardContent>
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={WEEKLY_SERVICES_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <AreaChart data={weekOrders} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="colorPreventivos" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#16A34A" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#16A34A" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorCorrectivos" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F97316" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#F97316" stopOpacity={0} />
+                    <linearGradient id="colorOrders" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#00B8A9" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#00B8A9" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#242830" vertical={false} />
-                  <XAxis dataKey="day" stroke="#646B80" tick={{ fill: '#A0AEC0', fontSize: 12 }} />
-                  <YAxis stroke="#646B80" tick={{ fill: '#A0AEC0', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#35434C" vertical={false} />
+                  <XAxis dataKey="day" stroke="#8FA1AD" tick={{ fill: '#B4C0C8', fontSize: 12 }} />
+                  <YAxis allowDecimals={false} stroke="#8FA1AD" tick={{ fill: '#B4C0C8', fontSize: 12 }} />
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#111318', borderColor: '#323743', borderRadius: '12px', fontSize: '12px' }}
-                    labelStyle={{ color: '#F4F5F7', fontWeight: 'bold' }}
+                    contentStyle={{ backgroundColor: '#29353D', borderColor: '#40505A', borderRadius: '12px', fontSize: '12px' }}
+                    labelStyle={{ color: '#F5F8FA', fontWeight: 'bold' }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                  <Area
-                    type="monotone"
-                    dataKey="preventivos"
-                    name="Preventivos"
-                    stroke="#16A34A"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#colorPreventivos)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="correctivos"
-                    name="Correctivos"
-                    stroke="#F97316"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#colorCorrectivos)"
-                  />
+                  <Area type="monotone" dataKey="orders" name="Órdenes" stroke="#00B8A9" strokeWidth={2} fillOpacity={1} fill="url(#colorOrders)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -235,7 +208,7 @@ export const WorkshopOverviewPage: React.FC = () => {
           <CardContent>
             <div className="h-52 w-full flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
+                <PieChart aria-hidden="true">
                   <Pie
                     data={STATUS_DISTRIBUTION}
                     cx="50%"
@@ -246,11 +219,11 @@ export const WorkshopOverviewPage: React.FC = () => {
                     dataKey="value"
                   >
                     {STATUS_DISTRIBUTION.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} stroke="#111318" strokeWidth={2} />
+                      <Cell key={`cell-${index}`} fill={entry.color} stroke="#202830" strokeWidth={2} />
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#111318', borderColor: '#323743', borderRadius: '8px', fontSize: '12px' }}
+                    contentStyle={{ backgroundColor: '#29353D', borderColor: '#40505A', borderRadius: '8px', fontSize: '12px' }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -343,27 +316,27 @@ export const WorkshopOverviewPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Right Sidebar: AI Warnings & Urgent Services */}
+        {/* Operational queues from the loaded work-order records */}
         <div className="space-y-6">
-          <Card className="border-brand/30 bg-gradient-to-br from-graphite-800 to-carbon">
+          <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-brand animate-pulse" />
-                <CardTitle className="text-base text-white">Alerta Telemática IA</CardTitle>
+                <Wrench className="w-4 h-4 text-brand" />
+                <CardTitle className="text-base text-white">Trabajo por atender</CardTitle>
               </div>
-              <Badge variant="warning" size="sm">OBD2 CONNECT</Badge>
+              <Badge variant="outline" size="sm">{attentionOrders.length}</Badge>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-graphite-300 leading-relaxed">
-                Vehículo <strong className="text-platinum">Mazda CX-5 (NXY-4821)</strong> reportó sensor de oxígeno banco 1 fuera de rango estequiométrico tras último escaneo.
-              </p>
-              <div className="p-2.5 rounded-lg bg-carbon border border-graphite-700 font-mono text-[11px] text-brand">
-                DTC P0420 — Eficiencia catalítica
-              </div>
-              <Link to="/workshop/diagnostics" className="block">
-                <Button size="sm" variant="outline" className="w-full text-xs">
-                  Inspeccionar Diagnóstico OBD2
-                </Button>
+              {attentionOrders.slice(0, 3).map((order) => {
+                const vehicle = vehicles.find((item) => item.id === order.vehicleId);
+                return <Link key={order.id} to={`/workshop/work-orders?id=${order.id}`} className="block rounded-xl border border-graphite-700/60 bg-carbon p-3 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                  <div className="flex items-start justify-between gap-3"><p className="text-sm font-semibold text-platinum">{order.title}</p>{statusBadges[order.status]}</div>
+                  <p className="mt-1 text-xs text-graphite-400">{vehicle ? `${vehicle.year} ${vehicle.make} ${vehicle.model}` : 'Vehículo sin ficha vinculada'}</p>
+                </Link>;
+              })}
+              {attentionOrders.length === 0 && <p className="text-sm text-graphite-400">No hay órdenes activas, borradores o presupuestos por aprobar.</p>}
+              <Link to="/workshop/work-orders" className="block">
+                <Button size="sm" variant="outline" className="w-full text-xs">Abrir órdenes de trabajo</Button>
               </Link>
             </CardContent>
           </Card>
@@ -374,24 +347,17 @@ export const WorkshopOverviewPage: React.FC = () => {
                 <Calendar className="w-4 h-4 text-trust" />
                 <CardTitle className="text-base text-white">Servicios Programados</CardTitle>
               </div>
-              <Badge variant="outline" size="sm">PRÓXIMOS 7 DÍAS</Badge>
+              <Badge variant="outline" size="sm">{scheduledOrders.length}</Badge>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-carbon border border-graphite-700/60 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-platinum">Audi A4 S-Line</span>
-                  <Badge variant="info" size="sm">21 NOV</Badge>
-                </div>
-                <p className="text-graphite-400">Diagnóstico por testigo EPC intermitente (52,100 km)</p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-carbon border border-graphite-700/60 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-platinum">VW Jetta GLI</span>
-                  <Badge variant="default" size="sm">25 NOV</Badge>
-                </div>
-                <p className="text-graphite-400">Servicio preventivo 30,000 km y fluidos</p>
-              </div>
+              {scheduledOrders.slice(0, 4).map((order) => {
+                const vehicle = vehicles.find((item) => item.id === order.vehicleId);
+                return <Link key={order.id} to={`/workshop/work-orders?id=${order.id}`} className="block rounded-xl border border-graphite-700/60 bg-carbon p-3 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                  <p className="font-semibold text-platinum">{order.title}</p>
+                  <p className="mt-1 text-graphite-400">{vehicle ? `${vehicle.year} ${vehicle.make} ${vehicle.model}` : 'Vehículo sin ficha vinculada'}</p>
+                </Link>;
+              })}
+              {scheduledOrders.length === 0 && <p className="text-sm text-graphite-400">No hay órdenes programadas disponibles.</p>}
             </CardContent>
           </Card>
         </div>

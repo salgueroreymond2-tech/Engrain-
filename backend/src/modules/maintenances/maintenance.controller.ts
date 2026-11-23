@@ -1,130 +1,432 @@
-import { Request, Response, NextFunction } from "express";
-import { prisma } from "../../lib/prisma";
+import type { RequestHandler, Response } from "express";
+import type { MaintenanceScheduleStatus, MaintenanceStatus, RecordSource } from "../../../generated/service-verification-client-runtime";
+
+import { servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
-import { AuthenticatedUser } from "../../shared/types/auth";
+import { asyncHandler } from "../../shared/utils/async-handler";
+import type { AuthenticatedUser } from "../../shared/types/auth";
+import { mayServiceVehicle, type ResolvedVehicleAccess } from "../vehicles/vehicle-access.policy";
+import { vehicleService } from "../vehicles/vehicle.service";
+import { trustService } from "../trust/trust.service";
+import {
+  createMaintenanceSchema,
+  listMaintenancesQuerySchema,
+  maintenanceIdSchema,
+  updateMaintenanceSchema
+} from "./maintenance.schemas";
 
-function getAuth(req: Request): AuthenticatedUser {
-  return req.res?.locals?.auth;
-}
+const workshopRoles = ["WORKSHOP_ADMIN", "MECHANIC"] as const;
+type WorkshopContext = { workshopId: string; organizationId: string };
+type MaintenanceApiStatus = "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 
-export const listMaintenances = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { vehicleId, status } = req.query as any;
-    const where: any = {};
-    if (vehicleId) where.vehicleId = vehicleId;
-    if (status) where.status = status;
-
-    if (auth.role === "OWNER") {
-      const vehicles = await prisma.vehicle.findMany({ where: { ownerId: auth.id }, select: { id: true } });
-      const vid = vehicles.map(v => v.id);
-      where.vehicleId = { in: vid };
-    } else if (auth.role === "TECHNICIAN" || auth.role === "WORKSHOP_ADMIN") {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Not a workshop member");
-      // No direct filter on workshop, maintenances are not tied to workshop directly, but ensure vehicle belongs to workshop via service?
-    }
-
-    const maints = await prisma.maintenance.findMany({ where });
-    res.json({ success: true, data: maints });
-  } catch (e) {
-    next(e);
-  }
+const getActor = (response: Response): AuthenticatedUser => {
+  const actor = response.locals.auth as AuthenticatedUser | undefined;
+  if (!actor) throw new AppError(401, "AUTHENTICATION_REQUIRED", "An active session is required.");
+  return actor;
 };
 
-export const createMaintenance = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { vehicleId, title, description, dueDate, mileageKm, status } = req.body as any;
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
-    if (!vehicle) throw new AppError(404, "NOT_FOUND", "Vehicle not found");
-    if (auth.role === "OWNER" && vehicle.ownerId !== auth.id) {
-      throw new AppError(403, "FORBIDDEN", "Vehicle not owned");
+const isWorkshopActor = (actor: AuthenticatedUser): boolean =>
+  workshopRoles.includes(actor.role as typeof workshopRoles[number]);
+
+const requireVehicleServiceAccess = async (vehicleId: string, actor: AuthenticatedUser) => {
+  const access = await vehicleService.accessFor(vehicleId, actor);
+  if (!mayServiceVehicle(access)) {
+    throw new AppError(403, "VEHICLE_SERVICE_GRANT_REQUIRED", "An active SERVICE or MANAGE vehicle grant is required.");
+  }
+  return access;
+};
+
+const requireWorkshop = async (workshopId: string, actor: AuthenticatedUser) => {
+  const workshop = await servicePrisma.workshop.findUnique({
+    where: { id: workshopId },
+    select: {
+      id: true,
+      organizationId: true,
+      isActive: true,
+      organization: { select: { id: true, type: true, isActive: true } }
     }
-    // For tech/admin, ensure membership in workshop that can access vehicle (simplified)
-    if (auth.role !== "OWNER") {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Not a workshop member");
-    }
-    const maintenance = await prisma.maintenance.create({
-      data: {
-        vehicleId,
-        title,
-        description,
-        dueDate: dueDate ? new Date(dueDate) : undefined,
-        mileageKm,
-        status: status ?? "SCHEDULED",
-        createdById: auth.id,
+  });
+  if (!workshop || !workshop.isActive || !workshop.organization.isActive || workshop.organization.type !== "WORKSHOP") {
+    throw new AppError(404, "WORKSHOP_NOT_FOUND", "The requested active workshop does not exist.");
+  }
+
+  if (actor.role !== "SUPER_ADMIN") {
+    if (!isWorkshopActor(actor)) throw new AppError(403, "FORBIDDEN", "An active workshop membership is required.");
+    const membership = await servicePrisma.organizationMember.findFirst({
+      where: {
+        organizationId: workshop.organizationId,
+        userId: actor.id,
+        status: "ACTIVE",
+        role: { in: [...workshopRoles] }
       },
+      select: { id: true }
     });
-    res.status(201).json({ success: true, data: maintenance });
-  } catch (e) {
-    next(e);
+    if (!membership) throw new AppError(404, "WORKSHOP_NOT_FOUND", "The requested workshop does not exist.");
+  }
+  return { workshopId: workshop.id, organizationId: workshop.organizationId };
+};
+
+const hasWorkshopServiceGrant = async (vehicleId: string, context: WorkshopContext, vehicleAccess: ResolvedVehicleAccess) => {
+  if (vehicleAccess === "OWNER") return;
+  const now = new Date();
+  const grant = await servicePrisma.vehicleAccessGrant.findFirst({
+    where: {
+      vehicleId,
+      status: "ACTIVE",
+      permission: { in: ["SERVICE", "MANAGE"] },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      AND: [{ OR: [{ workshopId: context.workshopId }, { organizationId: context.organizationId }] }]
+    },
+    select: { id: true }
+  });
+  if (!grant) {
+    throw new AppError(403, "VEHICLE_SERVICE_GRANT_REQUIRED", "The selected workshop has no active SERVICE or MANAGE grant for this vehicle.");
   }
 };
 
-export const getMaintenance = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { id } = req.params as any;
-    const maintenance = await prisma.maintenance.findUnique({ where: { id } });
-    if (!maintenance) throw new AppError(404, "NOT_FOUND", "Maintenance not found");
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: maintenance.vehicleId } });
-    if (!vehicle) throw new AppError(404, "NOT_FOUND", "Vehicle not found");
-    if (auth.role === "OWNER" && vehicle.ownerId !== auth.id) {
-      throw new AppError(403, "FORBIDDEN", "Access denied");
+const resolveWorkshopContext = async (
+  vehicleId: string,
+  actor: AuthenticatedUser,
+  input: { workshopId?: string; workOrderId?: string },
+  vehicleAccess: ResolvedVehicleAccess
+): Promise<WorkshopContext | undefined> => {
+  if (!isWorkshopActor(actor) && actor.role !== "SUPER_ADMIN") {
+    if (input.workshopId || input.workOrderId) {
+      throw new AppError(403, "FORBIDDEN", "Only an authorized workshop member may attribute a maintenance to a workshop.");
     }
-    if (auth.role !== "OWNER") {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Access denied");
-    }
-    res.json({ success: true, data: maintenance });
-  } catch (e) {
-    next(e);
+    return undefined;
   }
+
+  if (input.workOrderId) {
+    const workOrder = await servicePrisma.workOrder.findUnique({
+      where: { id: input.workOrderId },
+      select: { id: true, vehicleId: true, workshopId: true, organizationId: true, status: true }
+    });
+    if (!workOrder || workOrder.vehicleId !== vehicleId || workOrder.status === "CANCELLED") {
+      throw new AppError(404, "WORK_ORDER_NOT_FOUND", "The requested work order is unavailable for this vehicle.");
+    }
+    if (input.workshopId && input.workshopId !== workOrder.workshopId) {
+      throw new AppError(422, "WORKSHOP_MISMATCH", "The work order and workshop must belong to the same organization context.");
+    }
+    const context = await requireWorkshop(workOrder.workshopId, actor);
+    if (context.organizationId !== workOrder.organizationId) {
+      throw new AppError(409, "WORK_ORDER_ORGANIZATION_MISMATCH", "The work order workshop organization is inconsistent.");
+    }
+    if (actor.role !== "SUPER_ADMIN") await hasWorkshopServiceGrant(vehicleId, context, vehicleAccess);
+    return context;
+  }
+
+  if (input.workshopId) {
+    const context = await requireWorkshop(input.workshopId, actor);
+    if (actor.role !== "SUPER_ADMIN") await hasWorkshopServiceGrant(vehicleId, context, vehicleAccess);
+    return context;
+  }
+
+  if (actor.role === "SUPER_ADMIN") return undefined;
+
+  const memberships = await servicePrisma.organizationMember.findMany({
+    where: {
+      userId: actor.id,
+      status: "ACTIVE",
+      role: { in: [...workshopRoles] },
+      organization: { is: { type: "WORKSHOP", isActive: true } }
+    },
+    select: {
+      organizationId: true,
+      organization: { select: { workshop: { select: { id: true, isActive: true } } } }
+    }
+  });
+  const workshopContexts = memberships
+    .filter((membership) => membership.organization.workshop?.isActive)
+    .map((membership) => ({ workshopId: membership.organization.workshop!.id, organizationId: membership.organizationId }));
+  if (workshopContexts.length === 0) {
+    throw new AppError(403, "WORKSHOP_MEMBERSHIP_REQUIRED", "An active workshop membership is required to record workshop provenance.");
+  }
+
+  const grants = await servicePrisma.vehicleAccessGrant.findMany({
+    where: {
+      vehicleId,
+      status: "ACTIVE",
+      permission: { in: ["SERVICE", "MANAGE"] },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }]
+    },
+    select: { workshopId: true, organizationId: true }
+  });
+  const candidates = workshopContexts.filter((context) => vehicleAccess === "OWNER" || grants.some((grant) =>
+    grant.workshopId === context.workshopId || grant.organizationId === context.organizationId
+  ));
+  if (candidates.length === 0) {
+    throw new AppError(403, "VEHICLE_SERVICE_GRANT_REQUIRED", "No active workshop grant authorizes this vehicle record.");
+  }
+  if (candidates.length > 1) {
+    throw new AppError(422, "WORKSHOP_CONTEXT_REQUIRED", "Supply workshopId or workOrderId when more than one authorized workshop is available.");
+  }
+  return candidates[0];
 };
 
-export const updateMaintenance = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { id } = req.params as any;
-    const updates = req.body as any;
-    const maintenance = await prisma.maintenance.findUnique({ where: { id } });
-    if (!maintenance) throw new AppError(404, "NOT_FOUND", "Maintenance not found");
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: maintenance.vehicleId } });
-    if (!vehicle) throw new AppError(404, "NOT_FOUND", "Vehicle not found");
-    if (auth.role === "OWNER" && vehicle.ownerId !== auth.id) {
-      throw new AppError(403, "FORBIDDEN", "Access denied");
-    }
-    if (auth.role !== "OWNER") {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Access denied");
-    }
-    const updated = await prisma.maintenance.update({ where: { id }, data: updates });
-    res.json({ success: true, data: updated });
-  } catch (e) {
-    next(e);
-  }
-};
+const serializeRecord = (record: {
+  id: string;
+  vehicleId: string;
+  createdByUserId: string;
+  status: MaintenanceStatus;
+  title: string;
+  description: string | null;
+  performedAt: Date | null;
+  mileageKm: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+  finalizedAt: Date | null;
+  recordSource: RecordSource;
+  integrityStatus: string;
+  evidenceStatus: string;
+  identityStatus: string;
+  isSimulated: boolean;
+  version: number;
+  workOrderId: string | null;
+  workshopId: string | null;
+}) => ({
+  id: record.id,
+  vehicleId: record.vehicleId,
+  createdById: record.createdByUserId,
+  status: record.status,
+  title: record.title,
+  description: record.description ?? undefined,
+  completedAt: record.status === "COMPLETED" ? (record.performedAt ?? record.finalizedAt)?.toISOString() : undefined,
+  dueDate: undefined,
+  mileageKm: record.mileageKm ?? undefined,
+  createdAt: record.createdAt.toISOString(),
+  updatedAt: record.updatedAt.toISOString(),
+  recordType: "MAINTENANCE_RECORD" as const,
+  recordSource: record.recordSource,
+  integrityStatus: record.integrityStatus,
+  evidenceStatus: record.evidenceStatus,
+  identityStatus: record.identityStatus,
+  isSimulated: record.isSimulated,
+  version: record.version,
+  workOrderId: record.workOrderId ?? undefined,
+  workshopId: record.workshopId ?? undefined
+});
 
-export const deleteMaintenance = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const auth = getAuth(req);
-    const { id } = req.params as any;
-    const maintenance = await prisma.maintenance.findUnique({ where: { id } });
-    if (!maintenance) throw new AppError(404, "NOT_FOUND", "Maintenance not found");
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: maintenance.vehicleId } });
-    if (!vehicle) throw new AppError(404, "NOT_FOUND", "Vehicle not found");
-    if (auth.role === "OWNER" && vehicle.ownerId !== auth.id) {
-      throw new AppError(403, "FORBIDDEN", "Access denied");
-    }
-    if (auth.role !== "OWNER") {
-      const member = await prisma.workshopMember.findFirst({ where: { userId: auth.id } });
-      if (!member) throw new AppError(403, "FORBIDDEN", "Access denied");
-    }
-    await prisma.maintenance.delete({ where: { id } });
-    res.status(204).send();
-  } catch (e) {
-    next(e);
+const serializeSchedule = (schedule: {
+  id: string;
+  vehicleId: string;
+  createdByUserId: string;
+  title: string;
+  nextDueMileageKm: number | null;
+  nextDueAt: Date | null;
+  status: MaintenanceScheduleStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}) => ({
+  id: schedule.id,
+  vehicleId: schedule.vehicleId,
+  createdById: schedule.createdByUserId,
+  // A completed schedule is not a completed maintenance procedure. Keep the
+  // frontend compatibility status neutral and expose the schedule state apart.
+  status: "SCHEDULED" as const,
+  title: schedule.title,
+  dueDate: schedule.nextDueAt?.toISOString(),
+  mileageKm: schedule.nextDueMileageKm ?? undefined,
+  createdAt: schedule.createdAt.toISOString(),
+  updatedAt: schedule.updatedAt.toISOString(),
+  recordType: "MAINTENANCE_SCHEDULE" as const,
+  scheduleStatus: schedule.status
+});
+
+export const listMaintenances: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const filters = listMaintenancesQuerySchema.parse(request.query);
+  let vehicleIds: string[];
+  if (filters.vehicleId) {
+    await vehicleService.accessFor(filters.vehicleId, actor);
+    vehicleIds = [filters.vehicleId];
+  } else {
+    const vehicles = await vehicleService.list(actor);
+    vehicleIds = vehicles.map((vehicle) => vehicle.id);
   }
-};
+  if (vehicleIds.length === 0) {
+    response.status(200).json({ success: true, data: [] });
+    return;
+  }
+
+  const scheduleQuery = filters.status && filters.status !== "SCHEDULED"
+    ? Promise.resolve([])
+    : servicePrisma.maintenanceSchedule.findMany({
+      where: {
+        vehicleId: { in: vehicleIds },
+        status: { in: ["ACTIVE", "PAUSED"] }
+      },
+      orderBy: [{ nextDueAt: "asc" }, { createdAt: "desc" }],
+      take: 200
+    });
+  const [records, schedules] = await Promise.all([
+    servicePrisma.maintenanceRecord.findMany({
+      where: { vehicleId: { in: vehicleIds }, ...(filters.status ? { status: filters.status } : {}) },
+      orderBy: [{ performedAt: "desc" }, { createdAt: "desc" }],
+      take: 200
+    }),
+    scheduleQuery
+  ]);
+  const data = [...records.map(serializeRecord), ...schedules.map(serializeSchedule)]
+    .filter((item) => !filters.status || item.status === filters.status)
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  response.status(200).json({ success: true, data });
+});
+
+export const createMaintenance: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const input = createMaintenanceSchema.parse(request.body);
+  const vehicleAccess = await requireVehicleServiceAccess(input.vehicleId, actor);
+  const status = input.status ?? "SCHEDULED";
+  if (status === "CANCELLED") {
+    throw new AppError(422, "INVALID_MAINTENANCE_STATUS", "A new maintenance cannot start in CANCELLED state.");
+  }
+
+  const workshop = await resolveWorkshopContext(input.vehicleId, actor, {
+    workshopId: input.workshopId,
+    workOrderId: input.workOrderId
+  }, vehicleAccess);
+
+  if (status === "SCHEDULED") {
+    if (input.completedAt || input.workOrderId) {
+      throw new AppError(422, "INVALID_SCHEDULE_INPUT", "A schedule cannot contain a completion date or work order reference.");
+    }
+    const schedule = await servicePrisma.maintenanceSchedule.create({
+      data: {
+        vehicleId: input.vehicleId,
+        createdByUserId: actor.id,
+        title: input.title,
+        nextDueAt: input.dueDate ? new Date(input.dueDate) : null,
+        nextDueMileageKm: input.mileageKm
+      }
+    });
+    await servicePrisma.auditLog.create({
+      data: {
+        actorUserId: actor.id,
+        organizationId: workshop?.organizationId,
+        vehicleId: input.vehicleId,
+        action: "CREATE",
+        entityType: "MaintenanceSchedule",
+        entityId: schedule.id,
+        requestId: response.locals.requestId as string | undefined,
+        metadata: { status: schedule.status, hasDueDate: Boolean(schedule.nextDueAt) }
+      }
+    });
+    response.status(201).json({ success: true, data: serializeSchedule(schedule) });
+    return;
+  }
+
+  if (input.dueDate) {
+    throw new AppError(422, "DUE_DATE_REQUIRES_SCHEDULE", "Use SCHEDULED status to register a future maintenance date.");
+  }
+  const recordSource: RecordSource = workshop ? "WORKSHOP_RECORDED" : "OWNER_DECLARED";
+  const record = await trustService.createMaintenance(input.vehicleId, actor, {
+    title: input.title,
+    description: input.description,
+    performedAt: input.completedAt ? new Date(input.completedAt) : undefined,
+    mileageKm: input.mileageKm,
+    workOrderId: input.workOrderId,
+    workshopId: workshop?.workshopId,
+    organizationId: workshop?.organizationId,
+    recordSource,
+    evidenceIds: [],
+    parts: [],
+    status: status === "COMPLETED" ? "IN_PROGRESS" : status
+  }, response.locals.requestId as string | undefined);
+
+  const saved = status === "COMPLETED"
+    ? await trustService.finalizeMaintenance(record.id, actor, response.locals.requestId as string | undefined)
+    : record;
+  response.status(201).json({ success: true, data: serializeRecord(saved) });
+});
+
+export const getMaintenance: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const { id } = maintenanceIdSchema.parse(request.params);
+  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id } });
+  if (record) {
+    await vehicleService.accessFor(record.vehicleId, actor);
+    response.status(200).json({ success: true, data: serializeRecord(record) });
+    return;
+  }
+  const schedule = await servicePrisma.maintenanceSchedule.findUnique({ where: { id } });
+  if (!schedule) throw new AppError(404, "MAINTENANCE_NOT_FOUND", "The requested maintenance does not exist.");
+  await vehicleService.accessFor(schedule.vehicleId, actor);
+  response.status(200).json({ success: true, data: serializeSchedule(schedule) });
+});
+
+export const updateMaintenance: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const { id } = maintenanceIdSchema.parse(request.params);
+  const input = updateMaintenanceSchema.parse(request.body);
+  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id }, select: { id: true } });
+  if (record) {
+    await trustService.denyMaintenanceMutation(id, actor, "UPDATE", response.locals.requestId as string | undefined);
+  }
+
+  const schedule = await servicePrisma.maintenanceSchedule.findUnique({ where: { id } });
+  if (!schedule) throw new AppError(404, "MAINTENANCE_NOT_FOUND", "The requested maintenance does not exist.");
+  await requireVehicleServiceAccess(schedule.vehicleId, actor);
+  if (schedule.createdByUserId !== actor.id && actor.role !== "SUPER_ADMIN") {
+    throw new AppError(403, "FORBIDDEN", "Only the schedule author or a super administrator may edit this schedule.");
+  }
+  if (input.status === "CANCELLED") {
+    throw new AppError(422, "SCHEDULE_CANNOT_BE_CANCELLED", "Schedules are retained; set IN_PROGRESS to pause a schedule instead.");
+  }
+
+  const data = {
+    ...(input.title !== undefined ? { title: input.title } : {}),
+    ...(input.dueDate !== undefined ? { nextDueAt: new Date(input.dueDate) } : {}),
+    ...(input.mileageKm !== undefined ? { nextDueMileageKm: input.mileageKm } : {}),
+    ...(input.status !== undefined ? { status: input.status === "SCHEDULED" ? "ACTIVE" as const : input.status === "IN_PROGRESS" ? "PAUSED" as const : "COMPLETED" as const } : {})
+  };
+  if (Object.keys(data).length === 0) throw new AppError(422, "EMPTY_UPDATE", "At least one schedule field must be supplied.");
+
+  const updated = await servicePrisma.$transaction(async (transaction) => {
+    const result = await transaction.maintenanceSchedule.updateMany({
+      where: { id, updatedAt: schedule.updatedAt, createdByUserId: schedule.createdByUserId },
+      data
+    });
+    if (result.count !== 1) throw new AppError(409, "SCHEDULE_CHANGED", "The schedule changed during this request. Reload it and retry.");
+    const current = await transaction.maintenanceSchedule.findUniqueOrThrow({ where: { id } });
+    await transaction.auditLog.create({
+      data: {
+        actorUserId: actor.id,
+        vehicleId: schedule.vehicleId,
+        action: "UPDATE",
+        entityType: "MaintenanceSchedule",
+        entityId: id,
+        requestId: response.locals.requestId as string | undefined,
+        metadata: { changedFields: Object.keys(data), status: current.status }
+      }
+    });
+    return current;
+  });
+
+  response.status(200).json({ success: true, data: serializeSchedule(updated) });
+});
+
+export const deleteMaintenance: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const { id } = maintenanceIdSchema.parse(request.params);
+  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id }, select: { id: true } });
+  if (record) {
+    await trustService.denyMaintenanceMutation(id, actor, "DELETE", response.locals.requestId as string | undefined);
+  }
+
+  const schedule = await servicePrisma.maintenanceSchedule.findUnique({ where: { id } });
+  if (!schedule) throw new AppError(404, "MAINTENANCE_NOT_FOUND", "The requested maintenance does not exist.");
+  await requireVehicleServiceAccess(schedule.vehicleId, actor);
+  await servicePrisma.auditLog.create({
+    data: {
+      actorUserId: actor.id,
+      vehicleId: schedule.vehicleId,
+      action: "DELETE",
+      entityType: "MaintenanceSchedule",
+      entityId: schedule.id,
+      requestId: response.locals.requestId as string | undefined,
+      metadata: { outcome: "DENIED_APPEND_ONLY" }
+    }
+  });
+  throw new AppError(409, "SCHEDULE_NOT_DELETABLE", "Maintenance schedules are retained. Pause or complete the schedule instead of deleting it.");
+});

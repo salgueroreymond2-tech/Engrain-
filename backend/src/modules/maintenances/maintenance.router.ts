@@ -20,32 +20,32 @@ router.use(authenticate);
 
 router.get(
   "/",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(listMaintenancesQuerySchema, "query"),
   listMaintenances
 );
 router.post(
   "/",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(createMaintenanceSchema),
   createMaintenance
 );
 router.get(
   "/:id",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(maintenanceIdSchema, "params"),
   getMaintenance
 );
 router.patch(
   "/:id",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(maintenanceIdSchema, "params"),
   validate(updateMaintenanceSchema),
   updateMaintenance
 );
 router.delete(
   "/:id",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(maintenanceIdSchema, "params"),
   deleteMaintenance
 );

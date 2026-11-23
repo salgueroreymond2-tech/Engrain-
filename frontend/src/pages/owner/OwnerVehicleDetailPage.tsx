@@ -22,6 +22,8 @@ import { PageLoading } from '../../components/ui/Loading';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { MOCK_PASSPORT } from '../../services/mockAdapters';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryCoveragePanel';
+import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/VehicleInstitutionalStudyPanel';
 
 export const OwnerVehicleDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -93,6 +95,8 @@ export const OwnerVehicleDetailPage: React.FC = () => {
         </div>
       )}
 
+      <VehicleInstitutionalStudyPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} />
+
       {/* Tabs View */}
       <Tabs defaultValue="timeline">
         <TabsList>
@@ -107,8 +111,8 @@ export const OwnerVehicleDetailPage: React.FC = () => {
             <Card className="md:col-span-2 space-y-4">
               <CardHeader>
                 <CardTitle className="text-base">Historial Cronológico de Intervenciones</CardTitle>
-                <Badge variant="success" size="sm">
-                  {maintenances.length > 0 ? `${maintenances.length} REGISTROS REALES` : 'VERIFICADO'}
+                <Badge variant={maintenances.length > 0 ? 'info' : 'outline'} size="sm">
+                  {maintenances.length > 0 ? `${maintenances.length} REGISTROS` : 'SIN REGISTROS'}
                 </Badge>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -157,7 +161,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
                             <Badge variant="outline" size="sm">Demo</Badge>
                           </div>
                           <p className="text-xs text-graphite-400 mt-0.5">
-                            {rec.source} • <span className="font-mono text-platinum">{rec.mileageKm.toLocaleString()} km</span>
+                            {rec.source}{rec.mileageKm != null ? <> · <span className="font-mono text-platinum">{rec.mileageKm.toLocaleString()} km</span></> : null}
                           </p>
                           {rec.notes && <p className="text-xs text-graphite-400 mt-1">{rec.notes}</p>}
                         </div>
@@ -255,6 +259,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
           </Card>
         </TabsContent>
       </Tabs>
+      <HistoryCoveragePanel vehicleId={id} allowManage={!isDemo} isDemo={isDemo} />
     </div>
   );
 };

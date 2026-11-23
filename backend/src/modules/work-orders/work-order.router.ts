@@ -18,32 +18,31 @@ import {
 const router = Router();
 router.use(authenticate);
 
-// List work orders (owner or workshop member)
+// List only work orders within the caller's vehicle or workshop access scope.
 router.get(
   "/",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(listWorkOrdersQuerySchema, "query"),
   listWorkOrders
 );
 
-// Create work order (technician or workshop admin)
 router.post(
   "/",
-  authorize("TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(createWorkOrderSchema),
   createWorkOrder
 );
 
 router.get(
   "/:id",
-  authorize("OWNER", "TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(workOrderIdSchema, "params"),
   getWorkOrder
 );
 
 router.patch(
   "/:id",
-  authorize("TECHNICIAN", "WORKSHOP_ADMIN"),
+  authorize("MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(workOrderIdSchema, "params"),
   validate(updateWorkOrderSchema),
   updateWorkOrder

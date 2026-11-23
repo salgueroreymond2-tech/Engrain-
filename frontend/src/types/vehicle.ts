@@ -1,15 +1,30 @@
 export type VehicleStatus = 'ACTIVE' | 'ARCHIVED' | 'TRANSFER_PENDING';
-export type DataSource = 'MANUAL' | 'OBD2' | 'WORKSHOP' | 'AGENCY' | 'IMPORTED';
+export type DataSource = 'MANUAL' | 'OBD2' | 'WORKSHOP' | 'DEALERSHIP' | 'IMPORTED';
+
+export interface VehicleCatalogPhoto {
+  url: string;
+  sourceUrl: string;
+  author: string;
+  license: string;
+  licenseUrl: string;
+}
 
 export interface Vehicle {
   id: string;
-  ownerId: string;
+  ownerId?: string;
   vin: string;
-  plate: string;
+  plate?: string | null;
   make: string;
   model: string;
   year: number;
   mileageKm: number;
+  exteriorColor?: string | null;
+  hasPhoto?: boolean;
+  photoUploadedAt?: string | null;
+  photoDataUrl?: string;
+  catalogPhoto?: VehicleCatalogPhoto;
+  catalogModelYearId?: string | null;
+  catalogTrimId?: string | null;
   status: VehicleStatus;
   dataSource: DataSource;
   createdAt: string;
@@ -18,11 +33,14 @@ export interface Vehicle {
 
 export interface CreateVehicleInput {
   vin: string;
-  plate: string;
+  plate?: string;
   make: string;
   model: string;
   year: number;
   mileageKm: number;
+  exteriorColor?: string;
+  catalogModelYearId?: string;
+  catalogTrimId?: string;
   dataSource?: DataSource;
 }
 
@@ -33,4 +51,5 @@ export interface UpdateVehicleInput {
   year?: number;
   mileageKm?: number;
   dataSource?: DataSource;
+  exteriorColor?: string;
 }

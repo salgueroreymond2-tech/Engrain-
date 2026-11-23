@@ -1,3 +1,5 @@
+import type { HistoryCoverageResult } from './history-coverage';
+
 export type PassportVisibility = 'PRIVATE' | 'SHAREABLE' | 'PUBLIC';
 export type PassportStatus = 'ACTIVE' | 'REVOKED';
 
@@ -6,7 +8,7 @@ export interface PassportRecord {
   type: 'MAINTENANCE' | 'DIAGNOSTIC' | 'WORK_ORDER' | 'INSPECTION';
   title: string;
   source: string;
-  mileageKm: number;
+  mileageKm?: number;
   verified: boolean;
   notes?: string;
 }
@@ -18,13 +20,13 @@ export interface PassportSnapshot {
     make: string;
     model: string;
     year: number;
-    mileageKm: number;
+    mileageKm?: number;
   };
   metrics: {
-    trustScore: number; // 0-100
+    trustScore?: number;
     totalInterventions: number;
-    activeAlertsCount: number;
-    verifiedMileage: boolean;
+    activeAlertsCount?: number;
+    verifiedMileage?: boolean;
     lastInspectionDate?: string;
   };
   records: PassportRecord[];
@@ -39,6 +41,7 @@ export interface Passport {
   status: PassportStatus;
   expiresAt?: string;
   snapshot: PassportSnapshot;
+  historyCoverage?: HistoryCoverageResult;
   createdAt: string;
   updatedAt: string;
   _isDemo?: boolean;

@@ -1,5 +1,7 @@
 # ENGRAIN — Progreso del Frontend (Etapa B6)
 
+> Actualización 2026-11-22: ver [`docs/FRONTEND_PROGRESS.md`](../docs/FRONTEND_PROGRESS.md) para el rediseño Automotive Premium Dark, registro persistente, fotos privadas y correcciones del pasaporte/QR. La fecha de corte histórica de B6 que sigue abajo describe una etapa anterior.
+
 **Estado general de la Etapa B6**: ✅ **COMPLETADA SATISFACTORIAMENTE**  
 **Fecha de corte**: 21 de noviembre de 2026  
 **Entrega de hackathon**: Domingo 22 de noviembre de 2026  

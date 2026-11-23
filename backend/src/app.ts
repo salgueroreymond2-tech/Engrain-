@@ -18,9 +18,10 @@ app.use(
     origin: env.CORS_ORIGINS,
     credentials: true,
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id"]
+    allowedHeaders: ["Authorization", "Content-Type", "X-Request-Id", "X-Evidence-Filename", "X-Evidence-Mime-Type", "X-Evidence-Type", "X-Vehicle-Photo-Filename", "X-Vehicle-Photo-Mime-Type"]
   })
 );
+app.use("/api/v1/catalog/admin/imports", express.json({ limit: "6mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
 app.use(requestId);

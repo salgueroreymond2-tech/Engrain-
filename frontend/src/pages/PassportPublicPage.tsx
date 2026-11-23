@@ -22,6 +22,7 @@ import { Button } from '../components/ui/Button';
 import { PageLoading } from '../components/ui/Loading';
 import { ErrorState } from '../components/ui/ErrorState';
 import { BrandLogo } from '../components/layout/BrandLogo';
+import { HistoryCoveragePanel } from '../components/history-coverage/HistoryCoveragePanel';
 
 export const PassportPublicPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -167,7 +168,7 @@ export const PassportPublicPage: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black font-display text-white">
-                  Pasaporte Vehicular Verificado
+                  Pasaporte vehicular compartido
                 </h1>
                 <Badge variant="success" size="sm" dot>ACTIVO</Badge>
                 {isDemo && (
@@ -179,12 +180,7 @@ export const PassportPublicPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <div className="text-left sm:text-right">
-            <span className="text-[10px] font-mono uppercase text-graphite-400">Score de Integridad</span>
-            <div className="text-3xl font-black font-display text-trust">
-              {metrics.trustScore}<span className="text-sm text-graphite-400">/100</span>
-            </div>
-          </div>
+          <div className="text-left sm:text-right text-xs text-graphite-300">Consulta autorizada · {passport.expiresAt ? `vence ${new Date(passport.expiresAt).toLocaleDateString('es-CR')}` : 'enlace activo'}</div>
         </div>
 
         {/* Demo Notice Banner if demo mode */}
@@ -213,10 +209,10 @@ export const PassportPublicPage: React.FC = () => {
             <CardContent>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2">
                 <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
-                  <span className="text-[10px] font-mono text-graphite-400 uppercase">Kilometraje Certificado</span>
+                  <span className="text-[10px] font-mono text-graphite-400 uppercase">Kilometraje registrado</span>
                   <p className="text-lg font-bold text-platinum mt-1 flex items-center gap-1.5">
                     <Gauge className="w-4 h-4 text-brand" />
-                    {vehicle.mileageKm.toLocaleString()} km
+                    {vehicle.mileageKm != null ? `${vehicle.mileageKm.toLocaleString()} km` : 'No compartido'}
                   </p>
                 </div>
 
@@ -226,45 +222,24 @@ export const PassportPublicPage: React.FC = () => {
                     {vehicle.vin}
                   </p>
                 </div>
-
-                <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
-                  <span className="text-[10px] font-mono text-graphite-400 uppercase">Validación Odómetro</span>
-                  <p className="text-xs font-bold text-trust mt-1 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Sin anomalías
-                  </p>
-                </div>
               </div>
             </CardContent>
           </Card>
-
-          {/* Card 2: Transparency Indicators */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Garantía de Integridad</CardTitle>
+              <CardTitle className="text-base">Datos del expediente</CardTitle>
               <Lock className="w-4 h-4 text-trust" />
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-graphite-400">Total Intervenciones:</span>
-                <span className="font-bold text-platinum">{metrics.totalInterventions} registradas</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-graphite-400">Alertas Activas:</span>
-                <span className="font-bold text-trust">{metrics.activeAlertsCount} críticas</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-graphite-400">Último Diagnóstico:</span>
-                <span className="font-mono text-platinum">Nov 2026</span>
-              </div>
-              <div className="pt-3 border-t border-graphite-700/50 text-[11px] text-graphite-400">
-                Este expediente no expone datos personales ni de titularidad previa, respetando la normativa de privacidad.
-              </div>
+              <div className="flex items-center justify-between gap-3 text-xs"><span className="text-graphite-400">Eventos en secciones compartidas:</span><span className="font-bold text-platinum">{metrics.totalInterventions}</span></div>
+              <div className="flex items-center justify-between gap-3 text-xs"><span className="text-graphite-400">Inconsistencias detectadas:</span><span className="font-bold text-platinum">{passport.historyCoverage ? metrics.activeAlertsCount : 'No evaluadas'}</span></div>
+              <div className="flex items-center justify-between gap-3 text-xs"><span className="text-graphite-400">Primer registro conocido:</span><span className="font-mono text-platinum">{passport.historyCoverage?.metrics.firstKnownRecordAt ? new Date(passport.historyCoverage.metrics.firstKnownRecordAt).toLocaleDateString('es-CR') : 'No disponible'}</span></div>
+              <div className="border-t border-graphite-700/50 pt-3 text-[11px] text-graphite-400">Esta vista refleja solo la información compartida. No es una certificación mecánica ni legal.</div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Chronological Event Timeline */}
+        <HistoryCoveragePanel coverage={passport.historyCoverage} />
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold font-display text-white flex items-center gap-2">
@@ -272,15 +247,13 @@ export const PassportPublicPage: React.FC = () => {
               Línea de Tiempo y Expediente de Servicio
             </h2>
             <span className="text-xs text-graphite-400 font-mono">
-              {records.length} EVENTOS CERTIFICADOS
+              {records.length} EVENTOS REGISTRADOS
             </span>
           </div>
 
           <div className="space-y-3">
             {records.length === 0 ? (
-              <div className="p-8 text-center text-xs text-graphite-400 bg-carbon-900 border border-graphite-700/60 rounded-xl">
-                Aún no hay intervenciones de mantenimiento registradas para este vehículo.
-              </div>
+              <div className="p-8 text-center text-xs text-graphite-400 bg-carbon-900 border border-graphite-700/60 rounded-xl">No hay eventos en las secciones compartidas. La ausencia de registros aquí no demuestra que no hayan ocurrido.</div>
             ) : (
               records.map((rec, index) => {
                 const icons = {
@@ -304,13 +277,11 @@ export const PassportPublicPage: React.FC = () => {
                           <p className="text-sm font-bold text-platinum">{rec.title}</p>
                           {rec.verified && (
                             <Badge variant="success" size="sm" className="text-[10px] py-0">
-                              CERTIFICADO
+                              REVISIÓN INDEPENDIENTE REGISTRADA
                             </Badge>
                           )}
                         </div>
-                        <p className="text-xs text-graphite-400">
-                          {rec.source} • <span className="font-mono text-platinum">{rec.mileageKm.toLocaleString()} km</span>
-                        </p>
+                        <p className="text-xs text-graphite-400">{rec.source}{rec.mileageKm != null ? <> · <span className="font-mono text-platinum">{rec.mileageKm.toLocaleString()} km</span></> : null}</p>
                         {rec.notes && <p className="text-xs text-graphite-300 pt-1">{rec.notes}</p>}
                       </div>
                     </div>

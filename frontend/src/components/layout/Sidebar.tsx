@@ -9,7 +9,6 @@ import {
   Settings,
   Shield,
   Layers,
-  Sparkles,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +17,7 @@ import { BrandLogo } from './BrandLogo';
 import { useAuth } from '../../hooks/useAuth';
 import { Badge } from '../ui/Badge';
 import { cn } from '../../lib/cn';
+import { isExplicitDemoMode } from '../../lib/demo-mode';
 
 export interface NavItem {
   label: string;
@@ -40,11 +40,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   className,
 }) => {
   const { user, logout } = useAuth();
+  const demoMode = isExplicitDemoMode();
 
   const workshopNav: NavItem[] = [
     { label: 'Visión General', path: '/workshop', icon: <Layers className="w-4 h-4" /> },
     { label: 'Vehículos en Taller', path: '/workshop/vehicles', icon: <Car className="w-4 h-4" /> },
-    { label: 'Órdenes de Trabajo', path: '/workshop/work-orders', icon: <FileText className="w-4 h-4" />, badge: '3 Activas' },
+    { label: 'Órdenes de Trabajo', path: '/workshop/work-orders', icon: <FileText className="w-4 h-4" /> },
     { label: 'Mantenimientos', path: '/workshop/maintenance', icon: <Calendar className="w-4 h-4" /> },
     { label: 'Diagnósticos OBD2', path: '/workshop/diagnostics', icon: <Activity className="w-4 h-4" /> },
     { label: 'Configuración Taller', path: '/workshop/settings', icon: <Settings className="w-4 h-4" /> },
@@ -54,7 +55,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { label: 'Mi Cochera', path: '/owner', icon: <Layers className="w-4 h-4" /> },
     { label: 'Mis Vehículos', path: '/owner/garage', icon: <Car className="w-4 h-4" /> },
     { label: 'Mantenimientos', path: '/owner/maintenance', icon: <Wrench className="w-4 h-4" /> },
-    { label: 'Diagnósticos OBD2', path: '/owner/diagnostics', icon: <Activity className="w-4 h-4" />, badge: 'Connect' },
+    { label: 'Diagnósticos OBD2', path: '/owner/diagnostics', icon: <Activity className="w-4 h-4" /> },
     { label: 'Pasaporte Digital', path: '/owner/passport', icon: <Shield className="w-4 h-4" /> },
   ];
 
@@ -134,26 +135,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </NavLink>
         ))}
 
-        {/* AI Assistant teaser link */}
-        <div className="pt-4 mt-4 border-t border-graphite-700/40">
-          <div
-            className={cn(
-              'flex items-center gap-2.5 p-3 rounded-xl bg-gradient-to-r from-brand/10 via-graphite-800/40 to-carbon border border-brand/20',
-              isCollapsed && 'justify-center p-2'
-            )}
-          >
-            <Sparkles className="w-4 h-4 text-brand shrink-0 animate-pulse" />
-            {!isCollapsed && (
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-bold text-platinum flex items-center gap-1">
-                  ENGRAIN AI
-                  <span className="text-[9px] bg-brand text-white px-1 rounded uppercase">MVP</span>
-                </p>
-                <p className="text-[10px] text-graphite-400 truncate">Asistente y diagnóstico OBD2</p>
-              </div>
-            )}
-          </div>
-        </div>
       </nav>
 
       {/* User profile & Logout footer */}
@@ -162,9 +143,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-platinum truncate">
-                {user?.name || (type === 'workshop' ? 'Taller Precisión' : 'Propietario Demo')}
+                {user?.name || (demoMode ? 'Cuenta de demostración' : 'Cuenta Engrain')}
               </p>
-              <p className="text-[10px] text-graphite-400 truncate">{user?.email || 'demo@engrain.io'}</p>
+              <p className="text-[10px] text-graphite-400 truncate">{user?.email || (demoMode ? 'Datos locales de demostración' : 'Sesión activa')}</p>
             </div>
           )}
           <button

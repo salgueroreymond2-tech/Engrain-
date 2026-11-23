@@ -4,7 +4,21 @@ import { MOCK_WORK_ORDERS } from './mockAdapters';
 import { isExplicitDemoMode } from '../lib/demo-mode';
 
 // In-memory store for interactive demo mutations
-let localWorkOrders = [...MOCK_WORK_ORDERS];
+// In-memory store for interactive demo mutations
+// Load persisted demo work orders from localStorage if available
+let localWorkOrders: WorkOrder[] = (() => {
+  if (typeof window !== 'undefined') {
+    const stored = localStorage.getItem('engrain_demo_workorders');
+    if (stored) {
+      try {
+        return JSON.parse(stored) as WorkOrder[];
+      } catch {
+        // ignore parse errors
+      }
+    }
+  }
+  return [...MOCK_WORK_ORDERS];
+})();
 
 export const workOrderService = {
   async getWorkOrders(filters?: { vehicleId?: string; workshopId?: string; status?: string }): Promise<WorkOrder[]> {

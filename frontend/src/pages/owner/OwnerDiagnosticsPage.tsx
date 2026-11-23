@@ -1,119 +1,72 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle2, AlertTriangle, Cpu, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Car, Cpu, Info, Radio } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
-import { diagnosticService } from '../../services/diagnosticService';
-import { Diagnostic } from '../../types/diagnostic';
+import { Select } from '../../components/ui/Select';
 import { PageLoading } from '../../components/ui/Loading';
-import { useToast } from '../../hooks/useToast';
+import { diagnosticService } from '../../services/diagnosticService';
+import { vehicleService } from '../../services/vehicleService';
+import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { Diagnostic } from '../../types/diagnostic';
+import { Vehicle } from '../../types/vehicle';
+import { JevSimulationPanel } from '../../components/ai/JevSimulationPanel';
 
 export const OwnerDiagnosticsPage: React.FC = () => {
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
-  const { success } = useToast();
+  const [pageError, setPageError] = useState('');
+  const isDemo = isExplicitDemoMode();
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
-        const data = await diagnosticService.getDiagnostics();
-        setDiagnostics(data);
-      } catch (err) {
-        console.error('Error fetching diagnostics', err);
+        const availableVehicles = await vehicleService.getVehicles();
+        if (!active) return;
+        setVehicles(availableVehicles);
+        const firstVehicleId = availableVehicles[0]?.id ?? '';
+        setSelectedVehicleId(firstVehicleId);
+        if (firstVehicleId) setDiagnostics(await diagnosticService.getDiagnostics(firstVehicleId));
+      } catch (cause) {
+        if (active) setPageError(cause instanceof Error ? cause.message : 'No se pudieron cargar los diagnósticos.');
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
-    load();
+    void load();
+    return () => { active = false; };
   }, []);
 
-  const handleSimulateSync = () => {
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-      success('Sincronización completada', 'Adaptador OBD2 en línea y datos actualizados.');
-    }, 1200);
+  const handleVehicleChange = async (vehicleId: string) => {
+    setSelectedVehicleId(vehicleId);
+    setDiagnostics([]);
+    setPageError('');
+    try { setDiagnostics(await diagnosticService.getDiagnostics(vehicleId)); }
+    catch (cause) { setPageError(cause instanceof Error ? cause.message : 'No se pudo consultar el historial del vehículo.'); }
   };
+
+  if (isLoading) return <PageLoading message="Cargando historial de diagnósticos..." />;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Diagnósticos OBD2 y Salud Electrónica"
-        description="Lectura telemática del estado de los sensores de tu vehículo e historial de fallas."
-        actions={
-          <Button
-            size="sm"
-            variant="primary"
-            isLoading={isScanning}
-            onClick={handleSimulateSync}
-            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-          >
-            Sincronizar Adaptador OBD2
-          </Button>
-        }
-      />
+      <PageHeader title="Diagnósticos del vehículo" description="Consulta lecturas electrónicas y códigos registrados. La ausencia de datos no confirma que el vehículo esté libre de fallas." actions={<Badge variant="outline" size="sm"><Radio className="mr-1.5 h-3.5 w-3.5" /> Sin adaptador físico</Badge>} />
+      {isDemo && <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning"><Info className="mt-0.5 h-4 w-4 shrink-0" /><p>Modo demostración: los diagnósticos de ejemplo son simulados y no son lecturas de un vehículo conectado.</p></div>}
+      {pageError && <div role="alert" className="rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">{pageError}</div>}
 
-      {isLoading ? (
-        <PageLoading message="Sincronizando con sensor vehicular..." />
-      ) : (
-        <div className="space-y-6">
-          {/* Health summary card */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-trust/15 via-graphite-800 to-carbon border border-trust/40 flex items-center justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-trust text-white flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Estado General: Excelente</h3>
-                <p className="text-xs text-graphite-300">
-                  Luz Check Engine: <span className="text-trust font-bold">Apagada</span> • Todos los monitores de emisiones aprobados.
-                </p>
-              </div>
-            </div>
-            <Badge variant="success" size="md">0 FALLAS CRÍTICAS</Badge>
-          </div>
-
-          {diagnostics.map((diag) => (
-            <Card key={diag.id}>
-              <CardHeader>
-                <div className="flex items-center gap-2.5">
-                  <Cpu className="w-4 h-4 text-blue-400" />
-                  <CardTitle className="text-base">Reporte de Escaneo {diag.id}</CardTitle>
-                </div>
-                <Badge variant="info" size="sm">{diag.source}</Badge>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {diag.dtcs.length > 0 ? (
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-graphite-400">
-                      Códigos de Advertencia
-                    </p>
-                    {diag.dtcs.map((dtc) => (
-                      <div
-                        key={dtc.code}
-                        className="p-3 rounded-xl bg-carbon border border-brand/40 flex items-center justify-between"
-                      >
-                        <div className="flex items-center gap-2">
-                          <AlertTriangle className="w-4 h-4 text-brand" />
-                          <span className="font-mono text-sm font-bold text-brand">{dtc.code}</span>
-                          <span className="text-xs text-graphite-300">— {dtc.description}</span>
-                        </div>
-                        <Badge variant="warning" size="sm">{dtc.status}</Badge>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-trust flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> Sin códigos de error registrados.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+      {vehicles.length === 0 ? <Card><CardContent className="py-10 text-center"><Car className="mx-auto mb-3 h-8 w-8 text-graphite-400" /><p className="font-semibold">No hay vehículos disponibles.</p><p className="mt-1 text-sm text-graphite-400">Registra un vehículo para consultar su historial electrónico.</p></CardContent></Card> : <>
+        {vehicles.length > 1 && <Card><CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><p className="font-semibold">Vehículo consultado</p><div className="w-full sm:w-80"><Select value={selectedVehicleId} onChange={(event) => void handleVehicleChange(event.target.value)} options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.year} ${vehicle.make} ${vehicle.model}${vehicle.plate ? ` · ${vehicle.plate}` : ''}` }))} /></div></CardContent></Card>}
+        {diagnostics.length === 0 ? <Card><CardContent className="py-10 text-center"><Cpu className="mx-auto mb-3 h-8 w-8 text-graphite-400" /><p className="font-semibold">No hay lecturas documentadas para este vehículo.</p><p className="mt-1 text-sm text-graphite-400">El historial vacío no es una inspección ni un resultado sin fallas. La conexión física OBD2 no está habilitada en esta versión.</p></CardContent></Card> : diagnostics.map((diagnostic) => <Card key={diagnostic.id}>
+          <CardHeader><div className="flex items-center gap-2.5"><Cpu className="h-4 w-4 text-brand" /><CardTitle className="text-base">Lectura del {new Date(diagnostic.scannedAt ?? diagnostic.performedAt ?? diagnostic.createdAt).toLocaleString('es-CR')}</CardTitle></div><Badge variant={diagnostic.isSimulated ? 'warning' : 'info'} size="sm">{diagnostic.isSimulated ? 'SIMULADO' : diagnostic.recordSource ?? diagnostic.source}</Badge></CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-3 text-xs text-graphite-400"><span>Estado: {diagnostic.status}</span>{diagnostic.mileageKm != null && <span>{diagnostic.mileageKm.toLocaleString('es-CR')} km</span>}<span>{diagnostic.physicalConnectionVerified ? 'Conexión física registrada' : 'Hardware no verificado'}</span></div>
+            {diagnostic.dtcs.length ? diagnostic.dtcs.map((dtc) => <div key={dtc.code} className="rounded-xl border border-warning/25 bg-warning/5 p-3"><div className="flex flex-wrap items-center gap-2"><AlertTriangle className="h-4 w-4 text-warning" /><span className="font-mono font-bold text-brand">{dtc.code}</span><Badge variant="warning" size="sm">{dtc.severity ?? 'Prioridad no disponible'}</Badge><Badge variant="outline" size="sm">{dtc.status}</Badge></div><p className="mt-2 text-sm text-graphite-300">{dtc.description}</p></div>) : <p className="rounded-lg border border-graphite-700 p-3 text-sm text-graphite-400">Esta lectura no contiene códigos de falla registrados; no es una certificación de que el vehículo esté libre de fallas.</p>}
+          </CardContent>
+        </Card>)}
+      </>}
+      <JevSimulationPanel isDemo={isDemo} />
     </div>
   );
 };

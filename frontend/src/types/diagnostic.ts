@@ -18,6 +18,12 @@ export interface Diagnostic {
   dtcs: DtcItem[];
   payload?: Record<string, unknown>;
   performedAt?: string;
+  scannedAt?: string;
+  recordSource?: string;
+  providerKey?: string;
+  isSimulated?: boolean;
+  physicalConnectionVerified?: boolean;
+  measurements?: Array<{ metric: string; label?: string; rawValue?: string; normalizedValue?: number; unit?: string; capturedAt?: string }>;
   createdAt: string;
   updatedAt: string;
 }

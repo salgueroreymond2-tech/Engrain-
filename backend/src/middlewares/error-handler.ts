@@ -18,6 +18,17 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
     if (error.code === "P2025") {
       normalized = new AppError(404, "RESOURCE_NOT_FOUND", "The requested resource does not exist.");
     }
+    if (error.code === "P2024") {
+      normalized = new AppError(503, "DATABASE_UNAVAILABLE", "La base de datos de Engrain no está disponible. Verifica la conexión con Supabase e intenta de nuevo.");
+    }
+  }
+
+  if (!normalized && error?.name === "PrismaClientInitializationError") {
+    normalized = new AppError(503, "DATABASE_UNAVAILABLE", "La base de datos de Engrain no está disponible. Verifica que el proyecto Supabase esté activo y vuelve a intentar.");
+  }
+
+  if (!normalized && (error?.status === 413 || error?.statusCode === 413 || error?.type === "entity.too.large")) {
+    normalized = new AppError(413, "PAYLOAD_TOO_LARGE", "The request body exceeds the allowed size limit.");
   }
 
   if (!normalized) {

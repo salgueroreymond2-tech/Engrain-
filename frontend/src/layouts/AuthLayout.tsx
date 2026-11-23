@@ -11,7 +11,7 @@ export const AuthLayout: React.FC = () => {
         {/* Subtle decorative background grid */}
         <div className="absolute inset-0 bg-[radial-gradient(#242830_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
 
-        {/* Ambient Orange Glow */}
+        {/* Ambient brand glow */}
         <div className="absolute top-1/3 left-1/4 w-96 h-96 bg-brand/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10">
@@ -53,7 +53,7 @@ export const AuthLayout: React.FC = () => {
         {/* Bottom security assurance */}
         <div className="relative z-10 flex items-center justify-between text-xs text-graphite-400 pt-6 border-t border-graphite-800">
           <span className="flex items-center gap-1.5 text-trust">
-            <Shield className="w-4 h-4" /> Encriptación AES & API REST v1
+            <Shield className="w-4 h-4" /> Conexión protegida ENGRAIN
           </span>
           <span className="font-mono text-[11px]">ENGRAIN PROTOCOL © 2026</span>
         </div>
