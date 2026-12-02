@@ -46,12 +46,12 @@ jobs:
           npm ci --prefix frontend
       - name: Validar esquema Prisma y generar cliente
         run: |
-          npm --prefix backend exec -- prisma validate
+          (cd backend && npx prisma validate)
           npm --prefix backend run prisma:generate
       - name: Aplicar migraciones a base efímera de CI
         run: |
           npm --prefix backend run prisma:deploy
-          npm --prefix backend exec -- prisma migrate status
+          (cd backend && npx prisma migrate status)
       - name: Comprobar tipos y compilar
         run: |
           npm --prefix backend run build
@@ -75,6 +75,9 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
