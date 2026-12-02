@@ -1,7 +1,10 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
 description = "UUID fijo de idempotencia usado exclusivamente como dato de prueba"
 condition = "AND"
 regexTarget = "line"
