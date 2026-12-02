@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "UUID fijo de idempotencia usado exclusivamente como dato de prueba"
+condition = "AND"
+regexes = ['''^c92da981-55cb-4cc1-8d91-e74b1c04c3ac$''']
+paths = [
+  '''^backend/src/modules/work-orders/work-order\.controller\.test\.ts$''',
+  '''^frontend/src/pages/workshop/WorkshopAiHubPage\.test\.tsx$''',
+]
