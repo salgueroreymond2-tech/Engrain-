@@ -10,6 +10,8 @@ Una respuesta correcta tiene `{ "success": true, "data": { ... } }`. Un error ti
 
 Salvo donde se indique **público**, las rutas requieren `Authorization: Bearer <accessToken>`. El token está ligado a una sesión activa; revocar la sesión invalida sus access tokens. Las rutas `/auth/register`, `/auth/login` y `/auth/refresh` aceptan como máximo 10 intentos por IP y ruta cada 15 minutos por defecto (`429 RATE_LIMITED`).
 
+Por protección de privacidad, RAG y chat de agentes con texto libre responden actualmente con evidencia local; el adaptador histórico compatible también usa su alternativa local. Jev real queda bloqueado mientras no exista minimización verificable del reporte: en modo `real` devuelve `UNAVAILABLE`, y en `auto` aplica demo sólo si se autorizó. La verificación estructurada de consistencia y Clef conservan sus adaptadores con contexto limitado; no se presupone que un servicio externo esté configurado o disponible.
+
 | Código | Significado |
 | --- | --- |
 | `401` | Token, credencial o sesión inválidos (`INVALID_TOKEN`, `SESSION_REVOKED`). |
@@ -28,10 +30,11 @@ Salvo donde se indique **público**, las rutas requieren `Authorization: Bearer 
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128) | `201`, `409`, `422`, `429` |
+| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (mínimo 8 caracteres y máximo 72 bytes UTF-8) | `201`, `409`, `422`, `429` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |
+| `POST /auth/logout` | Sesión activa | — | `204`, `401` |
 | `GET /auth/sessions` | Sesión activa | — | `200`, `401` |
 | `DELETE /auth/sessions/:id` | Dueño de sesión | CUID `id` | `204`, `401`, `404` |
 
@@ -76,6 +79,8 @@ Crear una organización incorpora al solicitante como `WORKSHOP_ADMIN` o `DEALER
 
 ### Color, catálogo y fotografía privada
 
+`POST /api/v1/vehicles` requiere al menos una placa o un VIN; el VIN ausente se guarda como `null` y no implica una consulta institucional ni verificación de propiedad. El propietario o alguien con permiso `MANAGE` puede añadir una sola vez un VIN válido mediante `PATCH /vehicles/:id`; uno ya registrado no se reemplaza por esa ruta. La unicidad se mantiene para los VIN presentes. La placa declarada no acredita titularidad ni identidad y no se usa para devolver información de otros usuarios. Este contrato requiere la migración `20261130120000_optional_vehicle_vin` antes de habilitarse.
+
 `POST /api/v1/vehicles` acepta `exteriorColor`, `catalogModelYearId` y `catalogTrimId` opcionales. El servidor valida que el año de catálogo corresponda a un año modelo activo y que la versión pertenezca a ese año. Si no hay coincidencia confirmada, se conserva la ficha manual sin asignación automática.
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
@@ -89,9 +94,9 @@ La clave de almacenamiento no se devuelve. El servidor valida firma, calcula SHA
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
 | `GET /vehicles` | Sesión activa | — | `200`, `401` |
-| `POST /vehicles` | Sesión activa | `vin`, `plate?`, `make`, `model`, `year`, `mileageKm?`, `dataSource?`, `registeredOrganizationId?` | `201`, `409`, `422` |
+| `POST /vehicles` | Sesión activa | `vin?`, `plate?` (al menos uno), `make`, `model`, `year`, `mileageKm?`, `dataSource?`, `registeredOrganizationId?` | `201`, `409`, `422` |
 | `GET /vehicles/:id` | Dueño actual, grant activo o `SUPER_ADMIN` | CUID `id` | `200`, `404` |
-| `PATCH /vehicles/:id` | Dueño / grant `MANAGE` / super admin | Campos editables excepto VIN | `200`, `403`, `404`, `422` |
+| `PATCH /vehicles/:id` | Dueño / grant `MANAGE` / super admin | Campos editables; VIN sólo si está pendiente | `200`, `403`, `404`, `409`, `422` |
 | `DELETE /vehicles/:id` | Dueño / grant `MANAGE` / super admin | CUID `id` | `204`, `403`, `404` |
 | `POST /vehicles/:id/access-grants` | Dueño / `MANAGE` / super admin | exactamente uno de `granteeUserId`, `organizationId`, `workshopId`; `permission` (`VIEW`, `SERVICE`, `MANAGE`), `expiresAt?` | `201`, `403`, `404`, `422` |
 | `GET /vehicles/:id/timeline` | Dueño o grant activo | CUID `id` | `200`, `404` |
@@ -140,10 +145,21 @@ Las lecturas OBD2 son estrictamente de **sólo lectura**: la API no programa ECU
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
 | `GET /vehicles/:id/diagnostics` | Dueño o grant activo | CUID `id` | `200`, `404` |
-| `POST /vehicles/:id/diagnostics/simulations` | `SUPER_ADMIN` con acceso al vehículo | `{ "scenario": "healthy"\|"misfire"\|"catalyst"\|"cooling" }` | `201`, `403`, `404`, `422` |
+| `POST /vehicles/:id/diagnostics/simulations` | Propietario actual o `SUPER_ADMIN`, únicamente en vehículo `isSimulated` | `{ "scenario": "healthy"\|"misfire"\|"catalyst"\|"cooling", "idempotencyKey"?: "UUID" }` | `201`, `403`, `404`, `409`, `422`, `429` |
 | `GET /diagnostics/:id` | Dueño o grant activo del vehículo del scan | CUID `id` | `200`, `404` |
 | `GET /diagnostics/:id/measurements` | Dueño o grant activo | CUID `id` | `200`, `404` |
 | `GET /vehicles/:id/diagnostics/measurements` | Dueño o grant activo | `metric` snake_case obligatorio; `from?`, `to?` ISO 8601, `limit?` 1–1000 | `200`, `404`, `422` |
+| `GET /diagnostics/workshop-directory` | Sesión activa | — | `200`, `401`, `429` |
+| `GET /diagnostics/:id/shares` | Propietario actual | CUID `id` | `200`, `401`, `404`, `429` |
+| `POST /diagnostics/:id/shares` | Propietario actual | `{ "workshopId": "cuid" }` | `201`, `401`, `404`, `422`, `429` |
+| `DELETE /diagnostics/:id/shares/:shareId` | Propietario actual | CUID del diagnóstico y UUID del permiso | `204`, `401`, `404`, `422`, `429` |
+| `GET /diagnostics/shared-with-me` | `MECHANIC` o `WORKSHOP_ADMIN` con membresía activa | — | `200`, `401`, `403`, `429` |
+| `GET /diagnostics/:id/observations` | Propietario actual | CUID del diagnóstico | `200`, `401`, `404`, `429` |
+| `POST /diagnostics/shares/:shareId/observations` | Taller con permiso del informe y membresía activa | `{ "description": "...", "idempotencyKey": "UUID", "workOrderId"?: "cuid" }` | `201`, `401`, `403`, `404`, `409`, `422`, `429` |
+
+La clave opcional permite reintentar el mismo escenario para el mismo vehículo y actor sin crear otra lectura; reutilizarla con otro escenario produce `409`. El servidor serializa los reintentos con un bloqueo de fila PostgreSQL. La lectura y sus mediciones son simuladas y no crean un evento de kilometraje. La vista previa del navegador nunca representa una conexión física.
+
+El permiso por diagnóstico permite al taller consultar la proyección del informe y agregar observaciones profesionales; no concede acceso al vehículo ni modifica diagnósticos, mantenimientos o evidencias. Una orden opcional debe pertenecer al mismo vehículo y taller. La clave de idempotencia evita duplicar una observación al reintentar; su reutilización con otro contenido devuelve `409`. La revocación impide nuevas consultas u observaciones mediante ese permiso, sin borrar informes, observaciones, órdenes ni evidencias. El propietario conserva acceso a las observaciones. Los permisos independientes sobre el vehículo conservan su alcance anterior; revocar un permiso de informe no revoca esos permisos. La transferencia digital revoca los permisos de informe; además se verifica la propiedad vigente antes de mostrar cada informe. Las acciones de concesión, revocación y creación de observaciones se auditan sin guardar el texto en la auditoría. El modo demo guarda únicamente datos ficticios en el navegador y nunca simula un éxito de red.
 
 Escenarios del simulador incluyen VIN, DTCs, RPM, temperatura de refrigerante, velocidad, nivel/ajuste de combustible, sensores, voltaje y monitores. Por ejemplo, `misfire` registra `P0300`. Un diagnóstico finalizado incluye hashes de contenido y finalización, su evento `DIAGNOSTIC_RECORDED` y `AuditLog`; no se ofrece una actualización ni eliminación ordinaria.
 
@@ -183,7 +199,7 @@ Todas las respuestas tienen `{ provider, fallbackUsed, simulatedDataIncluded, re
 
 ## Engrain RAG — conocimiento recuperado y trazable
 
-Engrain RAG usa PostgreSQL/Supabase y Prisma, conforme a la excepción vigente del proyecto. La primera recuperación emplea búsqueda de texto completo PostgreSQL (`tsvector` + índice GIN); no se añade otra base de datos. Los embeddings son opcionales y están desactivados hasta que se instale un adaptador local multilingüe. DeepSeek se consume sólo si `DEEPSEEK_API_KEY` está configurada; si no existe o falla, se responde exclusivamente con evidencia local disponible.
+Engrain RAG usa PostgreSQL/Supabase y Prisma, conforme a la excepción vigente del proyecto. La primera recuperación emplea búsqueda de texto completo PostgreSQL (`tsvector` + índice GIN); no se añade otra base de datos. Los embeddings son opcionales y están desactivados hasta que se instale un adaptador local multilingüe. Las consultas de texto libre responden con evidencia local aunque exista `DEEPSEEK_API_KEY`, por la protección de privacidad.
 
 | Método y ruta | Acceso | Entrada | Respuestas |
 | --- | --- | --- | --- |
@@ -647,7 +663,7 @@ Ejemplo de contrato (los valores probabilísticos reales varían por solicitud):
 
 La revisión admite `CONFIRMED`, `CORRECTED`, `ESCALATED`; valores y motivo se anexan a `AIHumanReview` y `AuditLog`, conservando la salida original. El límite en memoria es 12 POST por usuario/ruta/hora. Errores del proveedor se guardan como códigos seguros (`JEV_TIMEOUT`, `JEV_RATE_LIMITED`, `JEV_INVALID_CREDENTIALS`, `JEV_PROVIDER_ERROR`, `JEV_INVALID_RESPONSE`, `JEV_NETWORK_ERROR`). En `auto`, el fallback se ejecuta sólo si `JEV_ALLOW_DEMO_FALLBACK=true`; en modo `real`, una falla queda como `unavailable` y pendiente de revisión, sin sustituir silenciosamente a Jev.
 
-`JEV_MODE` acepta `auto`, `real` y `demo`; `JEV_PROVIDER=typesafe` es el único adaptador activo. `auto` intenta TypeSafe sólo con `TYPESAFE_ENABLED=true`, credencial de servidor y modelo `TYPESAFE/jev-latest` `ACTIVE` en Trust Center; sin disponibilidad usa demo si está habilitado. `real` nunca ejecuta demo; `demo` no hace llamadas externas. En producción el modo predeterminado es `real` y `JEV_ALLOW_DEMO_FALLBACK` predeterminado es `false`; el modo demo explícito requiere habilitación clara.
+`JEV_MODE` acepta `auto`, `real` y `demo`; `JEV_PROVIDER=typesafe` es el único adaptador implementado. La protección de privacidad bloquea temporalmente la evaluación real aun con credenciales y modelo `ACTIVE`. `auto` usa demo sólo si está habilitado; `real` queda `UNAVAILABLE` y nunca ejecuta demo; `demo` no hace llamadas externas. En producción el modo predeterminado es `real` y `JEV_ALLOW_DEMO_FALLBACK` predeterminado es `false`.
 
 Variables: `TYPESAFE_API_KEY`, `TYPESAFE_MODEL=jev-latest`, `JEV_TIMEOUT_MS=5000`, `JEV_MIN_CONFIDENCE=0.75`, `JEV_ROAD_RISK_THRESHOLD=0.80`, `JEV_CRITICAL_URGENCY_THRESHOLD=0.65` y `JEV_ALLOW_DEMO_FALLBACK`. `OPENROUTER_API_KEY` y `AI_GATEWAY_API_KEY` son espacios reservados: sus adaptadores no están implementados y las credenciales no son intercambiables. Se bloquea el envío ante prompt injection o fuente `SIMULADOR`. No se envían VIN, placa, IDs, identidad, organización, grants, historial o binarios. DeepSeek y los agentes existentes permanecen independientes.
 
@@ -658,7 +674,7 @@ Las rutas de órdenes requieren JWT. Los roles admitidos son `VEHICLE_OWNER`, `M
 | Método y ruta | Acceso | Entrada | Respuestas |
 | --- | --- | --- | --- |
 | `GET /work-orders?vehicleId?&workshopId?&status?` | Dueño/grant con acceso al vehículo; miembro activo del taller de la orden; `SUPER_ADMIN` | Filtros opcionales; máximo 100 resultados | `200`, `401`, `403`, `422` |
-| `POST /work-orders` | `MECHANIC`/`WORKSHOP_ADMIN` miembro activo del taller; `SUPER_ADMIN`; grant `SERVICE`/`MANAGE` al vehículo | `vehicleId`, `title`, `workshopId?`, `description?`, `status?` (`DRAFT`, `SCHEDULED`, `IN_PROGRESS`) | `201`, `403`, `404`, `422` |
+| `POST /work-orders` | `MECHANIC`/`WORKSHOP_ADMIN` miembro activo del taller; `SUPER_ADMIN`; grant `SERVICE`/`MANAGE` al vehículo | `vehicleId`, `title`, `workshopId?`, `description?`, `status?` (`DRAFT`, `SCHEDULED`, `IN_PROGRESS`), `idempotencyKey?` UUID sólo para borradores | `201`; `200` al repetir la misma clave y datos; `409` si la clave se reutiliza con datos distintos; `403`, `404`, `422` |
 | `GET /work-orders/:id` | Acceso al vehículo y, para taller, membresía activa de su organización | CUID `id` | `200`, `404` |
 | `PATCH /work-orders/:id` | Miembro activo de ese taller con grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `status?`, `title?`, `description?`, `closedAt?` | `200`, `403`, `404`, `409`, `422` |
 
@@ -684,7 +700,10 @@ Todas las rutas usan `/api/v1`, JWT y sesión activa. El selector de intención 
 
 | Método y ruta | Acceso | Entrada | Respuestas |
 | --- | --- | --- | --- |
-| `GET /ai/agents` | Sesión activa | — | `200`, `401`; lista agentes y capacidades según rol |
+| `GET /ai/agents` | Sesión activa | — | `200`, `401`; `agents` conserva los especialistas actuales; `plannedAgents` enumera AG-01–AG-28 y su estado de ejecución, filtrados por rol |
+| `POST /ai/agents/:id/execute` | Sesión activa, rol habilitado y acceso autorizado al vehículo | `id` AG-01–AG-28; `{ "vehicleId": "CUID" }` | `200`, `401`, `404`, `422`, `429`, `501`; AG-03 consulta diagnósticos, AG-04 consulta programaciones sin enviar recordatorios, AG-05 analiza cobertura y AG-08 lee estudios guardados con permiso `MANAGE`, sin consultar instituciones; registran auditoría |
+| `GET /ai/workflows` | `SUPER_ADMIN`, `WORKSHOP_ADMIN` | — | `200`, `401`, `403`; devuelve definiciones WF-01–WF-11 en desarrollo; no ejecuta flujos |
+| `POST /work-orders/reception-preview` | `MECHANIC`, `WORKSHOP_ADMIN` o `SUPER_ADMIN`; acceso SERVICE/MANAGE al vehículo y taller autorizado | `vehicleId` CUID, `workshopId?` CUID, `reason` 5–2000, `symptoms?` 0–3000, `requestedService?` 0–160, `observations?` 0–3000 | `200`, `401`, `403`, `404`, `422`; prepara resumen AG-13 y clasificación orientativa del servicio declarado sin crear orden |
 | `POST /ai/chat` | Sesión activa; vehículo autorizado para agentes vehiculares; membresía activa para organización | `question` (3–3000), `vehicleId?`, `organizationId?`, `conversationId?`, `stream?` | `200`, `401`, `403`, `404`, `409`, `422`, `429` |
 | `GET /ai/conversations?limit=30` | Creador; se vuelven a comprobar grants y membresías | `limit` 1–100 | `200`, `401`, `422` |
 | `GET /ai/conversations/:id` | Creador con contexto todavía autorizado | CUID `id` | `200`, `404` |
@@ -718,7 +737,7 @@ La respuesta incluye `agent`, `message`, `citations`, `evidenceSufficient`, `hum
 }
 ```
 
-Cuando `stream: true`, el endpoint devuelve `text/event-stream` con `event: result` y `event: done`. El resultado se emite después de completar las herramientas, validar el JSON Zod y resolver las citas; no se transmite texto parcial sin comprobar. Los errores de autorización o validación se entregan como `event: error` en el stream. Sin credenciales de DeepSeek, o ante fallo del proveedor, el mismo recorrido conserva herramientas locales y retorna un fallback claramente identificado.
+Cuando `stream: true`, el endpoint devuelve `text/event-stream` con `event: result` y `event: done`. El resultado se emite después de completar las herramientas y resolver las citas; no se transmite texto parcial sin comprobar. Los errores de autorización o validación se entregan como `event: error` en el stream. La protección de privacidad mantiene el recorrido en herramientas locales incluso si DeepSeek está configurado.
 
 Las herramientas son de consulta y están ligadas al agente seleccionado: `getVehicleInformation`, `getVehicleHistory`, `getMaintenanceRecords`, `getDiagnosticScans`, `getDiagnosticCodes`, `getWorkshopOrders`, `getVehicleMileage`, `getVehicleDocuments`, `getOfficialVehicleStudy` y `retrieveAutomotiveKnowledge`. Cada ejecución vuelve a comprobar vehículo/grant, pertenencia organizacional y allowlist. No existen herramientas de escritura. Los binarios y `storageKey` nunca se envían; la evidencia se describe con metadatos/hash. Las fichas DTC se recuperan de `KnowledgeDocument`/`DocumentChunk` en PostgreSQL por Prisma y sus citas incluyen la fuente/versión/estado de revisión; los códigos sin ficha persistida se declaran no disponibles.
 
@@ -726,7 +745,7 @@ La ruta registra `AIMessage`, `AIResponseSource`, `AIQueryLog`, `AIDecisionLog` 
 
 Límites iniciales por solicitud: hasta 5 llamadas al modelo, 6 tool calls, 14 000 caracteres acumulados de contexto de herramientas y 900 tokens de salida por llamada; además se aplica rate limit en memoria de 20 solicitudes por usuario/IP cada 15 minutos. Son límites de MVP, no distribuibles entre varias instancias.
 
-Configuración del servidor: `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL=https://api.deepseek.com`, `DEEPSEEK_MODEL=deepseek-flash`, `DEEPSEEK_ADVANCED_MODEL=deepseek-v4-pro`, `DEEPSEEK_REQUEST_TIMEOUT_MS`, `DEEPSEEK_MAX_OUTPUT_TOKENS` y `AI_AGENT_*`. El modelo avanzado se elige sólo para compras o preguntas complejas. Los nombres y versiones se contrastaron con [Modelos y precios de DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/); Tool Calls, JSON mode y streaming siguen [Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/), [JSON Output](https://api-docs.deepseek.com/guides/json_mode/) y [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/). El proveedor puede sugerir herramientas, pero sólo el backend las ejecuta.
+Configuración del servidor: `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `DEEPSEEK_ADVANCED_MODEL`, límites de tiempo y `AI_AGENT_*`. Estas variables no habilitan llamadas externas para el chat de texto libre mientras esté activa la protección de privacidad. La verificación estructurada de consistencia tiene controles separados de autorización y registro de modelo.
 
 Errores adicionales: `VEHICLE_REQUIRED` (422), `ORGANIZATION_REQUIRED` (422), `AI_CONVERSATION_NOT_FOUND` (404), `CONVERSATION_CONTEXT_MISMATCH` (409), `AI_TOOL_NOT_ALLOWED` (403), `AI_TOOL_ARGUMENTS_INVALID` (422 en auditoría/fallback), `AI_CONTEXT_BUDGET_EXCEEDED` (422), `AI_TOOL_BUDGET_EXCEEDED` (registrado en `execution`), `AI_CITATION_NOT_FOUND` (registrado en `execution`) y `RATE_LIMITED` (429). Un error externo del proveedor activa fallback local y se expone mediante `execution.providerErrorCode`, sin revelar cuerpos HTTP ni secretos.
 
@@ -752,3 +771,13 @@ La migración `20261122160000_history_coverage_gap_detector` está creada pero n
 
 
 Los resultados incluyen `metrics.calendarYearsWithoutEngrainEvents`, que identifica años calendario intermedios sin eventos registrados en Engrain. Es un indicador de disponibilidad de datos y no prueba que el vehículo no recibiera servicios en esos años.
+
+## Consulta vehicular privada mediante Egobytes
+
+`GET /vehicles/:id/egobytes-report` exige JWT y permiso OWNER/MANAGE. Devuelve `{ saved: null }` si no hay informe para la placa actual o `{ saved: { reportId, checkedAt, source, report, completeness, charged, plateClass } }` con el último informe guardado. No contacta al proveedor. La respuesta tiene `Cache-Control: no-store`.
+
+`POST /vehicles/:id/egobytes-report` requiere JWT, acceso OWNER o MANAGE y `{ "plateClass": "particular" | "CL" | "MOT" }`. Consulta únicamente la placa guardada en el vehículo; valida coincidencia con la placa devuelta y, si ambos existen, el VIN. Si falta un VIN de formato válido y la placa no cambió, lo guarda con auditoría y fuente `EGOBYTES_REGISTRY`; no sobrescribe uno existente. Después guarda el último resultado cifrado en almacenamiento privado, reemplazando el informe anterior solo tras una consulta y guardado exitosos. Las consultas anteriores al cambio eran temporales y no se pueden recuperar. La activación requiere configuración del proveedor, almacenamiento privado y `EGOBYTES_REPORT_ENCRYPTION_KEY` de 32 bytes en base64; no cambiar ni perder la clave sin migrar los informes. Puede descontarse saldo incluso si la fuente responde 404. Devuelve `reportId`, `checkedAt`, `report`, `plateClass`, `completeness`, `charged`, `vinSaveStatus` y `savedVin?`. `vinSaveStatus` puede ser `SAVED`, `ALREADY_SET`, `NOT_AVAILABLE`, `INVALID`, `CONFLICT` o `SAVE_FAILED`. No verifica titularidad legal ni incorpora el informe a IA, pasaportes o estudios compartidos. La falta de datos no indica que no existan. `401/404/409/422/429/502/503` expresan errores sin éxito simulado.
+
+`POST /vehicles/:id/egobytes-report/pdf` recibe `{ reportId }`, exige acceso OWNER/MANAGE vigente y devuelve `application/pdf` con `Cache-Control: no-store`. Usa el informe guardado para la placa actual, sin nueva consulta; un ID reemplazado responde 404. El informe distingue Egobytes, procedencia DEKRA y estimaciones y no es una certificación. El servicio externo no implica integración directa con COSEVI ni Hacienda.
+
+La respuesta conserva `report.infracciones` cuando el proveedor entrega el estado registral. Se presenta como información del Registro Nacional, no como una consulta o una lista completa de multas de COSEVI; `null` significa dato desconocido. `vehiculo.valor_hacienda` se presenta como valor fiscal informado por el Registro a través del proveedor, sin afirmar una consulta directa a Hacienda. `estimaciones.marchamo` es un cálculo referencial de Egobytes, no el estado de pago o monto oficial del INS.

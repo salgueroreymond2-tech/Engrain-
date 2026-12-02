@@ -196,8 +196,12 @@ export class AgentOrchestratorService {
       return added;
     };
 
-    if (injectionSignals.length || !this.provider.isConfigured()) {
-      fallbackReason = injectionSignals.length ? "PROMPT_INJECTION" : "NO_CREDENTIALS";
+    // Arbitrary questions, history and tool text can contain personal data that
+    // regex redaction cannot guarantee to remove. Use authorized local tools.
+    const externalTextMinimizationApproved = false as boolean;
+    if (injectionSignals.length || !this.provider.isConfigured() || !externalTextMinimizationApproved) {
+      fallbackReason = injectionSignals.length ? "PROMPT_INJECTION" : this.provider.isConfigured() ? "PROVIDER_ERROR" : "NO_CREDENTIALS";
+      if (!injectionSignals.length && this.provider.isConfigured()) providerErrorCode = "AI_PRIVACY_GUARD";
       await this.collectLocalTools(agentId, context, (name, result) => {
         toolsExecuted.push({ name, status: "COMPLETED", sourceCount: addSources(result.sources).length });
       });

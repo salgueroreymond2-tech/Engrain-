@@ -10,6 +10,7 @@ export interface Maintenance {
   dueDate?: string;
   completedAt?: string;
   mileageKm?: number;
+  isSimulated?: boolean;
   createdAt: string;
   updatedAt: string;
 }

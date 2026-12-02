@@ -509,7 +509,7 @@ export class VehicleStudyService {
       const result = identification ? {
         make: share.study.vehicle.make, model: share.study.vehicle.model, year: share.study.vehicle.year,
         plateMasked: share.study.vehicle.plate ? mask(share.study.vehicle.plate) : null,
-        vinMasked: mask(share.study.vehicle.vin, 3),
+        vinMasked: share.study.vehicle.vin ? mask(share.study.vehicle.vin, 3) : null,
         catalogMatchStatus: asObject(section.result as Prisma.JsonValue | null).catalogMatchStatus
       } : scrubPublicData(section.result);
       return {
@@ -522,7 +522,7 @@ export class VehicleStudyService {
     return {
       type: "VEHICLE_STUDY_PASSPORT", studyId: share.studyId, publicToken: share.passport.publicToken, expiresAt: share.passport.expiresAt,
       createdAt: share.study.createdAt, mode: share.study.mode, status: share.study.status, isSimulated: share.study.isSimulated,
-      vehicle: { make: share.study.vehicle.make, model: share.study.vehicle.model, year: share.study.vehicle.year, plateMasked: share.study.vehicle.plate ? mask(share.study.vehicle.plate) : null, vinMasked: mask(share.study.vehicle.vin, 3) },
+      vehicle: { make: share.study.vehicle.make, model: share.study.vehicle.model, year: share.study.vehicle.year, plateMasked: share.study.vehicle.plate ? mask(share.study.vehicle.plate) : null, vinMasked: share.study.vehicle.vin ? mask(share.study.vehicle.vin, 3) : null },
       sections, historyCoverage, coverage: { sharedSectionCount: sections.length, availableSectionCount: sections.filter((section) => section.status === "AVAILABLE").length },
       limitations: ["Este expediente incluye sólo las secciones compartidas por el propietario.", "Los datos no disponibles no permiten concluir que existan o no multas, gravámenes, defectos o accidentes.", "Los documentos y hashes respaldan trazabilidad, pero no prueban por sí solos que un procedimiento ocurrió.", "Los resultados de integridad, evidencia e identidad se presentan por separado.", share.study.isSimulated ? "DEMONSTRACIÓN: este estudio contiene datos simulados y no representa información real de una institución." : "Los datos de Engrain son distintos de los institucionales y no certifican el estado actual del vehículo."]
     };

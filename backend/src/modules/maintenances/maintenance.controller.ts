@@ -291,26 +291,29 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
     if (input.completedAt || input.workOrderId) {
       throw new AppError(422, "INVALID_SCHEDULE_INPUT", "A schedule cannot contain a completion date or work order reference.");
     }
-    const schedule = await servicePrisma.maintenanceSchedule.create({
-      data: {
-        vehicleId: input.vehicleId,
-        createdByUserId: actor.id,
-        title: input.title,
-        nextDueAt: input.dueDate ? new Date(input.dueDate) : null,
-        nextDueMileageKm: input.mileageKm
-      }
-    });
-    await servicePrisma.auditLog.create({
-      data: {
-        actorUserId: actor.id,
-        organizationId: workshop?.organizationId,
-        vehicleId: input.vehicleId,
-        action: "CREATE",
-        entityType: "MaintenanceSchedule",
-        entityId: schedule.id,
-        requestId: response.locals.requestId as string | undefined,
-        metadata: { status: schedule.status, hasDueDate: Boolean(schedule.nextDueAt) }
-      }
+    const schedule = await servicePrisma.$transaction(async (transaction) => {
+      const created = await transaction.maintenanceSchedule.create({
+        data: {
+          vehicleId: input.vehicleId,
+          createdByUserId: actor.id,
+          title: input.title,
+          nextDueAt: input.dueDate ? new Date(input.dueDate) : null,
+          nextDueMileageKm: input.mileageKm
+        }
+      });
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: actor.id,
+          organizationId: workshop?.organizationId,
+          vehicleId: input.vehicleId,
+          action: "CREATE",
+          entityType: "MaintenanceSchedule",
+          entityId: created.id,
+          requestId: response.locals.requestId as string | undefined,
+          metadata: { status: created.status, hasDueDate: Boolean(created.nextDueAt) }
+        }
+      });
+      return created;
     });
     response.status(201).json({ success: true, data: serializeSchedule(schedule) });
     return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { JevExecutionModeService, type JevExecutionConfiguration } from "./jev-execution-mode.service";
+import { guardTriagePrivacy, JevExecutionModeService, type JevExecutionConfiguration } from "./jev-execution-mode.service";
 
 const input = (overrides: Partial<Parameters<JevExecutionModeService["choose"]>[0]> = {}) => ({
   apiKeyConfigured: true,
@@ -46,6 +46,13 @@ describe("JevExecutionModeService", () => {
     expect(productionReal.afterProviderFailure("JEV_TIMEOUT").mode).toBe("UNAVAILABLE");
     const noFallback = service({ mode: "auto", provider: "typesafe", allowDemoFallback: false });
     expect(noFallback.afterProviderFailure("JEV_TIMEOUT")).toMatchObject({ mode: "UNAVAILABLE", modeReason: "JEV_TIMEOUT", fallbackSuppressed: true });
+  });
+
+  it("respects fallback policy when privacy prevents a real call", () => {
+    const automatic = service({ mode: "auto", provider: "typesafe", allowDemoFallback: true });
+    const real = service({ mode: "real", provider: "typesafe", allowDemoFallback: true });
+    expect(guardTriagePrivacy(automatic.choose(input()), automatic)).toMatchObject({ mode: "DEMO", useRealProvider: false, modeReason: "PRIVACY_GUARD_BLOCKED" });
+    expect(guardTriagePrivacy(real.choose(input()), real)).toMatchObject({ mode: "UNAVAILABLE", useRealProvider: false, useDemoProvider: false });
   });
 
   it("blocks simulated, injected, unapproved and unsupported provider calls", () => {

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowRight, Car, Clock3, ExternalLink, Gauge, Plus, ShieldCheck, Wrench } from 'lucide-react';
+import { Car, ClipboardList, Gauge, Plus, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
+import { Card, CardContent, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { PageLoading } from '../../components/ui/Loading';
@@ -11,6 +11,13 @@ import { vehicleService } from '../../services/vehicleService';
 import { Vehicle } from '../../types/vehicle';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { VehiclePhoto } from '../../components/vehicles/VehiclePhoto';
+import { MobileHome } from '../../components/mobile/MobileHome';
+
+const quickActions = [
+  { label: 'Ver historial', detail: 'Registros y diagnósticos', icon: ClipboardList, to: 'detail' },
+  { label: 'Mantenimientos', detail: 'Servicios documentados', icon: Wrench, to: '/owner/maintenance' },
+  { label: 'Pasaporte digital', detail: 'Controlá qué compartir', icon: ShieldCheck, to: '/owner/passport' },
+] as const;
 
 export const OwnerOverviewPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -20,81 +27,56 @@ export const OwnerOverviewPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    vehicleService.getVehicles().then((items) => {
-      if (active) setVehicles(items);
-    }).catch((cause: unknown) => {
+    vehicleService.getVehicles().then((items) => { if (active) setVehicles(items); }).catch((cause: unknown) => {
       if (active) setLoadError(cause instanceof Error ? cause.message : 'No se pudieron consultar tus vehículos.');
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
 
   const primaryVehicle = vehicles[0];
+  const vehicleDetail = primaryVehicle ? `/owner/vehicles/${primaryVehicle.id}` : '/owner/garage';
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Mi Cochera Digital"
-        description="Consulta tus vehículos, servicios y la información disponible en su historial."
-        actions={<Link to="/owner/garage"><Button size="sm" variant="primary" leftIcon={<Plus className="h-3.5 w-3.5" />}>Agregar vehículo</Button></Link>}
-      />
-
+    <>
+    {!loading && !loadError && <MobileHome type="owner" vehicles={vehicles} />}
+    <div className="hidden space-y-6 md:block">
+      <PageHeader title="Mi espacio ENGRAIN" description="Una vista clara de lo que tenés registrado y lo que podés gestionar." actions={<Link to="/owner/garage"><Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>Agregar vehículo</Button></Link>} />
       {loading && <PageLoading message="Consultando tus vehículos…" />}
-      {loadError && <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{loadError}</p>}
-      {!loading && !loadError && !primaryVehicle && <Card><p className="text-sm text-graphite-300">Todavía no hay vehículos vinculados a tu cuenta.</p></Card>}
+      {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</p>}
+      {!loading && !loadError && !primaryVehicle && <Card className="py-10 text-center"><Car className="mx-auto h-9 w-9 text-primary-600" /><CardTitle className="mt-4">Tu garaje empieza aquí</CardTitle><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-graphite-400">Registrá el primer vehículo para organizar su información, sus servicios y las secciones que querás compartir.</p><Link to="/owner/garage" className="mt-6 inline-flex"><Button>Registrar vehículo</Button></Link></Card>}
 
       {!loading && primaryVehicle && <>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <Card className="border-brand/30 lg:col-span-2">
-            <VehiclePhoto vehicle={primaryVehicle} className="mx-4 mt-4 h-64 sm:h-72" imageClassName="object-center" />
-            <CardHeader>
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <CardTitle className="text-xl text-white">{primaryVehicle.year} {primaryVehicle.make} {primaryVehicle.model}</CardTitle>
-                  <Badge variant="info" size="sm">VEHÍCULO</Badge>
-                </div>
-                <p className="mt-1 font-mono text-xs font-bold text-brand">PLACA: {primaryVehicle.plate || 'No indicada'} · {primaryVehicle.exteriorColor || 'Color no indicado'}</p>
+        <section className="grid gap-6 xl:grid-cols-[1.45fr_.8fr]">
+          <Card className="overflow-hidden p-0">
+            <div className="grid lg:grid-cols-[.95fr_1.05fr]">
+              <VehiclePhoto vehicle={primaryVehicle} className="min-h-[250px] rounded-none lg:h-full" imageClassName="absolute inset-0 object-contain p-2" />
+              <div className="p-6 sm:p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="eyebrow">Vehículo principal</p><h2 className="mt-2 text-2xl font-extrabold text-ink">{primaryVehicle.year} {primaryVehicle.make} {primaryVehicle.model}</h2><p className="mt-1 text-sm text-graphite-400">{primaryVehicle.exteriorColor || 'Color sin registrar'} · {primaryVehicle.plate || 'Placa sin registrar'}</p></div><Badge variant="success" size="sm" dot>En tu garaje</Badge></div>
+                <div className="mt-7 grid grid-cols-2 gap-3"><div className="rounded-xl border border-line bg-carbon-800 p-3"><p className="data-label">Kilometraje</p><p className="mt-2 flex items-center gap-2 text-base font-extrabold"><Gauge className="h-4 w-4 text-primary-600" />{primaryVehicle.mileageKm.toLocaleString()} km</p></div><div className="rounded-xl border border-line bg-carbon-800 p-3"><p className="data-label">Origen</p><p className="mt-2 text-base font-extrabold">{primaryVehicle.dataSource === 'MANUAL' ? 'Declarado' : primaryVehicle.dataSource}</p></div></div>
+                <div className="mt-6 flex flex-wrap gap-2"><Link to={vehicleDetail}><Button size="sm">Abrir expediente</Button></Link><Link to="/owner/passport"><Button size="sm" variant="outline">Ver pasaporte</Button></Link></div>
               </div>
-              <Link to={`/owner/vehicles/${primaryVehicle.id}`}><Button variant="ghost" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>Ver expediente</Button></Link>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-graphite-700/60 bg-carbon p-3">
-                  <span className="font-mono text-[10px] uppercase text-graphite-400">Kilometraje registrado</span>
-                  <p className="mt-1 flex items-center gap-1.5 text-base font-bold text-platinum"><Gauge className="h-4 w-4 text-brand" />{primaryVehicle.mileageKm.toLocaleString()} km</p>
-                </div>
-                <div className="rounded-xl border border-graphite-700/60 bg-carbon p-3">
-                  <span className="font-mono text-[10px] uppercase text-graphite-400">Origen del registro</span>
-                  <p className="mt-1 text-base font-bold text-platinum">{primaryVehicle.dataSource === 'MANUAL' ? 'Declarado' : primaryVehicle.dataSource}</p>
-                </div>
-                <div className="col-span-2 rounded-xl border border-graphite-700/60 bg-carbon p-3 sm:col-span-1">
-                  <span className="font-mono text-[10px] uppercase text-graphite-400">Pasaporte digital</span>
-                  <Link to="/owner/passport" className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Administrar enlaces <ExternalLink className="h-3 w-3" /></Link>
-                </div>
-              </div>
-              <Link to="/owner/garage" className="inline-flex items-center gap-2 text-xs font-semibold text-brand"><Car className="h-4 w-4" />Ver todos los vehículos</Link>
-              <div className="grid grid-cols-2 gap-2 border-t border-graphite-700/60 pt-4 sm:grid-cols-4">
-                <Link to={`/owner/vehicles/${primaryVehicle.id}`} className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><Clock3 className="h-4 w-4 text-primary" />Ver historial</Link>
-                <Link to="/owner/maintenance" className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><Wrench className="h-4 w-4 text-primary" />Mantenimientos</Link>
-                <Link to="/owner/diagnostics" className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><Activity className="h-4 w-4 text-primary" />Revisar diagnóstico</Link>
-                <Link to="/owner/passport" className="flex min-h-20 flex-col justify-center gap-2 rounded-xl border border-graphite-700/60 bg-carbon-900 px-3 py-3 text-xs font-semibold text-graphite-300 transition-colors hover:border-primary/50 hover:text-platinum"><ShieldCheck className="h-4 w-4 text-primary" />Pasaporte digital</Link>
-              </div>
-            </CardContent>
+            </div>
           </Card>
 
-          <Card className="bg-gradient-to-br from-carbon via-graphite-800 to-carbon">
-            <CardHeader>
-              <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-brand" /><CardTitle className="text-base text-white">Pasaporte compartible</CardTitle></div>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <p className="leading-relaxed text-graphite-300">El propietario puede compartir secciones seleccionadas mediante un enlace con expiración y revocación.</p>
-              <Link to="/owner/passport" className="block w-full"><Button size="sm" variant="primary" className="w-full text-xs">Gestionar pasaporte</Button></Link>
-            </CardContent>
+          <Card className="bg-primary-50/60">
+            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-white"><ShieldCheck className="h-5 w-5" /></span><div><CardTitle>Pasaporte digital</CardTitle><p className="mt-1 text-xs text-graphite-400">Tu acceso para compartir información.</p></div></div>
+            <CardContent className="mt-7"><p className="text-sm leading-6 text-graphite-400">Elegí la visibilidad del pasaporte y generá un QR sólo cuando necesités compartir secciones autorizadas.</p><Link to="/owner/passport" className="block"><Button className="w-full" size="sm">Gestionar pasaporte</Button></Link></CardContent>
           </Card>
-        </div>
+        </section>
+
+        <section className="grid gap-6 lg:grid-cols-3">
+          {quickActions.map(({ label, detail, icon: Icon, to }) => <Link key={label} to={to === 'detail' ? vehicleDetail : to} className="group"><Card variant="interactive" className="h-full"><div className="flex items-start justify-between"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><Icon className="h-5 w-5" /></span><span className="text-sm font-bold text-primary-600 opacity-0 transition-opacity group-hover:opacity-100">Abrir</span></div><h3 className="mt-6 text-base font-extrabold text-ink">{label}</h3><p className="mt-1 text-sm text-graphite-400">{detail}</p></Card></Link>)}
+        </section>
+
+        <section className="grid gap-6 lg:grid-cols-2">
+          <Card><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-carbon-800 text-primary-600"><Wrench className="h-5 w-5" /></span><div><CardTitle>Próximos mantenimientos</CardTitle><p className="mt-1 text-xs text-graphite-400">Según los registros disponibles.</p></div></div><div className="mt-6 rounded-xl border border-dashed border-graphite-600 bg-carbon-800 p-4 text-sm leading-6 text-graphite-400">Todavía no hay un próximo servicio calculado para este vehículo. Agregá o revisá mantenimientos para mantener el historial actualizado.</div><Link to="/owner/maintenance" className="mt-4 inline-flex text-sm font-bold text-primary-700 hover:underline">Ir a mantenimientos</Link></Card>
+          <Card><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-carbon-800 text-primary-600"><Sparkles className="h-5 w-5" /></span><div><CardTitle>Asistente ENGRAIN</CardTitle><p className="mt-1 text-xs text-graphite-400">Contexto para una revisión humana.</p></div></div><p className="mt-6 text-sm leading-6 text-graphite-400">Consultá los diagnósticos disponibles y sus alertas. El resultado es orientativo y no sustituye una evaluación profesional.</p><Link to="/owner/diagnostics" className="mt-4 inline-flex text-sm font-bold text-primary-700 hover:underline">Abrir ENGRAIN Scanner y diagnósticos</Link></Card>
+        </section>
         <HistoryCoveragePanel vehicleId={primaryVehicle.id} allowManage={!isDemo} isDemo={isDemo} />
       </>}
     </div>
+    {loading && <div className="md:hidden"><PageLoading message="Consultando tus vehículos…" /></div>}
+    {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 md:hidden">{loadError}</p>}
+    </>
   );
 };

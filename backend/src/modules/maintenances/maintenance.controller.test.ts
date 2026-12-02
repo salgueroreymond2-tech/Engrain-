@@ -120,6 +120,22 @@ describe("maintenance compatibility controller", () => {
     expect(trustServiceMock.createMaintenance).not.toHaveBeenCalled();
   });
 
+  it("saves a schedule and its audit in the same transaction", async () => {
+    servicePrismaMock.maintenanceSchedule.create.mockResolvedValue({
+      id: cuid, vehicleId: cuid, createdByUserId: 'owner-1', title: 'Servicio programado',
+      nextDueAt: new Date('2027-01-15T12:00:00.000Z'), nextDueMileageKm: null, status: 'ACTIVE',
+      createdAt: new Date('2026-11-24T12:00:00.000Z'), updatedAt: new Date('2026-11-24T12:00:00.000Z')
+    });
+    const result = await invoke(createMaintenance, {
+      actor: { id: 'owner-1', role: 'VEHICLE_OWNER', sessionId: 'session-1' },
+      body: { vehicleId: cuid, title: 'Servicio programado', dueDate: '2027-01-15T12:00:00.000Z', status: 'SCHEDULED' }
+    });
+    expect(result.status).toBe(201);
+    expect(servicePrismaMock.$transaction).toHaveBeenCalledOnce();
+    expect(servicePrismaMock.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ entityType: 'MaintenanceSchedule', entityId: cuid }) });
+    expect((result.body as { data: { recordType: string; status: string } }).data).toMatchObject({ recordType: 'MAINTENANCE_SCHEDULE', status: 'SCHEDULED' });
+  });
+
   it("audits and rejects deletion of a maintenance record", async () => {
     servicePrismaMock.maintenanceRecord.findUnique.mockResolvedValue({ id: cuid });
     trustServiceMock.denyMaintenanceMutation.mockRejectedValue(new AppError(409, "AUDITED_RECORD_IMMUTABLE", "Use a correction."));

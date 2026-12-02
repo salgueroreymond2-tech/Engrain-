@@ -13,7 +13,7 @@ const normalize = (value: string): string => value.normalize("NFD").replace(/[\u
 const escapePdf = (value: string): string => normalize(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 
 const wrap = (value: string, max = 92): string[] => {
-  const words = normalize(value).split(/\s+/);
+  const words = normalize(value).split(/\s+/).flatMap((word) => word.match(new RegExp(`.{1,${max}}`, "g")) ?? [""]);
   const lines: string[] = [];
   let line = "";
   for (const word of words) {
@@ -27,8 +27,8 @@ const wrap = (value: string, max = 92): string[] => {
 const printableValue = (value: unknown): string => {
   if (value === null || value === undefined) return "No hay datos disponibles.";
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) return value.length ? JSON.stringify(value) : "[]";
-  return JSON.stringify(value);
+  if (Array.isArray(value)) return value.length ? value.map(printableValue).join(" | ") : "Sin elementos informados";
+  return Object.entries(value as Record<string, unknown>).map(([key, item]) => `${key.replace(/_/g, " ")}: ${printableValue(item)}`).join("; ") || "No hay datos disponibles.";
 };
 
 export const renderVehicleStudyPdf = (study: PdfStudy): Buffer => {

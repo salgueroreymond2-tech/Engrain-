@@ -749,6 +749,8 @@ model User {
   serviceVerifications       MaintenanceServiceVerification[] @relation("ServiceVerificationActor")
   maintenanceExpectations   MaintenanceExpectation[]          @relation("MaintenanceExpectationCreator")
   historyCoverageEvaluations HistoryCoverageEvaluation[]      @relation("HistoryCoverageEvaluator")
+  diagnosticSharesGranted   DiagnosticShare[]                @relation("DiagnosticShareGrantor")
+  diagnosticObservations    DiagnosticObservation[]          @relation("DiagnosticObservationAuthor")
 
   @@map("users")
 }
@@ -826,7 +828,7 @@ model OrganizationMember {
 
 model Vehicle {
   id                       String                           @id @default(cuid())
-  vin                      String                           @unique @db.VarChar(17)
+  vin                      String?                          @unique @db.VarChar(17)
   plate                    String?                          @db.VarChar(20)
   make                     String                           @db.VarChar(80)
   model                    String                           @db.VarChar(80)
@@ -955,6 +957,7 @@ model Workshop {
   accessGrants       VehicleAccessGrant[]
   workOrders         WorkOrder[]
   maintenanceRecords MaintenanceRecord[]
+  diagnosticShares   DiagnosticShare[]
 
   @@map("workshops")
 }
@@ -1013,10 +1016,46 @@ model DiagnosticScan {
   measurements               DiagnosticMeasurement[]
   evidences                  ServiceEvidence[]
   events                     VehicleEvent[]
+  shares                     DiagnosticShare[]
 
   @@index([vehicleId, scannedAt])
   @@index([organizationId, scannedAt])
   @@map("diagnostic_scans")
+}
+
+model DiagnosticShare {
+  id            String         @id @default(uuid())
+  diagnosticId  String
+  workshopId    String
+  grantedById   String
+  createdAt     DateTime       @default(now())
+  grantedAt     DateTime       @default(now())
+  revokedAt     DateTime?
+  diagnostic    DiagnosticScan @relation(fields: [diagnosticId], references: [id], onDelete: Restrict)
+  workshop      Workshop       @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  grantedBy     User           @relation("DiagnosticShareGrantor", fields: [grantedById], references: [id], onDelete: Restrict)
+  observations  DiagnosticObservation[]
+
+  @@unique([diagnosticId, workshopId])
+  @@index([workshopId, revokedAt])
+  @@map("diagnostic_shares")
+}
+
+model DiagnosticObservation {
+  id             String          @id @default(uuid())
+  shareId        String
+  createdById    String
+  workOrderId    String?
+  idempotencyKey String
+  description    String          @db.Text
+  createdAt      DateTime        @default(now())
+  share          DiagnosticShare @relation(fields: [shareId], references: [id], onDelete: Restrict)
+  createdBy      User            @relation("DiagnosticObservationAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  workOrder      WorkOrder?      @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([shareId, createdById, idempotencyKey])
+  @@index([shareId, createdAt])
+  @@map("diagnostic_observations")
 }
 
 model DiagnosticTroubleCode {
@@ -1076,6 +1115,7 @@ model WorkOrder {
   maintenanceRecords       MaintenanceRecord[]
   evidences                ServiceEvidence[]
   vehicleTriageEvaluations VehicleTriageEvaluation[]
+  diagnosticObservations   DiagnosticObservation[]
 
   @@index([vehicleId, status])
   @@index([workshopId, status])

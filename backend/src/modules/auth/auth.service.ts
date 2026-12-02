@@ -16,6 +16,8 @@ type RegisterInput = { name: string; email: string; password: string };
 type LoginInput = { email: string; password: string };
 type ClientContext = { userAgent?: string; ipAddress?: string; requestId?: string };
 type DbClient = Prisma.TransactionClient;
+// Hash of a public placeholder, used only to avoid a fast path for missing users.
+const NONEXISTENT_USER_HASH = "$2b$12$lgRNiw65pOL1jbu9BYdwIeE6ex0uDvL6xjI5DKfqkYqtDn.41.xmu";
 
 export const publicUser = (user: User) => ({
   id: user.id,
@@ -98,7 +100,8 @@ export const authService = {
 
   async login(input: LoginInput, context: ClientContext) {
     const user = await prisma.user.findUnique({ where: { email: input.email } });
-    if (!user || !user.isActive || !(await compare(input.password, user.passwordHash))) {
+    const passwordMatches = await compare(input.password, user?.passwordHash ?? NONEXISTENT_USER_HASH);
+    if (!user || !user.isActive || !passwordMatches) {
       throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
     }
 
@@ -131,13 +134,14 @@ export const authService = {
     }
 
     if (!hashesMatch(hashToken(refreshToken), session.refreshTokenHash)) {
-      await prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      // No revocar una sesión que cambió después de leerla por una renovación concurrente.
+      await prisma.authSession.updateMany({ where: { id: session.id, refreshTokenHash: session.refreshTokenHash, revokedAt: null }, data: { revokedAt: new Date() } });
       throw new AppError(401, "INVALID_TOKEN", "The refresh token is invalid.");
     }
 
     const tokens = createTokenPair(session.user, session.id);
-    await prisma.authSession.update({
-      where: { id: session.id },
+    const rotated = await prisma.authSession.updateMany({
+      where: { id: session.id, userId: claims.userId, refreshTokenHash: session.refreshTokenHash, revokedAt: null, expiresAt: { gt: new Date() }, user: { isActive: true } },
       data: {
         refreshTokenHash: hashToken(tokens.refreshToken),
         expiresAt: tokens.refreshExpiresAt,
@@ -146,6 +150,7 @@ export const authService = {
         ipAddress: context.ipAddress?.slice(0, 64)
       }
     });
+    if (rotated.count !== 1) throw new AppError(401, "INVALID_TOKEN", "The refresh token is invalid or has already been used.");
 
     return { user: publicUser(session.user), ...tokens, sessionId: session.id };
   },
@@ -176,20 +181,20 @@ export const authService = {
   },
 
   async revokeSession(userId: string, sessionId: string, context: ClientContext) {
-    const result = await prisma.authSession.updateMany({
-      where: { id: sessionId, userId, revokedAt: null },
-      data: { revokedAt: new Date() }
-    });
-    if (result.count === 0) {
-      throw new AppError(404, "SESSION_NOT_FOUND", "The requested session does not exist.");
-    }
-    await writeAudit({
-      actorUserId: userId,
-      action: "LOGOUT",
-      entityType: "AuthSession",
-      entityId: sessionId,
-      requestId: context.requestId,
-      ipAddress: context.ipAddress
+    await prisma.$transaction(async (transaction) => {
+      const result = await transaction.authSession.updateMany({
+        where: { id: sessionId, userId, revokedAt: null },
+        data: { revokedAt: new Date() }
+      });
+      if (result.count === 0) throw new AppError(404, "SESSION_NOT_FOUND", "The requested session does not exist.");
+      await writeAudit({
+        actorUserId: userId,
+        action: "LOGOUT",
+        entityType: "AuthSession",
+        entityId: sessionId,
+        requestId: context.requestId,
+        ipAddress: context.ipAddress
+      }, transaction);
     });
   }
 };

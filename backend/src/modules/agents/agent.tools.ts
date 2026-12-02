@@ -9,6 +9,7 @@ import { promptInjectionSignals } from "../rag/text-extraction.service";
 import { retrievalService } from "../rag/retrieval.service";
 import type { RetrievedSource } from "../rag/citation.service";
 import { vehicleService } from "../vehicles/vehicle.service";
+import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { agentById, type AgentId } from "./agent.catalog";
 import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 import { vehicleTriageService } from "../vehicle-triage/vehicle-triage.service";
@@ -251,7 +252,10 @@ const vehicleDocuments: AgentTool["run"] = async (_args, context) => {
 };
 
 const officialVehicleStudy: AgentTool["run"] = async (_args, context) => {
-  const vehicleId = await vehicleIdFor(context);
+  if (!context.vehicleId) throw new AppError(422, "VEHICLE_REQUIRED", "This agent needs an authorized vehicle context.");
+  const vehicleId = context.vehicleId;
+  const access = await vehicleService.accessFor(vehicleId, context.actor);
+  if (!mayManageVehicle(access)) throw new AppError(404, "VEHICLE_STUDY_NOT_FOUND", "The requested vehicle study is not available.");
   const study = await prisma.vehicleStudy.findFirst({ where: { vehicleId }, orderBy: { createdAt: "desc" }, select: { id: true, status: true, mode: true, isSimulated: true, completedAt: true, createdAt: true, sections: { select: { id: true, key: true, version: true, status: true, source: true, provenance: true, checkedAt: true, validUntil: true, result: true, warnings: true, isSimulated: true }, orderBy: [{ key: "asc" }, { version: "desc" }] } } });
   if (!study) return { result: { available: false, status: "NO_STUDY", note: "No existe un estudio vehicular Engrain guardado." }, sources: [source("VehicleStudyLookup", vehicleId, "Consulta del estudio vehicular", "No hay un estudio vehicular guardado en Engrain para este vehículo; las fuentes oficiales no se consultaron con esta herramienta.")] };
   const latestByKey = new Map<string, typeof study.sections[number]>();

@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { Navbar } from '../components/layout/Navbar';
 import { MobileNav } from '../components/layout/MobileNav';
+import { BottomNav } from '../components/layout/BottomNav';
 import { Badge } from '../components/ui/Badge';
 import { useAuth } from '../context/AuthContext';
 
@@ -12,7 +13,7 @@ export const WorkshopLayout: React.FC = () => {
   const { isDemo } = useAuth();
 
   return (
-    <div className="min-h-screen bg-carbon text-platinum flex">
+    <div className="min-h-screen bg-carbon text-ink flex">
       {/* Desktop Sidebar */}
       <Sidebar
         type="workshop"
@@ -35,14 +36,15 @@ export const WorkshopLayout: React.FC = () => {
         />
         {/* Demo mode badge */}
         {isDemo && (
-          <div className="flex justify-center py-2 bg-primary/10">
+          <div className="flex justify-center border-b border-primary-100 bg-primary-50 py-2">
             <Badge variant="info" size="sm">Modo demostración</Badge>
           </div>
         )}
-        <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
+        <main id="main-content" className="flex-1 p-4 pb-28 sm:p-6 md:pb-6 lg:p-8 max-w-7xl w-full mx-auto animate-in fade-in duration-200">
           <Outlet />
         </main>
       </div>
+      <BottomNav type="workshop" onMore={() => setMobileMenuOpen(true)} />
     </div>
   );
 };

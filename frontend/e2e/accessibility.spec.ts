@@ -27,9 +27,9 @@ test('accessibility panel is keyboard reachable and persists settings', async ({
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('uses the graphite background palette from the approved screenshot', async ({ page }) => {
+test('uses the approved olive and warm-surface palette by default', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const colors = await page.locator('html').evaluate((element) => {
     const styles = getComputedStyle(element);
     return {
@@ -38,7 +38,7 @@ test('uses the graphite background palette from the approved screenshot', async 
       surface: styles.getPropertyValue('--color-surface').trim(),
     };
   });
-  expect(colors).toEqual({ background: '#101216', sidebar: '#111318', surface: '#1A1D25' });
+  expect(colors).toEqual({ background: '#F5F3EE', sidebar: '#202830', surface: '#FFFFFF' });
 });
 
 test('landing supports narrow viewport without horizontal overflow', async ({ page }) => {

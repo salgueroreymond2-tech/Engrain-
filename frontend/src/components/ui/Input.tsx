@@ -18,7 +18,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-semibold uppercase tracking-wider text-secondary-400"
+            className="block text-xs font-semibold uppercase tracking-wider text-graphite-400"
           >
             {label}
           </label>
@@ -33,12 +33,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             className={cn(
-              'w-full bg-secondary-800 text-platinum placeholder:text-secondary-400/70 border rounded-xl px-4 py-2.5 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-secondary disabled:opacity-50 disabled:cursor-not-allowed',
+              'w-full bg-white text-ink placeholder:text-graphite-400/70 border rounded-xl px-4 py-2.5 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-carbon disabled:opacity-50 disabled:cursor-not-allowed',
               leftIcon && 'pl-10',
               rightIcon && 'pr-10',
               error
                 ? 'border-accentError/80 focus:border-accentError focus:ring-accentError/30'
-                : 'border-secondary-600/60 focus:border-primary focus:ring-primary/30',
+                : 'border-graphite-600 focus:border-primary focus:ring-primary/30',
               className
             )}
             {...props}
@@ -51,7 +51,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         </div>
         {error && <p className="text-xs text-accentError font-medium pl-1">{error}</p>}
         {!error && helperText && (
-          <p className="text-xs text-secondary-400 pl-1">{helperText}</p>
+          <p className="text-xs text-graphite-400 pl-1">{helperText}</p>
         )}
       </div>
     );

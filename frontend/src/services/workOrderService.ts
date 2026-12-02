@@ -104,10 +104,7 @@ export const workOrderService = {
         body: JSON.stringify(payload),
       });
 
-      return {
-        ...serverRes,
-        ...input,
-      };
+      return serverRes;
     } catch (err: any) {
       throw err;
     }
@@ -132,6 +129,10 @@ export const workOrderService = {
     }
 
     try {
+      const allowed = new Set(['status', 'title', 'description', 'closedAt']);
+      if (Object.entries(updates).some(([key, value]) => value !== undefined && !allowed.has(key))) {
+        throw new Error('Esta modificación de la orden todavía no está disponible en modo real.');
+      }
       // Filtrar campos estrictos permitidos por el backend (updateWorkOrderSchema.strict())
       const payload: Record<string, any> = {};
       if (updates.status !== undefined) payload.status = updates.status;
@@ -144,10 +145,7 @@ export const workOrderService = {
         body: JSON.stringify(payload),
       });
 
-      return {
-        ...serverRes,
-        ...updates,
-      };
+      return serverRes;
     } catch (err: any) {
       throw err;
     }

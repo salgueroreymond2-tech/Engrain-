@@ -69,7 +69,7 @@ export const TabsTrigger: React.FC<{
       className={cn(
         'px-4 py-2 text-xs font-semibold rounded-lg transition-all duration-200 select-none',
         isActive
-          ? 'bg-primary text-platinum border border-primary/40 shadow-sm'
+          ? 'bg-primary text-white border border-primary/40 shadow-sm'
           : 'text-secondary-400 hover:text-platinum hover:bg-secondary-800/40',
         className
       )}

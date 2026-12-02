@@ -17,7 +17,7 @@ import {
 type Actor = { id: string; role: UserRole };
 
 type CreateVehicleInput = {
-  vin: string;
+  vin?: string;
   plate?: string;
   make: string;
   model: string;
@@ -30,7 +30,7 @@ type CreateVehicleInput = {
   registeredOrganizationId?: string;
 };
 
-type UpdateVehicleInput = Partial<Omit<CreateVehicleInput, "vin" | "registeredOrganizationId" | "catalogModelYearId" | "catalogTrimId">>;
+type UpdateVehicleInput = Partial<Omit<CreateVehicleInput, "registeredOrganizationId" | "catalogModelYearId" | "catalogTrimId">>;
 type GrantInput = {
   granteeUserId?: string;
   organizationId?: string;
@@ -188,7 +188,7 @@ export const vehicleService = {
         data: { vehicleId: vehicle.id, userId: actor.id, ownerKind: "USER", isCurrent: true }
       });
       const source = sourceForVehicleData(vehicle.dataSource);
-      const contentHash = hashRecord({ vin: vehicle.vin, make: vehicle.make, model: vehicle.model, year: vehicle.year, mileageKm: vehicle.mileageKm, exteriorColor: vehicle.exteriorColor, catalogModelYearId: vehicle.catalogModelYearId, catalogTrimId: vehicle.catalogTrimId, source });
+      const contentHash = hashRecord({ vehicleId: vehicle.id, plate: vehicle.plate, vin: vehicle.vin, make: vehicle.make, model: vehicle.model, year: vehicle.year, mileageKm: vehicle.mileageKm, exteriorColor: vehicle.exteriorColor, catalogModelYearId: vehicle.catalogModelYearId, catalogTrimId: vehicle.catalogTrimId, source });
       await transaction.vehicleEvent.create({
         data: {
           vehicleId: vehicle.id,
@@ -196,7 +196,7 @@ export const vehicleService = {
           source,
           authorUserId: actor.id,
           organizationId: vehicle.registeredOrganizationId,
-          summary: `Vehicle registered with VIN ${vehicle.vin}`,
+          summary: vehicle.vin ? `Vehicle registered with VIN ${vehicle.vin}` : "Vehicle registered with plate; VIN not provided",
           identityStatus: "DECLARED",
           integrityStatus: "FINALIZED",
           contentHash,
@@ -221,7 +221,7 @@ export const vehicleService = {
     });
   },
 
-  async update(id: string, actor: Actor, input: UpdateVehicleInput, requestId?: string) {
+  async update(id: string, actor: Actor, input: UpdateVehicleInput, requestId?: string, options?: { expectedPlate?: string; vinSource?: "EGOBYTES_REGISTRY" }) {
     const { vehicle: previous, access } = await authorizedVehicle(id, actor);
     if (!mayManageVehicle(access)) {
       throw new AppError(403, "FORBIDDEN", "You do not have permission to update this vehicle.");
@@ -229,12 +229,24 @@ export const vehicleService = {
     if (input.mileageKm !== undefined && input.mileageKm !== previous.mileageKm) {
       throw new AppError(422, "USE_MILEAGE_LOG_ENDPOINT", "Vehicle mileage must be updated through POST /api/v1/vehicles/:id/mileage-logs so the reading is attributed and checked chronologically.");
     }
+    if (input.vin !== undefined && previous.vin !== null) {
+      throw new AppError(409, "VIN_ALREADY_REGISTERED", "The VIN is already registered and cannot be changed through this endpoint.");
+    }
+    if (options?.expectedPlate !== undefined && previous.plate !== options.expectedPlate) {
+      throw new AppError(409, "VEHICLE_PLATE_CHANGED", "The vehicle plate changed during the consultation.");
+    }
     const changedFields = Object.keys(input).filter((key) => key !== "mileageKm").sort();
     return prisma.$transaction(async (transaction) => {
-      const vehicle = await transaction.vehicle.update({ where: { id }, data: input });
-      const snapshotHash = hashRecord({ vehicleId: id, changedFields, before: { plate: previous.plate, make: previous.make, model: previous.model, year: previous.year, exteriorColor: previous.exteriorColor }, after: { plate: vehicle.plate, make: vehicle.make, model: vehicle.model, year: vehicle.year, exteriorColor: vehicle.exteriorColor } });
+      if (input.vin !== undefined) {
+        const updated = await transaction.vehicle.updateMany({ where: { id, vin: null, ...(options?.expectedPlate !== undefined ? { plate: options.expectedPlate } : {}) }, data: input });
+        if (updated.count !== 1) throw new AppError(409, "VIN_ALREADY_REGISTERED", "The VIN was already registered.");
+      } else {
+        await transaction.vehicle.update({ where: { id }, data: input });
+      }
+      const vehicle = await transaction.vehicle.findUniqueOrThrow({ where: { id } });
+      const snapshotHash = hashRecord({ vehicleId: id, changedFields, before: { vin: previous.vin, plate: previous.plate, make: previous.make, model: previous.model, year: previous.year, exteriorColor: previous.exteriorColor }, after: { vin: vehicle.vin, plate: vehicle.plate, make: vehicle.make, model: vehicle.model, year: vehicle.year, exteriorColor: vehicle.exteriorColor } });
       await VehicleHistoryAuditService.append(transaction, { vehicleId: id, actorUserId: actor.id, action: "VEHICLE_UPDATED", entityType: "Vehicle", entityId: id, snapshotHash });
-      await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId, metadata: { changedFields } }, transaction);
+      await writeAudit({ actorUserId: actor.id, vehicleId: id, action: "UPDATE", entityType: "Vehicle", entityId: id, requestId, metadata: { changedFields, ...(options?.vinSource ? { vinSource: options.vinSource } : {}) } }, transaction);
       return vehicle;
     });
   },

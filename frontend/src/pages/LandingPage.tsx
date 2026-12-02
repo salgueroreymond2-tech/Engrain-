@@ -1,21 +1,79 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ClipboardList, Gauge, ShieldCheck, Wrench, Check } from 'lucide-react';
-import { ParallaxSection } from '../components/parallax/ParallaxSection';
+import { BadgeCheck, Bot, CarFront, FileCheck2, ShieldCheck, Wrench } from 'lucide-react';
 
-const benefits = [
-  [ClipboardList, 'Historial organizado', 'Mantenimientos, diagnósticos y servicios en una línea de tiempo fácil de consultar.'],
-  [Wrench, 'Conexión con talleres', 'Recibí órdenes de trabajo y evidencias de servicio desde los talleres que atienden tu vehículo.'],
-  [Gauge, 'Diagnósticos claros', 'Consultá lecturas y códigos técnicos con contexto para tomar mejores decisiones.'],
-  [ShieldCheck, 'Pasaporte digital', 'Compartí un resumen autorizado sin exponer datos personales del propietario.'],
+const audiences = [
+  { icon: CarFront, title: 'Para propietarios', text: 'Centralizá servicios, lecturas y documentos de los vehículos que administrás.', action: 'Organizá tu garaje' },
+  { icon: Wrench, title: 'Para talleres', text: 'Mantené las órdenes y evidencias de trabajo listas para consultar con contexto.', action: 'Ordená tu operación' },
+  { icon: ShieldCheck, title: 'Para compradores', text: 'Consultá sólo las secciones que el propietario decidió compartir en su pasaporte.', action: 'Revisá con contexto' },
 ] as const;
 
-export const LandingPage: React.FC = () => <div className="landing text-ink">
-  <section className="relative isolate min-h-[680px] overflow-hidden bg-carbon"><img src="/assets/hero-car.webp" alt="Vehículo en carretera" className="absolute inset-0 -z-20 h-full w-full object-cover" /><div className="absolute inset-0 -z-10 bg-gradient-to-r from-carbon/90 via-carbon/55 to-carbon/10" /><div className="mx-auto flex min-h-[680px] max-w-7xl items-center px-6 py-28 lg:px-10"><div className="max-w-2xl text-white"><p className="eyebrow mb-6 text-primary-100">ENGRAIN · PASAPORTE DIGITAL VEHICULAR</p><h1 className="max-w-xl text-5xl font-bold leading-[1.02] tracking-tight sm:text-7xl">Cada kilómetro cuenta una historia.</h1><p className="mt-7 max-w-lg text-lg leading-8 text-white/85">Conocé el historial, los mantenimientos y los diagnósticos de tu vehículo en un solo pasaporte digital.</p><div className="mt-9 flex flex-wrap gap-3"><Link to="/register" className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-bold text-[#082321] shadow-lg shadow-primary/20 hover:bg-primary-600">Crear mi pasaporte <ArrowRight size={16} /></Link><a href="#como-funciona" className="inline-flex items-center rounded-full border border-white/60 px-6 py-3.5 text-sm font-bold text-white hover:bg-white hover:text-ink">Conocer ENGRAIN</a></div></div></div></section>
-  <section id="solucion" className="mx-auto max-w-7xl px-6 py-24 lg:px-10"><div className="grid gap-14 lg:grid-cols-[.8fr_1.2fr] lg:items-end"><div><p className="eyebrow">¿Por qué elegir ENGRAIN?</p><h2 className="section-title mt-4">Todo lo importante de tu vehículo, en un solo lugar.</h2></div><p className="max-w-xl text-lg leading-8 text-muted">ENGRAIN conecta propietarios y talleres para que cada servicio deje un registro útil, comprensible y compartible. La información demo de esta página es ilustrativa.</p></div><div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{benefits.map(([Icon, title, text]) => <article key={title} className="rounded-2xl border border-line bg-white p-6 shadow-sm"><Icon className="text-primary" size={25} /><h3 className="mt-7 text-lg font-bold">{title}</h3><p className="mt-3 text-sm leading-6 text-muted">{text}</p></article>)}</div></section>
-  <ParallaxSection image="/assets/parallax-1.webp"><div><p className="eyebrow text-primary-100">Tu vehículo, tu historia</p><h2 className="mt-3 max-w-2xl text-4xl font-bold text-white sm:text-6xl">La confianza también se construye kilómetro a kilómetro.</h2></div></ParallaxSection>
-  <section id="pasaporte" className="bg-soft px-6 py-24 lg:px-10"><div className="mx-auto grid max-w-7xl gap-14 lg:grid-cols-2 lg:items-center"><div><p className="eyebrow">Tu historial vehicular en un solo lugar</p><h2 className="section-title mt-4">Un pasaporte que podés consultar y compartir.</h2><p className="mt-6 max-w-lg leading-7 text-muted">Mostrá mantenimientos, diagnósticos y evidencias seleccionadas mediante un enlace público autorizado.</p><Link to="/passport/engrain-px78912" className="mt-8 inline-flex items-center gap-2 font-bold text-primary">Ver pasaporte demo <ArrowRight size={16} /></Link></div><div className="rounded-3xl bg-ink p-5 shadow-2xl"><div className="rounded-2xl bg-white p-6"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-primary">Demo · ENGRAIN</p><h3 className="mt-2 text-2xl font-bold">Toyota RAV4 2020</h3><p className="mt-1 text-sm text-muted">Pasaporte de muestra</p></div><ShieldCheck className="text-primary" /></div><div className="mt-7 space-y-3">{['Cambio de aceite · 82.450 km', 'Inspección de frenos · 79.100 km', 'Diagnóstico OBD2 · 76.800 km'].map(record => <div key={record} className="flex items-center gap-3 rounded-xl border border-line p-3 text-sm"><Check size={16} className="text-primary" />{record}</div>)}</div></div></div></div></section>
-  <section id="como-funciona" className="mx-auto max-w-7xl px-6 py-24 lg:px-10"><div className="grid gap-12 lg:grid-cols-2 lg:items-center"><img src="/assets/owner-demo.jpg" alt="Vista demo para propietarios" className="h-[420px] w-full rounded-3xl object-cover shadow-xl" /><div><p className="eyebrow">Cómo funciona</p><h2 className="section-title mt-4">Del taller a una historia clara.</h2><div className="mt-8 space-y-5">{['Registrá tu vehículo.', 'Agregá mantenimientos y diagnósticos.', 'Compartí el pasaporte cuando lo necesités.'].map((step, index) => <div className="flex gap-4" key={step}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-[#082321]">{index + 1}</span><p className="pt-1 font-semibold">{step}</p></div>)}</div><Link to="/register" className="mt-9 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-bold text-[#082321]">Empezar ahora <ArrowRight size={16} /></Link></div></div></section>
-  <ParallaxSection image="/assets/parallax-2.webp"><div><p className="eyebrow text-primary-100">Para propietarios y talleres</p><h2 className="mt-3 max-w-2xl text-4xl font-bold text-white sm:text-6xl">Menos incertidumbre. Mejores decisiones.</h2></div></ParallaxSection>
-  <section className="bg-soft px-6 py-20 text-center"><p className="eyebrow">Una herramienta para tu próxima decisión</p><h2 className="mx-auto mt-4 max-w-3xl text-4xl font-bold">Conservá la historia de tu vehículo donde realmente importa.</h2><Link to="/register" className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-bold text-[#082321]">Crear mi pasaporte <ArrowRight size={16} /></Link></section>
-</div>;
+const workflow = [
+  [CarFront, 'Registrá tu vehículo', 'Sumá los datos que querés gestionar, con foto privada opcional.'],
+  [Wrench, 'Documentá cada intervención', 'Los mantenimientos, diagnósticos y evidencias quedan vinculados al historial.'],
+  [ShieldCheck, 'Compartí lo autorizado', 'Creá un pasaporte con enlaces controlados, vigencia y revocación.'],
+] as const;
+
+export const LandingPage: React.FC = () => (
+  <div className="bg-carbon text-ink">
+    <section className="relative isolate overflow-hidden bg-surface-sidebar">
+      <img src="/assets/hero-car.webp" alt="Vehículo en carretera" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-75" />
+      <div className="landing-hero-overlay absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(32,40,48,.96)_0%,rgba(32,40,48,.82)_48%,rgba(32,40,48,.35)_100%)]" />
+      <div className="mx-auto grid min-h-[640px] max-w-7xl items-end gap-12 px-6 py-20 sm:items-center lg:grid-cols-[1.12fr_.88fr] lg:px-10">
+        <div className="max-w-2xl py-10">
+          <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold tracking-[.16em] text-primary-200 uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" /> Gestión vehicular con contexto
+          </p>
+          <h1 className="max-w-xl font-display text-5xl font-extrabold leading-[1.04] tracking-tight text-white sm:text-6xl lg:text-7xl">La historia de tu vehículo, bien organizada.</h1>
+          <p className="mt-7 max-w-lg text-lg leading-8 text-white/75">ENGRAIN reúne mantenimientos, diagnósticos y evidencia autorizada para que cada decisión parta de información clara.</p>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <Link to="/register" className="inline-flex min-h-12 items-center rounded-xl bg-primary px-5 text-sm font-bold text-white shadow-lg shadow-black/20 transition-colors hover:bg-primary-600">Crear mi espacio</Link>
+            <Link to="/login" className="inline-flex min-h-12 items-center rounded-xl border border-white/25 bg-white/5 px-5 text-sm font-bold text-white transition-colors hover:bg-white/10">Ver la plataforma</Link>
+          </div>
+        </div>
+        <aside className="landing-hero-card hidden rounded-2xl border border-white/15 bg-[#202830]/80 p-5 shadow-automotive-lg backdrop-blur-md lg:block">
+          <div className="flex items-center justify-between border-b border-white/10 pb-4">
+            <div><p className="text-xs font-bold uppercase tracking-[.14em] text-primary-200">Expediente activo</p><p className="mt-1 text-lg font-bold text-white">Tu operación, en orden</p></div>
+            <ShieldCheck className="h-5 w-5 text-accent" aria-label="Gestión confiable" />
+          </div>
+          <div className="mt-4 space-y-3">
+            {['Historial consultable', 'Evidencia privada y autorizada', 'Pasaporte compartible'].map((item) => <div key={item} className="flex items-center gap-3 rounded-xl bg-white/[.07] px-3 py-3 text-sm font-medium text-white/85"><BadgeCheck className="h-4 w-4 text-primary-200" />{item}</div>)}
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section className="mx-auto max-w-7xl px-6 py-20 lg:px-10">
+      <div className="grid gap-8 lg:grid-cols-[.88fr_1.12fr] lg:items-end">
+        <div><p className="eyebrow">Una plataforma, tres perspectivas</p><h2 className="section-title mt-4">Información útil para cada persona involucrada.</h2></div>
+        <p className="max-w-2xl text-base leading-7 text-muted">El mismo vehículo se entiende mejor cuando propietario, taller y comprador pueden consultar lo pertinente, sin confundir el registro disponible con una certificación mecánica.</p>
+      </div>
+      <div className="mt-12 grid gap-5 md:grid-cols-3">
+        {audiences.map(({ icon: Icon, title, text, action }) => <article key={title} className="group rounded-2xl border border-line bg-white p-6 shadow-automotive transition-transform duration-200 hover:-translate-y-1"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><Icon size={21} /></div><h3 className="mt-7 text-lg font-extrabold text-ink">{title}</h3><p className="mt-3 text-sm leading-6 text-muted">{text}</p><p className="mt-6 text-sm font-bold text-primary-700">{action}</p></article>)}
+      </div>
+    </section>
+
+    <section id="como-funciona" className="border-y border-line bg-white px-6 py-20 lg:px-10">
+      <div className="mx-auto max-w-7xl">
+        <div className="max-w-2xl"><p className="eyebrow">Un flujo claro</p><h2 className="section-title mt-4">De un dato aislado a una historia que se puede entender.</h2></div>
+        <div className="mt-12 grid gap-5 lg:grid-cols-3">
+          {workflow.map(([Icon, title, text], index) => <div key={title} className="relative rounded-2xl border border-line bg-carbon-800 p-6"><span className="absolute right-6 top-5 text-sm font-extrabold text-primary-600">0{index + 1}</span><Icon className="h-5 w-5 text-primary-600" aria-label={title} /><h3 className="mt-8 text-lg font-extrabold text-ink">{title}</h3><p className="mt-3 max-w-sm text-sm leading-6 text-muted">{text}</p></div>)}
+        </div>
+      </div>
+    </section>
+
+    <section id="pasaporte" className="mx-auto grid max-w-7xl gap-12 px-6 py-20 lg:grid-cols-2 lg:items-center lg:px-10">
+      <div className="overflow-hidden rounded-3xl bg-surface-sidebar shadow-automotive-lg"><img src="/assets/owner-demo.jpg" alt="Propietaria revisando el historial de su vehículo" className="h-[350px] w-full object-cover opacity-90" /></div>
+      <div><p className="eyebrow">Pasaporte digital</p><h2 className="section-title mt-4">Compartí un resumen, no tu vida privada.</h2><p className="mt-6 max-w-lg text-base leading-7 text-muted">Elegí qué secciones mostrar mediante un enlace que podés revocar. El pasaporte presenta el historial autorizado y señala sus límites de cobertura.</p><div className="mt-8 grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-line bg-white p-4"><FileCheck2 className="h-5 w-5 text-primary-600" /><p className="mt-3 text-sm font-bold">Documentación ordenada</p><p className="mt-1 text-xs leading-5 text-muted">Registros y evidencias según permisos.</p></div><div className="rounded-xl border border-line bg-white p-4"><ShieldCheck className="h-5 w-5 text-primary-600" /><p className="mt-3 text-sm font-bold">Control de acceso</p><p className="mt-1 text-xs leading-5 text-muted">Vigencia y revocación desde el portal.</p></div></div><Link to="/login" className="mt-8 inline-flex min-h-11 items-center rounded-xl border border-primary-300 bg-primary-50 px-4 text-sm font-bold text-primary-700 hover:bg-primary-100">Conocer el pasaporte</Link></div>
+    </section>
+
+    <section className="bg-primary-50 px-6 py-20 lg:px-10">
+      <div className="mx-auto grid max-w-7xl gap-8 rounded-3xl border border-primary-100 bg-white p-7 shadow-automotive lg:grid-cols-[1fr_.75fr] lg:p-10">
+        <div><p className="eyebrow">Asistente ENGRAIN</p><h2 className="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Una ayuda integrada para entender mejor cada registro.</h2><p className="mt-5 max-w-xl text-base leading-7 text-muted">El asistente organiza el contexto técnico disponible para priorizar una revisión humana. No certifica reparaciones ni sustituye el diagnóstico de un profesional.</p><Link to="/login" className="mt-7 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600">Entrar al asistente</Link></div>
+        <div className="rounded-2xl bg-surface-sidebar p-6 text-white"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10"><Bot className="h-5 w-5 text-accent" /></div><div><p className="text-sm font-bold">Contexto técnico disponible</p><p className="mt-0.5 text-xs text-white/60">Preparado para revisión humana</p></div></div><div className="mt-7 space-y-3">{['Registros relacionados', 'Alertas que requieren atención', 'Próximo paso sugerido'].map((label) => <div key={label} className="rounded-xl border border-white/10 bg-white/[.06] px-4 py-3 text-sm text-white/80">{label}</div>)}</div></div>
+      </div>
+    </section>
+
+    <section className="bg-surface-sidebar px-6 py-20 text-center lg:px-10"><p className="mx-auto max-w-2xl text-sm font-bold uppercase tracking-[.16em] text-primary-200">Una operación más clara empieza con un mejor registro</p><h2 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-5xl">Dale continuidad a la historia de cada vehículo.</h2><Link to="/register" className="mt-8 inline-flex min-h-12 items-center rounded-xl bg-primary px-5 text-sm font-bold text-white hover:bg-primary-600">Comenzar con ENGRAIN</Link></section>
+  </div>
+);

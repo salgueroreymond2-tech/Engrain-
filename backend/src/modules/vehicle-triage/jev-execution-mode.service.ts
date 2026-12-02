@@ -10,6 +10,7 @@ export type JevModeReason =
   | "JEV_PROVIDER_ERROR"
   | "SIMULATED_INPUT"
   | "PROMPT_INJECTION_BLOCKED"
+  | "PRIVACY_GUARD_BLOCKED"
   | "PROVIDER_ERROR"
   | "JEV_TIMEOUT"
   | "JEV_RATE_LIMITED"
@@ -127,5 +128,9 @@ export class JevExecutionModeService {
     return { mode: "UNAVAILABLE", useRealProvider: false, useDemoProvider: false, modeReason: reason };
   }
 }
+
+/** Free-form reports are not yet safe to send to an external provider. */
+export const guardTriagePrivacy = (choice: JevExecutionChoice, service: Pick<JevExecutionModeService, "afterProviderFailure">): JevExecutionChoice =>
+  choice.useRealProvider ? service.afterProviderFailure("PRIVACY_GUARD_BLOCKED") : choice;
 
 export const jevExecutionModeService = new JevExecutionModeService();

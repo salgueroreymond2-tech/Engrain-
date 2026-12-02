@@ -16,11 +16,11 @@ export const Badge: React.FC<BadgeProps> = ({
   ...props
 }) => {
   const variants = {
-    default: 'bg-graphite-600/60 text-platinum border-graphite-500/50',
-    success: 'bg-trust-500/15 text-trust-300 border-trust-500/30',
-    warning: 'bg-brand/15 text-brand-400 border-brand/30',
-    danger: 'bg-red-500/15 text-red-400 border-red-500/30',
-    info: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+    default: 'bg-graphite-700 text-ink border-graphite-600',
+    success: 'bg-trust-50 text-trust-700 border-trust-500/30',
+    warning: 'bg-primary-50 text-primary-700 border-primary-300',
+    danger: 'bg-red-50 text-red-700 border-red-200',
+    info: 'bg-blue-50 text-blue-700 border-blue-200',
     outline: 'bg-transparent text-graphite-400 border-graphite-600',
   };
 

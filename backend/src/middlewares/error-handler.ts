@@ -1,17 +1,18 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
+import { Prisma as RuntimePrisma } from "../../generated/service-verification-client-runtime";
 
 import { env } from "../config/env";
 import { AppError } from "../shared/errors/app-error";
 
 export const notFound: RequestHandler = (request, _response, next) => {
-  next(new AppError(404, "ROUTE_NOT_FOUND", `Route ${request.method} ${request.originalUrl} was not found.`));
+  next(new AppError(404, "ROUTE_NOT_FOUND", `Route ${request.method} was not found.`));
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
   let normalized = error instanceof AppError ? error : undefined;
 
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError || error instanceof RuntimePrisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
       normalized = new AppError(409, "RESOURCE_CONFLICT", "A resource with this value already exists.");
     }
@@ -33,7 +34,7 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
 
   if (!normalized) {
     if (env.NODE_ENV !== "test") {
-      console.error(error);
+      console.error("Unexpected request error", { requestId: response.locals.requestId ?? "unknown" });
     }
     normalized = new AppError(500, "INTERNAL_ERROR", "An unexpected error occurred.");
   }

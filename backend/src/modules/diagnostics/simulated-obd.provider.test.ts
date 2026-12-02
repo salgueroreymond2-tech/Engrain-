@@ -15,7 +15,7 @@ describe("SimulatedObdProvider", () => {
     });
     expect(reading.troubleCodes).toContainEqual(expect.objectContaining({ code: "P0300" }));
     expect(reading.measurements.map((item) => item.metric)).toEqual(expect.arrayContaining([
-      "engine_rpm", "coolant_temperature", "vehicle_speed", "fuel_level", "control_module_voltage", "catalyst_monitor"
+      "engine_rpm", "engine_load", "coolant_temperature", "vehicle_speed", "fuel_level", "control_module_voltage", "catalyst_monitor"
     ]));
     expect(reading.rawPayload).toMatchObject({ simulated: true, scenario: "misfire" });
   });

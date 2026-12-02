@@ -34,23 +34,27 @@ const readingHashInput = (vehicleId: string, reading: ObdDiagnosticReading) => (
 });
 
 export class DiagnosticService {
-  async simulate(vehicleId: string, actor: Actor, scenario: SimulatedObdScenario, requestId?: string) {
-    if (actor.role !== "SUPER_ADMIN") {
-      throw new AppError(403, "FORBIDDEN", "Only a super administrator may create simulated diagnostic records.");
-    }
+  async simulate(vehicleId: string, actor: Actor, scenario: SimulatedObdScenario, requestId?: string, idempotencyKey?: string) {
     const vehicle = await vehicleService.getById(vehicleId, actor);
     const provider = new SimulatedObdProvider();
-    const reading = await provider.read({ vehicleVin: vehicle.vin, scenario });
-    return this.persistReading(vehicleId, actor, provider, reading, requestId);
+    const reading = await provider.read({ vehicleVin: vehicle.vin ?? undefined, scenario });
+    return this.persistReading(vehicleId, actor, provider, reading, requestId, idempotencyKey);
   }
 
   /** Internal extension point for a vetted, read-only provider. This is not an HTTP write endpoint. */
-  async persistReading(vehicleId: string, actor: Actor, provider: ObdProvider, reading: ObdDiagnosticReading, requestId?: string) {
-    await requireVehicleVisibility(vehicleId, actor);
-    if (reading.isSimulated && actor.role !== "SUPER_ADMIN") {
-      throw new AppError(403, "FORBIDDEN", "Only a super administrator may persist simulated diagnostic records.");
+  async persistReading(vehicleId: string, actor: Actor, provider: ObdProvider, reading: ObdDiagnosticReading, requestId?: string, idempotencyKey?: string) {
+    const access = await requireVehicleVisibility(vehicleId, actor);
+    if (provider.isSimulated !== reading.isSimulated || (reading.isSimulated && reading.physicalConnectionVerified)) {
+      throw new AppError(422, "OBD_SOURCE_MISMATCH", "The reading provenance does not match its provider.");
     }
-    if (reading.vin && reading.vin !== (await vehicleService.getById(vehicleId, actor)).vin) {
+    const vehicle = await vehicleService.getById(vehicleId, actor);
+    if (reading.isSimulated && !vehicle.isSimulated) {
+      throw new AppError(422, "SIMULATED_VEHICLE_REQUIRED", "Simulated diagnostics may only be saved on demonstration vehicles.");
+    }
+    if (reading.isSimulated && actor.role !== "SUPER_ADMIN" && !(actor.role === "VEHICLE_OWNER" && access === "OWNER")) {
+      throw new AppError(403, "FORBIDDEN", "Only the owner may save simulated diagnostics to a demonstration vehicle.");
+    }
+    if (reading.vin && reading.vin !== vehicle.vin) {
       throw new AppError(422, "VIN_MISMATCH", "The diagnostic VIN does not match the selected vehicle.");
     }
     if (!provider.isSimulated && !reading.physicalConnectionVerified) {
@@ -62,6 +66,19 @@ export class DiagnosticService {
     const finalizedHash = hashRecord({ contentHash, finalizedAt, authorUserId: actor.id, providerKey: reading.providerKey });
     const recordSource = reading.isSimulated ? "SIMULATED" as const : "OBD2_DEVICE" as const;
     const scan = await prisma.$transaction(async (transaction) => {
+      if (reading.isSimulated && idempotencyKey) {
+        // Serialize retries for this vehicle; the request key is stored only on server-generated simulations.
+        await transaction.$queryRaw`SELECT "id" FROM "vehicles" WHERE "id" = ${vehicleId} FOR UPDATE`;
+        const previous = await transaction.diagnosticScan.findFirst({
+          where: { vehicleId, performedByUserId: actor.id, providerKey: provider.key, isSimulated: true, providerMetadata: { path: ["idempotencyKey"], equals: idempotencyKey } },
+          include: scanInclude
+        });
+        if (previous) {
+          const metadata = previous.providerMetadata as { scenario?: unknown } | null;
+          if (metadata?.scenario !== reading.providerMetadata?.scenario) throw new AppError(409, "IDEMPOTENCY_CONFLICT", "The request key was already used for a different scenario.");
+          return previous;
+        }
+      }
       const created = await transaction.diagnosticScan.create({
         data: {
           vehicleId,
@@ -69,7 +86,7 @@ export class DiagnosticService {
           source: "OBD2",
           recordSource,
           providerKey: reading.providerKey,
-          providerMetadata: reading.providerMetadata as Prisma.InputJsonValue | undefined,
+          providerMetadata: (idempotencyKey && reading.isSimulated ? { ...reading.providerMetadata, idempotencyKey } : reading.providerMetadata) as Prisma.InputJsonValue | undefined,
           isSimulated: reading.isSimulated,
           physicalConnectionVerified: reading.physicalConnectionVerified,
           identityStatus: reading.isSimulated ? "DECLARED" : "UNKNOWN",
@@ -144,7 +161,7 @@ export class DiagnosticService {
     });
 
     // Mileage remains a separate traceable event so its neutral inconsistency review can be reused.
-    if (reading.mileageKm !== undefined) {
+    if (!reading.isSimulated && reading.mileageKm !== undefined) {
       await trustService.recordMileage(vehicleId, actor, {
         mileageKm: reading.mileageKm,
         recordedAt: reading.capturedAt,

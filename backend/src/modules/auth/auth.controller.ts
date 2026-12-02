@@ -39,3 +39,9 @@ export const logout: RequestHandler = asyncHandler(async (request, response) => 
   await authService.revokeSession(response.locals.auth!.id, id, clientContext(request, response));
   response.status(204).send();
 });
+
+export const logoutCurrent: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = response.locals.auth!;
+  await authService.revokeSession(actor.id, actor.sessionId, clientContext(request, response));
+  response.status(204).send();
+});

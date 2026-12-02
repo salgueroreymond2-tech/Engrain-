@@ -1,14 +1,19 @@
 import "dotenv/config";
 
 import { z } from "zod";
+import { parseCorsOrigins } from "./cors-origins";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   DATABASE_URL: z.string().min(1).default("postgresql://engrain:engrain@localhost:5432/engrain"),
+  EGOBYTES_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  EGOBYTES_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
+  EGOBYTES_REPORT_ENCRYPTION_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
-  ENABLE_SWAGGER: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+  ENABLE_SWAGGER: z.enum(["true", "false"]).default(process.env.NODE_ENV === "production" ? "false" : "true").transform((value) => value === "true"),
   JWT_ACCESS_SECRET: z.string().min(32).default("development-access-secret-change-before-production"),
   JWT_REFRESH_SECRET: z.string().min(32).default("development-refresh-secret-change-before-production"),
   JWT_ACCESS_TTL: z.string().default("15m"),
@@ -60,7 +65,7 @@ const envSchema = z.object({
   TYPESAFE_ROAD_RISK_THRESHOLD: z.coerce.number().min(0).max(1).optional(),
   /** @deprecated Use JEV_CRITICAL_URGENCY_THRESHOLD. */
   TYPESAFE_CRITICAL_URGENCY_THRESHOLD: z.coerce.number().min(0).max(1).optional(),
-  PUBLIC_PASSPORT_URL: z.string().url().default("http://localhost:5173/passports"),
+  PUBLIC_PASSPORT_URL: z.string().url().default("http://localhost:5173/passport"),
   PASSPORT_PUBLIC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1_000).default(15 * 60 * 1_000),
   PASSPORT_PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(60),
   EXTERNAL_CREDENTIAL_ENCRYPTION_KEY: z.string().trim().optional(),
@@ -77,6 +82,10 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${details}`);
 }
 
+if (parsed.data.NODE_ENV === "production" && !process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL must be explicitly configured in production.");
+}
+
 if (
   parsed.data.NODE_ENV === "production" &&
   (parsed.data.JWT_ACCESS_SECRET.startsWith("development-") ||
@@ -89,6 +98,10 @@ if (
 
 if (parsed.data.NODE_ENV === "production" && new URL(parsed.data.PUBLIC_PASSPORT_URL).hostname === "localhost") {
   throw new Error("PUBLIC_PASSPORT_URL must use the deployed frontend URL in production.");
+}
+
+if (parsed.data.NODE_ENV === "production" && (new URL(parsed.data.PUBLIC_PASSPORT_URL).protocol !== "https:" || parsed.data.JWT_ACCESS_SECRET === parsed.data.JWT_REFRESH_SECRET)) {
+  throw new Error("Production requires an HTTPS public passport URL and distinct JWT secrets.");
 }
 
 if (parsed.data.NODE_ENV === "production" && parsed.data.JEV_MODE === "demo" && !parsed.data.JEV_ALLOW_DEMO_FALLBACK) {
@@ -109,5 +122,5 @@ export const env = {
   TYPESAFE_MIN_CONFIDENCE: parsed.data.TYPESAFE_MIN_CONFIDENCE ?? parsed.data.JEV_MIN_CONFIDENCE ?? 0.75,
   TYPESAFE_ROAD_RISK_THRESHOLD: parsed.data.TYPESAFE_ROAD_RISK_THRESHOLD ?? parsed.data.JEV_ROAD_RISK_THRESHOLD ?? 0.8,
   TYPESAFE_CRITICAL_URGENCY_THRESHOLD: parsed.data.TYPESAFE_CRITICAL_URGENCY_THRESHOLD ?? parsed.data.JEV_CRITICAL_URGENCY_THRESHOLD ?? 0.65,
-  CORS_ORIGINS: parsed.data.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
+  CORS_ORIGINS: parseCorsOrigins(parsed.data.CORS_ORIGIN, parsed.data.NODE_ENV === "production")
 };

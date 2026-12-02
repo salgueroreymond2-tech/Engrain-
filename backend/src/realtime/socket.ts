@@ -27,10 +27,10 @@ export const createSocketServer = (httpServer: HttpServer): Server => {
       const payload = verifyAccessToken(token);
       const session = await prisma.authSession.findFirst({
         where: { id: payload.sessionId, userId: payload.userId, revokedAt: null, expiresAt: { gt: new Date() }, user: { isActive: true } },
-        select: { id: true }
+        select: { id: true, user: { select: { role: true } } }
       });
       if (!session) throw new Error("SESSION_REVOKED");
-      socket.data.auth = { id: payload.userId, role: payload.role, sessionId: session.id } as SocketAuth;
+      socket.data.auth = { id: payload.userId, role: session.user.role, sessionId: session.id } as SocketAuth;
       next();
     } catch {
       next(new Error("INVALID_TOKEN"));

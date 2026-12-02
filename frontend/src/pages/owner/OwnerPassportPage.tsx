@@ -275,9 +275,9 @@ export const OwnerPassportPage: React.FC = () => {
 
       {/* Demo vs Real Banner */}
       {isDemo ? (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs text-amber-300">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs text-amber-800">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
               <strong>Modo Demostración:</strong> El pasaporte utiliza tokens y almacenamiento simulado persistido en este navegador. Las revocaciones no se sincronizan con otros dispositivos.
             </span>
@@ -285,7 +285,7 @@ export const OwnerPassportPage: React.FC = () => {
           <Badge variant="warning" size="sm">Modo demostración</Badge>
         </div>
       ) : (
-        <div className="p-3.5 rounded-xl bg-trust/10 border border-trust/30 flex items-center justify-between text-xs text-emerald-300">
+        <div className="p-3.5 rounded-xl bg-trust/10 border border-trust/30 flex items-center justify-between text-xs text-trust-700">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-trust shrink-0" />
             <span>

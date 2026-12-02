@@ -1,5 +1,7 @@
 # ENGRAIN — Driving Trust
 
+Para conocer el estado real del lanzamiento y sus bloqueos, consultar [la auditoría de producción](docs/PRODUCTION_AUDIT.md), [la guía de despliegue](docs/DEPLOYMENT.md) y [la lista de verificación](docs/PRODUCTION_CHECKLIST.md).
+
 ENGRAIN reduce la incertidumbre de la compra de vehículos usados mediante un historial digital verificable, diagnósticos OBD2 y evidencia asociada a cada intervención.
 
 ## MVP
@@ -11,9 +13,9 @@ ENGRAIN reduce la incertidumbre de la compra de vehículos usados mediante un hi
 - Eventos Socket.IO preparados para notificaciones en tiempo real.
 - Swagger disponible en `/docs` y especificación JSON en `/docs.json`.
 
-## Experiencia Automotive Premium Dark
+## Experiencia ENGRAIN
 
-La aplicación web usa tema grafito oscuro por defecto, garaje con registro guiado de cinco pasos, ficha de color, foto privada opcional y pasaporte con enlace/QR real. Revisa [`docs/UX_AUDIT.md`](docs/UX_AUDIT.md), [`docs/FRONTEND_PROGRESS.md`](docs/FRONTEND_PROGRESS.md) y el [sistema de diseño](docs/DESIGN_SYSTEM.md) para distinguir lo implementado de las verificaciones pendientes.
+La aplicación web incluye garaje con registro guiado de cinco pasos, ficha de color, foto privada opcional y pasaporte con enlace/QR real. ENGRAIN 8.0 conserva la identidad Oliva Sofisticado solicitada para sus cambios. Revisa [`docs/UX_AUDIT.md`](docs/UX_AUDIT.md), [`docs/FRONTEND_PROGRESS.md`](docs/FRONTEND_PROGRESS.md) y el [sistema de diseño](docs/DESIGN_SYSTEM.md) para distinguir lo implementado de las verificaciones pendientes.
 
 Para verlo localmente, inicia backend con `npm run dev` y frontend con `npm --prefix frontend run dev`; abre el dashboard en `/owner` y el formulario en `/owner/garage`. La persistencia de color/foto requiere aplicar la migración del entorno antes de probar contra Supabase. No se aplicó una migración remota en esta iteración.
 
@@ -43,6 +45,8 @@ backend/
 ```
 
 Consulta la documentación de producto, arquitectura, datos, seguridad y contrato en [`docs/`](docs/PROJECT_CONTEXT.md).
+
+El simulador integrado de ENGRAIN Scanner está en `/owner/diagnostics`. No conecta hardware y sólo permite guardar escenarios en vehículos marcados como demostración. Para límites, permisos y pruebas, consulta [`docs/SCANNER.md`](docs/SCANNER.md); para seguridad y preparación de producción, consulta [`docs/OWASP_2025.md`](docs/OWASP_2025.md) y [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## Integración Jev — System One
 
@@ -77,7 +81,7 @@ El modelo TypeSafe debe estar aprobado como `ACTIVE` por `SUPER_ADMIN` en Trust 
 
 | Configuración | Comportamiento |
 | --- | --- |
-| `JEV_MODE=auto` | Intenta Jev si proveedor, credencial y aprobación están listos. Si no, usa reglas locales únicamente cuando `JEV_ALLOW_DEMO_FALLBACK=true`. |
+| `JEV_MODE=auto` | La protección de privacidad bloquea temporalmente Jev real; usa reglas locales únicamente cuando `JEV_ALLOW_DEMO_FALLBACK=true`. |
 | `JEV_MODE=real` | No sustituye una respuesta Jev por demo. Si falta configuración o Jev falla, devuelve `unavailable`, conserva el reporte y lo deja para revisión manual. |
 | `JEV_MODE=demo` | No hace llamadas externas; usa reglas locales deterministas. |
 
@@ -94,7 +98,7 @@ curl.exe -X POST http://localhost:3000/api/v1/triage-vehicular `
   -d '{"descripcionProblema":"Necesito cambio de aceite y filtros","tipoVehiculo":"automóvil","origenReporte":"PROPIETARIO"}'
 ```
 
-La respuesta muestra `execution.mode`, `execution.provider`, `execution.modeReason`, `execution.fallbackSuppressed` e `execution.isSimulated`. Para demo se verá `demo`, `local-rules` y `isSimulated: true`, además de `demoRuleId`; para Jev real se verá `real`, `typesafe` y el modelo informado por la API. Si el fallback está apagado, `unavailable` deja el reporte para revisión sin inventar una clasificación; `fallbackSuppressed` explica que las reglas locales no se ejecutaron. Todos los resultados exigen revisión humana y las reglas de seguridad pueden elevar una alerta sin importar la salida del modelo.
+La respuesta muestra `execution.mode`, `execution.provider`, `execution.modeReason`, `execution.fallbackSuppressed` e `execution.isSimulated`. Para demo se verá `demo`, `local-rules` y `isSimulated: true`, además de `demoRuleId`. La protección de privacidad bloquea actualmente llamadas reales a Jev; si el fallback está apagado, `unavailable` deja el reporte para revisión sin inventar una clasificación. Todos los resultados exigen revisión humana.
 
 OpenRouter y Vercel AI Gateway quedan como opciones futuras. Sus claves (`OPENROUTER_API_KEY` y `AI_GATEWAY_API_KEY`) son distintas y todavía no hay adaptadores activos; no se aceptan como credenciales de TypeSafe ni se reportan como proveedores disponibles. DeepSeek y los agentes existentes mantienen su flujo independiente.
 

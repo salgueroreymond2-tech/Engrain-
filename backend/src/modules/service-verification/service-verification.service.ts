@@ -331,13 +331,12 @@ export const ServiceVerificationService = {
     });
     const permitted = registry.status === "ACTIVE" && deepSeekProvider.isConfigured() && !injectionSignals.length && !record.isSimulated && !record.vehicle.isSimulated;
     const safePayload = {
-      title: privacyFilter(record.title),
       source: record.recordSource,
       performedAt: record.performedAt?.toISOString() ?? null,
       serverRecordedAt: record.createdAt.toISOString(),
       mileageKm: record.mileageKm,
-      parts: record.parts.map((item) => privacyFilter(item.name)).slice(0, 25),
-      procedures: record.procedures.map((item) => privacyFilter(item.name)).slice(0, 25),
+      partsCount: record.parts.length,
+      proceduresCount: record.procedures.length,
       evidenceCount: record.evidences.length,
       ruleIssueCodes: assessment.issues.map((item) => item.code)
     };

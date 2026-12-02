@@ -29,6 +29,7 @@ import { Vehicle } from '../../types/vehicle';
 import { PageLoading } from '../../components/ui/Loading';
 import { useToast } from '../../hooks/useToast';
 import { MOCK_WORKSHOP_MEMBERS } from '../../services/mockAdapters';
+import { isExplicitDemoMode } from '../../lib/demo-mode';
 
 const STEPS = [
   { id: 1, name: 'Recepción' },
@@ -41,12 +42,14 @@ const STEPS = [
 ];
 
 export const WorkshopWorkOrdersPage: React.FC = () => {
+  const isDemo = isExplicitDemoMode();
   const [searchParams] = useSearchParams();
   const { success, warning, error: toastError } = useToast();
 
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
@@ -95,6 +98,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
         }
       } catch (err) {
         console.error('Error fetching work orders', err);
+        setLoadError('No se pudieron consultar las órdenes o vehículos autorizados.');
       } finally {
         setIsLoading(false);
       }
@@ -120,11 +124,9 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
         vehicleId: newVehicleId,
         title: newTitle,
         description: newDescription,
-        receptionMileageKm: Number(newMileage),
-        technicianId: newTechnician,
-        technicianName: techMember?.name || 'Ing. Roberto Sánchez',
+        ...(isDemo ? { receptionMileageKm: Number(newMileage), technicianId: newTechnician, technicianName: techMember?.name } : {}),
         status: 'IN_PROGRESS',
-        workflowStep: 1,
+        ...(isDemo ? { workflowStep: 1 } : {}),
       });
 
       setOrders([created, ...orders]);
@@ -309,6 +311,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {!isDemo && <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">Podés consultar y crear órdenes. El flujo detallado de presupuestos, aprobaciones y evidencias todavía no está disponible en modo real.</p>}
       <PageHeader
         title="Órdenes de Trabajo y Proceso Técnico"
         description="Flujo paso a paso desde recepción y diagnóstico hasta presupuesto, ejecución de repuestos y evidencias."
@@ -359,9 +362,10 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
         </div>
       </div>
 
+      {loadError && <p role="alert" className="rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">{loadError}</p>}
       {isLoading ? (
         <PageLoading message="Cargando órdenes de trabajo..." />
-      ) : (
+      ) : !loadError && (
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
           {filteredOrders.map((wo) => {
             const veh = vehicles.find((v) => v.id === wo.vehicleId);
@@ -393,16 +397,16 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         </span>
                       </div>
                     )}
-                    <div className="flex items-center justify-between text-xs text-graphite-400">
+                    {isDemo && <div className="flex items-center justify-between text-xs text-graphite-400">
                       <span>Mecánico:</span>
                       <span className="text-graphite-300">{wo.technicianName || 'Sin asignar'}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-graphite-400">
+                    </div>}
+                    {isDemo && <div className="flex items-center justify-between text-xs text-graphite-400">
                       <span>Presupuesto:</span>
                       <span className="font-mono font-bold text-platinum">
                         ${wo.budget?.total.toLocaleString() || '0'} MXN
                       </span>
-                    </div>
+                    </div>}
                     {wo.description && (
                       <p className="text-xs text-graphite-400 line-clamp-2 pt-1 border-t border-graphite-700/40">
                         {wo.description}
@@ -414,10 +418,10 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                 <div className="p-4 pt-2 border-t border-graphite-700/50 flex items-center justify-between text-xs text-graphite-400">
                   <span className="flex items-center gap-1 font-mono">
                     <Clock className="w-3.5 h-3.5" />
-                    Paso {wo.workflowStep || 1}/7
+                    {isDemo ? `Paso ${wo.workflowStep || 1}/7` : 'Orden registrada'}
                   </span>
                   <span className="text-brand font-semibold flex items-center gap-0.5 whitespace-nowrap">
-                    Gestionar flujo <ChevronRight className="w-3.5 h-3.5" />
+                    {isDemo ? 'Gestionar flujo' : 'Ver detalles'} <ChevronRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
               </Card>
@@ -453,7 +457,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
             onChange={(e) => setNewTitle(e.target.value)}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {isDemo && <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label="Kilometraje Actual (km)"
               type="number"
@@ -469,7 +473,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                 label: `${m.name} (${m.role})`,
               }))}
             />
-          </div>
+          </div>}
 
           <Textarea
             label="Descripción del Trabajo y Síntomas Reportados"
@@ -496,7 +500,8 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       </Modal>
 
       {/* DETAILED WORK ORDER FLOW MODAL (7 STEPS) */}
-      {activeOrder && (
+      {activeOrder && !isDemo && <Modal isOpen onClose={() => setActiveOrder(null)} title={activeOrder.title} description={`Orden ${activeOrder.id}`}><div className="space-y-3 text-sm"><p>Estado: {activeOrder.status}</p><p>{activeOrder.description || 'Sin descripción registrada.'}</p><p className="text-muted">El flujo detallado de presupuestos, aprobaciones y evidencias no está disponible en modo real.</p></div></Modal>}
+      {activeOrder && isDemo && (
         <Modal
           isOpen={!!activeOrder}
           onClose={() => setActiveOrder(null)}

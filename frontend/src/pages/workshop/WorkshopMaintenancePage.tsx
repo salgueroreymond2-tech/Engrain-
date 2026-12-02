@@ -138,7 +138,7 @@ export const WorkshopMaintenancePage: React.FC = () => {
                             {veh.year} {veh.make} {veh.model} ({veh.plate})
                           </span>
                           <span>•</span>
-                          <span>VIN: {veh.vin}</span>
+                          <span>VIN: {veh.vin || 'Pendiente'}</span>
                           <span>•</span>
                           <span className="text-brand font-bold">
                             {m.mileageKm ? `${m.mileageKm.toLocaleString()} km` : `${veh.mileageKm.toLocaleString()} km`}

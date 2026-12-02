@@ -1,8 +1,16 @@
 # Reporte de pruebas — ENGRAIN
 
+## Actualización ENGRAIN 8.0 — 27 de noviembre de 2026
+
+- Pruebas completas del backend: 178 aprobadas y 15 escenarios Supabase omitidos. Después se añadieron y aprobaron dos comprobaciones adicionales de acceso al scanner en una ejecución focalizada de 19 pruebas. Incluyen simulación, procedencia, autorización, reintentos y AES-GCM.
+- Pruebas completas del frontend: 24 aprobadas con dos workers, incluidos simulador y panel. Una primera ejecución muy paralela agotó el tiempo de dos pruebas; con dos workers la suite pasó. Chromium comprobó el flujo demo y generó `engrain8-scanner-demo.png`; no se ha probado hardware físico.
+- Compilaciones de backend y frontend realizadas localmente. Vite advierte de un chunk superior a 500 kB.
+- `npm audit --package-lock-only --omit=dev --audit-level=high`: raíz sin vulnerabilidades reportadas; backend informó 5 vulnerabilidades altas en dependencias transitivas de Prisma, relacionadas con [deepmerge-ts](https://github.com/advisories/GHSA-ggr8-5vv4-36mx) y [effect](https://github.com/advisories/GHSA-7589-6fvf-x4pw); npm no ofreció corrección automática. Frontend informó 1 alta en [Zod](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) y 2 moderadas en React Router, incluida [redirección abierta](https://github.com/advisories/GHSA-wrjc-x8rr-h8h6). La explotación real no se comprobó y los avisos requieren análisis; no se aplicaron actualizaciones principales automáticas.
+- `npm ci --dry-run --ignore-scripts` aceptó los lockfiles de raíz, frontend y backend; no equivale a una instalación limpia completa. El daemon Docker no estaba disponible. CI/GitHub, Supabase real, restauración, servicios externos, n8n y conexiones BLE no se verificaron en esta iteración. Las pruebas con mocks no sustituyen una prueba de bloqueo concurrente en PostgreSQL.
+
 ## Ajuste de fondo grafito según captura — 22 de noviembre de 2026
 
-Esta sección es el resultado más reciente de esta rama y reemplaza cualquier estado posterior que indique que el frontend no estaba disponible.
+Esta sección conserva resultados históricos del 22 de noviembre; la actualización más reciente figura arriba.
 
 | Comprobación | Resultado |
 | --- | --- |
@@ -73,3 +81,23 @@ npm --prefix backend exec -- prisma migrate status
 - Confirmar que QR apunta a `PUBLIC_PASSPORT_URL` HTTPS en el entorno desplegado.
 - Revisar CORS desde el dominio real del frontend.
 - Mantener la advertencia de transferencia digital visible en la interfaz.
+# Actualización Scanner — 27 de noviembre de 2026
+
+- Backend: compilación TypeScript aprobada; 190 pruebas aprobadas y 16 integraciones omitidas en la ejecución general. La prueba de permisos y observaciones se ejecutó por separado contra PostgreSQL/Supabase, con datos ficticios revertidos al finalizar, y aprobó aislamiento entre talleres, observación, revocación y pérdida de propiedad.
+- Frontend: compilación de producción aprobada y 36 pruebas aprobadas. La compilación advierte que algunos paquetes JavaScript superan 500 kB.
+- Chromium: recorrido de demostración aprobado para crear y guardar un escaneo simulado, compartirlo con un taller, agregar una observación y revocar el acceso.
+- Las migraciones `20261127110000_diagnostic_shares` y `20261127130000_diagnostic_observations` se aplicaron a la base Supabase configurada.
+- La capa OBD2 de sólo lectura y Web Bluetooth se probó con transportes y dispositivos simulados. No se ha integrado un perfil físico en la interfaz, guardado lecturas físicas ni probado hardware; no se afirma compatibilidad real.
+
+## Preparación de producción — 30 de noviembre de 2026
+
+- Backend: 193 pruebas aprobadas y 16 integraciones omitidas en la ejecución general; esquema Prisma validado y backend compilado. Los tests de salud cubren respuesta sin base y error sin revelar detalles.
+- `npm start` se ejecutó temporalmente en modo producción con datos y conexión ficticios: `/health` devolvió 200, readiness 503 y Swagger 404; se envió SIGINT y el proceso se detuvo. No se consultó ni alteró la base real durante esa prueba.
+- Frontend: compilación de release con URL HTTPS ficticia y 44 pruebas aprobadas en la suite general (con límite de 15 segundos por prueba para este equipo). Chromium verificó navegación móvil, registro, recuperación no disponible, compartición simulada y que órdenes reales no muestren datos ficticios; las respuestas de backend usadas en esas pruebas fueron simuladas.
+- Se retiró una dependencia Prisma 7 no usada, se actualizó Zod y se actualizó Vitest del backend. La auditoría posterior informó cuatro alertas altas en Prisma/dependencias del backend y dos moderadas en React Router del frontend; continúan siendo bloqueos para el CI tal como está configurado. La raíz no reportó alertas en esa consulta.
+- Railway rechazó el proyecto de staging por límite del plan; se comprobó que no creó recursos parciales. No se desplegaron servicios, no se ejecutaron migraciones ni hubo pruebas de HTTPS, bases, Storage o proveedores en staging.
+- Capturas locales de demostración: [registro](release/registro-local.png) y [propietario](release/propietario-demo-local.png). No son capturas de un servicio público.
+
+El intento inicial de crear un proyecto nuevo fue rechazado por Railway. Posteriormente, el usuario autorizó reutilizar `empathetic-sparkle`: se renombró `ENGRAIN`, se creó el entorno `staging` y el servicio `engrain-api`, y se configuró la referencia al repositorio sin desplegar. Railway confirma que la cuenta GitHub vinculada coincide con el propietario del repositorio. Una consulta autenticada a GitHub confirmó que ENGRAIN es privado. Las consultas de acceso de Railway devolvieron `Not Authorized` para ENGRAIN, el servicio anterior y un repositorio público de referencia; el resultado es inconcluso y no demuestra que la cuenta esté desconectada. GitHub no permitió verificar la instalación de Railway con la sesión local; el acceso efectivo de la integración permanece sin verificar.
+
+Se generaron y sellaron dos claves JWT independientes para staging, sin imprimir sus valores. Se comprobó que `DATABASE_URL`, `CORS_ORIGIN` y `PUBLIC_PASSPORT_URL` no estaban configuradas y se desactivó el despliegue automático hasta que el código y CI estén revisados. No se inició ningún despliegue ni se accedió a datos reales durante esa configuración.

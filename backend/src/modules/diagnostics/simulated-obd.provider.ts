@@ -14,6 +14,7 @@ const measurement = (
 
 const baseMeasurements = (capturedAt: Date): ObdMeasurement[] => [
   measurement("engine_rpm", "RPM del motor", "780", 780, "rpm", capturedAt),
+  measurement("engine_load", "Carga calculada del motor", "22.5", 22.5, "%", capturedAt),
   measurement("coolant_temperature", "Temperatura del refrigerante", "89", 89, "°C", capturedAt),
   measurement("vehicle_speed", "Velocidad del vehículo", "0", 0, "km/h", capturedAt),
   measurement("fuel_level", "Nivel de combustible", "62.4", 62.4, "%", capturedAt),
@@ -52,7 +53,7 @@ export class SimulatedObdProvider implements ObdProvider {
   readonly key = "simulated-obd";
   readonly isSimulated = true;
 
-  async read(request: { vehicleVin: string; scenario?: string }): Promise<ObdDiagnosticReading> {
+  async read(request: { vehicleVin?: string; scenario?: string }): Promise<ObdDiagnosticReading> {
     const scenario = simulatedObdScenarios.includes(request.scenario as SimulatedObdScenario)
       ? request.scenario as SimulatedObdScenario
       : "healthy";

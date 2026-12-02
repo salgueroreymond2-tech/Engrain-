@@ -1,4 +1,9 @@
 export type UserRole = 
+  | 'VEHICLE_OWNER'
+  | 'MECHANIC'
+  | 'SUPER_ADMIN'
+  | 'DEALERSHIP_ADMIN'
+  | 'SALES_AGENT'
   | 'OWNER'
   | 'TECHNICIAN'
   | 'WORKSHOP_ADMIN'
