@@ -12,7 +12,11 @@ import {
   verifyRefreshToken
 } from "../../shared/security/tokens";
 
-type RegisterInput = { name: string; email: string; password: string };
+type RegisterInput = {
+  name: string; email: string; password: string;
+  role?: "VEHICLE_OWNER" | "WORKSHOP_ADMIN";
+  workshopName?: string; phone?: string; address?: string;
+};
 type LoginInput = { email: string; password: string };
 type ClientContext = { userAgent?: string; ipAddress?: string; requestId?: string };
 type DbClient = Prisma.TransactionClient;
@@ -76,8 +80,31 @@ export const authService = {
       }
 
       const user = await transaction.user.create({
-        data: { name: input.name, email: input.email, passwordHash }
+        data: { name: input.name, email: input.email, passwordHash, role: input.role ?? "VEHICLE_OWNER" }
       });
+      if (user.role === "WORKSHOP_ADMIN") {
+        const workshopName = input.workshopName?.trim();
+        if (!workshopName) throw new AppError(422, "WORKSHOP_NAME_REQUIRED", "A workshop name is required to create a workshop account.");
+        const organization = await transaction.organization.create({
+          data: { name: workshopName, type: "WORKSHOP", email: user.email, phone: input.phone?.trim() || undefined, address: input.address?.trim() || undefined }
+        });
+        await transaction.organizationMember.create({
+          data: { organizationId: organization.id, userId: user.id, role: "WORKSHOP_ADMIN" }
+        });
+        const workshop = await transaction.workshop.create({
+          data: { organizationId: organization.id, name: workshopName, phone: input.phone?.trim() || undefined, address: input.address?.trim() || undefined }
+        });
+        await writeAudit({
+          actorUserId: user.id, organizationId: organization.id, action: "CREATE", entityType: "Organization", entityId: organization.id,
+          requestId: context.requestId, ipAddress: context.ipAddress,
+          metadata: { type: "WORKSHOP", source: "public_register", identityVerified: false }
+        }, transaction);
+        await writeAudit({
+          actorUserId: user.id, organizationId: organization.id, action: "CREATE", entityType: "Workshop", entityId: workshop.id,
+          requestId: context.requestId, ipAddress: context.ipAddress,
+          metadata: { source: "public_register", identityVerified: false }
+        }, transaction);
+      }
       const tokens = await createSession(transaction, user, context);
       await writeAudit(
         {
@@ -87,7 +114,7 @@ export const authService = {
           entityId: user.id,
           requestId: context.requestId,
           ipAddress: context.ipAddress,
-          metadata: { source: "register" }
+          metadata: { source: "register", role: user.role }
         },
         transaction
       );

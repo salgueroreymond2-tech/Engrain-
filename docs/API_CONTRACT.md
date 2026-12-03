@@ -24,11 +24,13 @@ Salvo donde se indique **público**, las rutas requieren `Authorization: Bearer 
 
 `SUPER_ADMIN`, `WORKSHOP_ADMIN`, `MECHANIC`, `VEHICLE_OWNER`, `DEALERSHIP_ADMIN` y `SALES_AGENT` son los únicos valores admitidos. Además del rol global, los usuarios de organización necesitan una `OrganizationMember` activa; ningún rol de taller recibe acceso a un vehículo sin un `VehicleAccessGrant` vigente.
 
+El registro público de taller crea en una transacción la organización, la membresía activa de su administrador y el perfil `Workshop`. El alta no verifica la identidad legal ni habilita acceso a vehículos; la identidad sigue sin verificar y cada propietario debe conceder acceso explícitamente.
+
 ## Autenticación y sesiones
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128) | `201`, `409`, `422`, `429` |
+| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |

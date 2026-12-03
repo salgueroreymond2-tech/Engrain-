@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User as UserIcon, ArrowRight, Wrench, Shield } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Mail, Lock, User as UserIcon, ArrowRight, Wrench, Shield, Building2, Phone, MapPin } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
@@ -19,6 +19,16 @@ const registerSchema = z.object({
     .min(8, 'La contraseña debe tener entre 8 y 128 caracteres')
     .max(128, 'La contraseña no puede exceder 128 caracteres'),
   role: z.enum(['OWNER', 'WORKSHOP_ADMIN']),
+  workshopName: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
+  address: z.string().trim().optional(),
+}).superRefine((data, context) => {
+  if (data.role === 'WORKSHOP_ADMIN' && (data.workshopName?.length ?? 0) < 2) {
+    context.addIssue({ code: 'custom', path: ['workshopName'], message: 'Ingresa el nombre del taller.' });
+  }
+  if (data.phone && data.phone.length < 7) {
+    context.addIssue({ code: 'custom', path: ['phone'], message: 'Ingresa un teléfono válido.' });
+  }
 });
 
 type RegisterFormData = z.infer<typeof registerSchema>;
@@ -27,6 +37,8 @@ export const RegisterPage: React.FC = () => {
   const { register: registerAuth } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialRole = searchParams.get('role') === 'WORKSHOP_ADMIN' ? 'WORKSHOP_ADMIN' : 'OWNER';
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
@@ -41,7 +53,10 @@ export const RegisterPage: React.FC = () => {
       name: '',
       email: '',
       password: '',
-      role: 'OWNER',
+      role: initialRole,
+      workshopName: '',
+      phone: '',
+      address: '',
     },
   });
 
@@ -55,6 +70,11 @@ export const RegisterPage: React.FC = () => {
         email: data.email,
         password: data.password,
         role: data.role as UserRole,
+        ...(data.role === 'WORKSHOP_ADMIN' ? {
+          workshopName: data.workshopName,
+          phone: data.phone || undefined,
+          address: data.address || undefined,
+        } : {}),
       });
       success('Cuenta creada', 'Bienvenido a ENGRAIN — Driving Trust');
       if (data.role === 'WORKSHOP_ADMIN') {
@@ -89,7 +109,7 @@ export const RegisterPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => setValue('role', 'OWNER')}
+              onClick={() => setValue('role', 'OWNER', { shouldValidate: true })}
               className={cn(
                 'flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all select-none',
                 selectedRole === 'OWNER'
@@ -104,7 +124,7 @@ export const RegisterPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setValue('role', 'WORKSHOP_ADMIN')}
+              onClick={() => setValue('role', 'WORKSHOP_ADMIN', { shouldValidate: true })}
               className={cn(
                 'flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all select-none',
                 selectedRole === 'WORKSHOP_ADMIN'
@@ -135,6 +155,13 @@ export const RegisterPage: React.FC = () => {
           error={errors.email?.message}
           {...register('email')}
         />
+
+        {selectedRole === 'WORKSHOP_ADMIN' && <div className="space-y-4 rounded-xl border border-graphite-700 bg-graphite-900/60 p-4">
+          <div><h2 className="text-sm font-bold text-white">Datos del taller</h2><p className="mt-1 text-xs leading-5 text-graphite-400">El taller se crea como no verificado. No tendrá acceso a vehículos hasta que su propietario lo autorice.</p></div>
+          <Input label="Nombre del taller" placeholder="Ej. Taller Central" leftIcon={<Building2 className="w-4 h-4" />} error={errors.workshopName?.message} {...register('workshopName')} />
+          <Input label="Teléfono (opcional)" type="tel" placeholder="8888-8888" leftIcon={<Phone className="w-4 h-4" />} error={errors.phone?.message} {...register('phone')} />
+          <Input label="Dirección (opcional)" placeholder="Provincia, cantón y señas" leftIcon={<MapPin className="w-4 h-4" />} error={errors.address?.message} {...register('address')} />
+        </div>}
 
         <Input
           label="Contraseña"
