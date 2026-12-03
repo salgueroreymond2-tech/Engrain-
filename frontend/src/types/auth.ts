@@ -29,4 +29,7 @@ export interface RegisterCredentials {
   email: string;
   password: string;
   role?: UserRole;
+  workshopName?: string;
+  phone?: string;
+  address?: string;
 }

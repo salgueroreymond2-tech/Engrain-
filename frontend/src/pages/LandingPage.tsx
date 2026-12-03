@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { BadgeCheck, Bot, CarFront, FileCheck2, ShieldCheck, Wrench } from 'lucide-react';
 
 const audiences = [
-  { icon: CarFront, title: 'Para propietarios', text: 'Centralizá servicios, lecturas y documentos de los vehículos que administrás.', action: 'Organizá tu garaje', image: '/images/hero/owners-card.jpg', imageAlt: 'Propietario consulta en su teléfono el historial y los servicios de su vehículo' },
-  { icon: Wrench, title: 'Para talleres', text: 'Mantené las órdenes y evidencias de trabajo listas para consultar con contexto.', action: 'Ordená tu operación', image: '/images/hero/workshops-card.jpg', imageAlt: 'Un mecánico y su cliente revisan juntos información en una tablet' },
-  { icon: ShieldCheck, title: 'Para compradores', text: 'Consultá sólo las secciones que el propietario decidió compartir en su pasaporte.', action: 'Revisá con contexto', image: '/images/hero/buyers-card.jpg', imageAlt: 'Un comprador consulta ENGRAIN en un teléfono junto al vehículo' },
+  { icon: CarFront, title: 'Para propietarios', text: 'Centralizá servicios, lecturas y documentos de los vehículos que administrás.', action: 'Organizá tu garaje', image: '/images/hero/owners-card.jpg', imageAlt: 'Propietario consulta en su teléfono el historial y los servicios de su vehículo', to: '/register?role=OWNER' },
+  { icon: Wrench, title: 'Para talleres', text: 'Mantené las órdenes y evidencias de trabajo listas para consultar con contexto.', action: 'Registrá tu taller', image: '/images/hero/workshops-card.jpg', imageAlt: 'Un mecánico y su cliente revisan juntos información en una tablet', to: '/register?role=WORKSHOP_ADMIN' },
+  { icon: ShieldCheck, title: 'Para compradores', text: 'Consultá sólo las secciones que el propietario decidió compartir en su pasaporte.', action: 'Revisá con contexto', image: '/images/hero/buyers-card.jpg', imageAlt: 'Un comprador consulta ENGRAIN en un teléfono junto al vehículo', to: '/#pasaporte' },
 ] as const;
 
 const workflow = [
@@ -43,13 +43,13 @@ export const LandingPage: React.FC = () => (
       </div>
     </section>
 
-    <section className="mx-auto max-w-7xl px-6 py-20 lg:px-10">
+    <section id="para-talleres" className="mx-auto max-w-7xl px-6 py-20 lg:px-10">
       <div className="grid gap-8 lg:grid-cols-[.88fr_1.12fr] lg:items-end">
         <div><p className="eyebrow">Una plataforma, tres perspectivas</p><h2 className="section-title mt-4">Información útil para cada persona involucrada.</h2></div>
         <p className="max-w-2xl text-base leading-7 text-muted">El mismo vehículo se entiende mejor cuando propietario, taller y comprador pueden consultar lo pertinente, sin confundir el registro disponible con una certificación mecánica.</p>
       </div>
       <div className="mt-12 grid gap-5 md:grid-cols-3">
-        {audiences.map(({ icon: Icon, title, text, action, image, imageAlt }) => <article key={title} className="group overflow-hidden rounded-2xl border border-line bg-white shadow-automotive transition-transform duration-200 hover:-translate-y-1"><div className="aspect-[16/10] overflow-hidden bg-carbon-100"><img src={image} alt={imageAlt} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" /></div><div className="p-6"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><Icon size={21} /></div><h3 className="mt-5 text-lg font-extrabold text-ink">{title}</h3><p className="mt-3 text-sm leading-6 text-muted">{text}</p><p className="mt-6 text-sm font-bold text-primary-700">{action}</p></div></article>)}
+        {audiences.map(({ icon: Icon, title, text, action, image, imageAlt, to }) => <article key={title} className="group overflow-hidden rounded-2xl border border-line bg-white shadow-automotive transition-transform duration-200 hover:-translate-y-1"><div className="aspect-[16/10] overflow-hidden bg-carbon-100"><img src={image} alt={imageAlt} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" /></div><div className="p-6"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><Icon size={21} /></div><h3 className="mt-5 text-lg font-extrabold text-ink">{title}</h3><p className="mt-3 text-sm leading-6 text-muted">{text}</p><Link to={to} className="mt-6 inline-flex text-sm font-bold text-primary-700 hover:text-primary-800">{action}<span aria-hidden="true" className="ml-1">→</span></Link></div></article>)}
       </div>
     </section>
 

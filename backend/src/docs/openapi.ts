@@ -28,6 +28,17 @@ export const openapiDocument = {
         required: ["email", "password"],
         properties: { email: { type: "string", format: "email" }, password: { type: "string", format: "password" } }
       },
+      RegisterInput: {
+        type: "object",
+        required: ["name", "email", "password"],
+        properties: {
+          name: { type: "string", minLength: 2, maxLength: 120 }, email: { type: "string", format: "email" }, password: { type: "string", format: "password", minLength: 8, maxLength: 128 },
+          role: { type: "string", enum: ["VEHICLE_OWNER", "WORKSHOP_ADMIN"], default: "VEHICLE_OWNER" },
+          workshopName: { type: "string", minLength: 2, maxLength: 160, description: "Required when role is WORKSHOP_ADMIN." },
+          phone: { type: "string", minLength: 7, maxLength: 40 }, address: { type: "string", minLength: 4, maxLength: 2000 }
+        },
+        description: "Public registration permits owner or workshop accounts only. Workshop registration creates an unverified organization and workshop profile; it does not grant access to vehicles."
+      },
       VehicleInput: {
         type: "object",
         required: ["vin", "make", "model", "year"],
@@ -306,7 +317,7 @@ export const openapiDocument = {
       delete: { tags: ["Maintenance"], security: bearer, summary: "Reject ordinary deletion and audit the attempt", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "409": { description: "Audited history and schedules cannot be deleted" }, ...standardErrors } }
     },
     "/auth/register": {
-      post: { tags: ["Authentication"], summary: "Register and create a session", requestBody: { required: true, content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/AuthInput" }], properties: { name: { type: "string" } } } } } }, responses: { "201": { description: "Account and session created" }, "409": { description: "Email exists" }, "429": { description: "Rate limited" } } }
+      post: { tags: ["Authentication"], summary: "Register as a vehicle owner or workshop", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterInput" } } } }, responses: { "201": { description: "Account and session created; workshop registrations also create an organization and profile with identity not verified" }, "409": { description: "Email exists" }, "422": { description: "Invalid input or missing workshop name" }, "429": { description: "Rate limited" } } }
     },
     "/auth/login": { post: { tags: ["Authentication"], summary: "Login", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AuthInput" } } } }, responses: { "200": { description: "Session created" }, "401": { description: "Invalid credentials" }, "429": { description: "Rate limited" } } } },
     "/auth/refresh": { post: { tags: ["Authentication"], summary: "Rotate refresh token", responses: { "200": { description: "Token pair rotated" }, "401": { description: "Invalid refresh token" } } } },

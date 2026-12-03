@@ -3,7 +3,18 @@ import { z } from "zod";
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
-  password: z.string().min(8).max(128)
+  password: z.string().min(8).max(128),
+  role: z.enum(["VEHICLE_OWNER", "WORKSHOP_ADMIN"]).default("VEHICLE_OWNER"),
+  workshopName: z.string().trim().min(2).max(160).optional(),
+  phone: z.string().trim().min(7).max(40).optional(),
+  address: z.string().trim().min(4).max(2_000).optional()
+}).superRefine((input, context) => {
+  if (input.role === "WORKSHOP_ADMIN" && !input.workshopName) {
+    context.addIssue({ code: "custom", path: ["workshopName"], message: "Workshop name is required." });
+  }
+  if (input.role === "VEHICLE_OWNER" && (input.workshopName || input.phone || input.address)) {
+    context.addIssue({ code: "custom", path: ["role"], message: "Workshop details require a workshop account." });
+  }
 });
 
 export const loginSchema = z.object({
