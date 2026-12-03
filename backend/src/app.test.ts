@@ -68,6 +68,13 @@ describe("GET /api/v1/health", () => {
     await request(app).get("/api/v1/work-orders").expect(401);
   });
 
+  it("requires a JWT session before reading or issuing vehicle verification certificates", async () => {
+    const workspace = await request(app).get("/api/v1/vehicle-verifications/vehicles/caaaaaaaaaaaaaaaaaaaaaaaa/workspace").expect(401);
+    const issue = await request(app).post("/api/v1/vehicle-verifications/caaaaaaaaaaaaaaaaaaaaaaaa/issue").expect(401);
+    expect(workspace.body.error.code).toBe("AUTHENTICATION_REQUIRED");
+    expect(issue.body.error.code).toBe("AUTHENTICATION_REQUIRED");
+  });
+
   it("allows the configured frontend origin through CORS", async () => {
     const response = await request(app)
       .get("/api/v1/health")

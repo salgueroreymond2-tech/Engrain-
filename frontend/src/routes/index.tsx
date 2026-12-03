@@ -12,6 +12,7 @@ import { LandingPage } from '../pages/LandingPage';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { PassportPublicPage } from '../pages/PassportPublicPage';
+import { PublicVehicleVerificationPage } from '../pages/PublicVehicleVerificationPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProtectedRoute } from './ProtectedRoute';
 
@@ -22,6 +23,7 @@ import { WorkshopWorkOrdersPage } from '../pages/workshop/WorkshopWorkOrdersPage
 import { WorkshopMaintenancePage } from '../pages/workshop/WorkshopMaintenancePage';
 import { WorkshopDiagnosticsPage } from '../pages/workshop/WorkshopDiagnosticsPage';
 import { WorkshopSettingsPage } from '../pages/workshop/WorkshopSettingsPage';
+import { WorkshopVehicleVerificationPage } from '../pages/workshop/WorkshopVehicleVerificationPage';
 
 // Owner Pages
 const OwnerOverviewPage = lazy(() => import('../pages/owner/OwnerOverviewPage').then((module) => ({ default: module.OwnerOverviewPage })));
@@ -64,6 +66,10 @@ export const router = createBrowserRouter([
     path: '/passport/:token',
     element: <PassportPublicPage />,
   },
+  {
+    path: '/verify-certificate/:token',
+    element: <PublicVehicleVerificationPage />,
+  },
 
   // Protected portal routes
   {
@@ -77,6 +83,10 @@ export const router = createBrowserRouter([
       {
         path: 'vehicles',
         element: <WorkshopVehiclesPage />,
+      },
+      {
+        path: 'vehicles/:vehicleId/verification',
+        element: <WorkshopVehicleVerificationPage />,
       },
       {
         path: 'work-orders',

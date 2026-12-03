@@ -22,6 +22,7 @@ import { maintenanceRouter } from "../modules/maintenances/maintenance.router";
 import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
 import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 import { historyCoverageRouter } from "../modules/history-coverage/history-coverage.router";
+import { vehicleVerificationRouter } from "../modules/vehicle-verifications/vehicle-verification.router";
 
 export const apiRouter = Router();
 
@@ -42,6 +43,7 @@ apiRouter.use("/vehicles", vehicleExternalQueryRouter);
 apiRouter.use("/vehicles", vehicleRagRouter);
 apiRouter.use("/vehicles", vehicleDecisionRouter);
 apiRouter.use("/vehicle-studies", vehicleStudyRouter);
+apiRouter.use("/vehicle-verifications", vehicleVerificationRouter);
 apiRouter.use("/triage-vehicular", vehicleTriageRouter);
 apiRouter.use("/maintenance-records", maintenanceTrustRouter);
 apiRouter.use("/workshops", workshopRouter);
