@@ -41,6 +41,26 @@ describe("Engrain Trust Engine policies", () => {
     expect(finalizedMaintenanceHashesMatch({ ...valid, title: "Silently changed" })).toBe(false);
   });
 
+  it("includes owner-declared category, responsibility and costs in version 3 hashes", () => {
+    const record = {
+      id: "maintenance-2", vehicleId: "vehicle-1", version: 1, recordSource: "OWNER_DECLARED", title: "Oil service",
+      category: "OIL_CHANGE", description: "Synthetic oil", performedAt: new Date("2026-11-15T12:00:00Z"), mileageKm: 45000,
+      responsibleType: "WORKSHOP_DECLARED", responsibleLabel: "Taller Central", laborCostCents: 1200000, currency: "CRC",
+      evidenceHashes: ["cd".repeat(32)], createdByUserId: "owner-1", organizationId: null,
+      finalizedAt: new Date("2026-11-15T12:10:00Z"), contentHashVersion: 3,
+      parts: [{ name: "Filtro de aceite", partNumber: "F-1", quantity: 1, unitCostCents: 550000 }],
+    };
+    const base = {
+      id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource,
+      title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm,
+      evidenceHashes: record.evidenceHashes,
+    };
+    const contentHash = hashRecord({ ...base, category: record.category, responsibleType: record.responsibleType, responsibleLabel: record.responsibleLabel, laborCostCents: record.laborCostCents, currency: record.currency, contentHashVersion: 3, parts: record.parts });
+    const finalizedHash = hashRecord({ contentHash, finalizedAt: record.finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
+    expect(finalizedMaintenanceHashesMatch({ ...record, contentHash, finalizedHash })).toBe(true);
+    expect(finalizedMaintenanceHashesMatch({ ...record, category: "BRAKES", contentHash, finalizedHash })).toBe(false);
+  });
+
   it("verifies append-only hash chains and flags tampering or gaps", () => {
     const first = { sequence: 1, snapshotHash: "a".repeat(64), previousHash: null };
     const firstHash = expectedAuditEntryHash(first);

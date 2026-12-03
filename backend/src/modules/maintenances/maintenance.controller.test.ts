@@ -62,9 +62,14 @@ describe("maintenance compatibility controller", () => {
       createdByUserId: "owner-1",
       status: "IN_PROGRESS",
       title: "Oil service",
+      category: null,
       description: "Owner-declared service",
       performedAt: new Date("2026-11-22T12:00:00.000Z"),
       mileageKm: 45000,
+      responsibleType: null,
+      responsibleLabel: null,
+      laborCostCents: null,
+      currency: null,
       createdAt: new Date("2026-11-22T12:00:00.000Z"),
       updatedAt: new Date("2026-11-22T12:00:00.000Z"),
       finalizedAt: null,
@@ -75,7 +80,11 @@ describe("maintenance compatibility controller", () => {
       isSimulated: false,
       version: 1,
       workOrderId: null,
-      workshopId: null
+      workshopId: null,
+      supersedesId: null,
+      correctionReason: null,
+      parts: [],
+      evidences: []
     };
     const finalRecord = { ...draft, status: "COMPLETED", integrityStatus: "FINALIZED", finalizedAt: draft.performedAt };
     trustServiceMock.createMaintenance.mockResolvedValue(draft);
@@ -118,6 +127,22 @@ describe("maintenance compatibility controller", () => {
     expect(result.error).toBeInstanceOf(AppError);
     expect((result.error as AppError).statusCode).toBe(403);
     expect(trustServiceMock.createMaintenance).not.toHaveBeenCalled();
+  });
+
+  it("saves a schedule and its audit in the same transaction", async () => {
+    servicePrismaMock.maintenanceSchedule.create.mockResolvedValue({
+      id: cuid, vehicleId: cuid, createdByUserId: 'owner-1', title: 'Servicio programado',
+      nextDueAt: new Date('2027-01-15T12:00:00.000Z'), nextDueMileageKm: null, status: 'ACTIVE',
+      createdAt: new Date('2026-11-24T12:00:00.000Z'), updatedAt: new Date('2026-11-24T12:00:00.000Z')
+    });
+    const result = await invoke(createMaintenance, {
+      actor: { id: 'owner-1', role: 'VEHICLE_OWNER', sessionId: 'session-1' },
+      body: { vehicleId: cuid, title: 'Servicio programado', dueDate: '2027-01-15T12:00:00.000Z', status: 'SCHEDULED' }
+    });
+    expect(result.status).toBe(201);
+    expect(servicePrismaMock.$transaction).toHaveBeenCalledOnce();
+    expect(servicePrismaMock.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ entityType: 'MaintenanceSchedule', entityId: cuid }) });
+    expect((result.body as { data: { recordType: string; status: string } }).data).toMatchObject({ recordType: 'MAINTENANCE_SCHEDULE', status: 'SCHEDULED' });
   });
 
   it("audits and rejects deletion of a maintenance record", async () => {

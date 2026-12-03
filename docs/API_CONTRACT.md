@@ -752,3 +752,13 @@ La migración `20261122160000_history_coverage_gap_detector` está creada pero n
 
 
 Los resultados incluyen `metrics.calendarYearsWithoutEngrainEvents`, que identifica años calendario intermedios sin eventos registrados en Engrain. Es un indicador de disponibilidad de datos y no prueba que el vehículo no recibiera servicios en esos años.
+
+## Registro manual de mantenimiento del propietario
+
+La pantalla reutiliza `MaintenanceRecord`, `ServiceEvidence`, `MaintenanceSchedule` y el flujo de confianza existente; no crea tablas paralelas. Los campos opcionales `category`, `responsibleType`, `responsibleLabel`, `laborCostCents` y `currency` amplían los registros; `maintenance_schedules.notes` guarda notas del recordatorio. La migración aditiva `20261203170000_owner_manual_maintenance_fields` sólo agrega columnas nullable.
+
+`POST /vehicles/:id/maintenance-records` acepta categoría, responsable declarado, costos en centavos, moneda, repuestos y hasta 12 IDs de evidencias previamente subidas. El servidor comprueba acceso al vehículo y que las evidencias privadas hayan sido cargadas por el usuario autenticado para ese vehículo. El propietario siempre se registra como `OWNER_DECLARED`. Los enlaces de evidencia se emiten como URLs firmadas temporales mediante `GET /evidences/:id/link`.
+
+Las correcciones usan `POST /maintenance-records/:id/corrections` y `POST /maintenance-records/:id/finalize`. Sólo el autor propietario puede corregir sus propios registros manuales; cada corrección agrega una versión y conserva la anterior y su procedencia. No se permite editar registros de taller ni lecturas OBD2 desde esta pantalla. El historial no tiene eliminación ordinaria.
+
+El costo, responsable y trabajo son declaraciones del usuario. Adjuntar una factura, calcular hashes o finalizar un registro no certifica que el trabajo ocurrió ni el estado mecánico del vehículo. Los siguientes kilometrajes y fechas son recordatorios ingresados por la persona, no intervalos universales de fabricante.
