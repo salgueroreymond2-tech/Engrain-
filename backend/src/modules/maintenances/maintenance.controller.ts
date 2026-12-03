@@ -1,4 +1,4 @@
-import type { RequestHandler, Response } from "express";
+﻿import type { RequestHandler, Response } from "express";
 import type { MaintenanceScheduleStatus, MaintenanceStatus, RecordSource } from "../../../generated/service-verification-client-runtime";
 
 import { servicePrisma } from "../../lib/prisma";
@@ -8,6 +8,7 @@ import type { AuthenticatedUser } from "../../shared/types/auth";
 import { mayServiceVehicle, type ResolvedVehicleAccess } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { trustService } from "../trust/trust.service";
+import { evaluatePreventiveReminder, recalculateSchedulesForCompletedService } from "./preventive-reminders";
 import {
   createMaintenanceSchema,
   listMaintenancesQuerySchema,
@@ -214,6 +215,15 @@ const serializeSchedule = (schedule: {
   title: string;
   nextDueMileageKm: number | null;
   nextDueAt: Date | null;
+  intervalKm?: number | null;
+  intervalDays?: number | null;
+  sourceType?: string;
+  sourceName?: string;
+  sourceReference?: string | null;
+  reminderEnabled?: boolean;
+  reminderConsentAt?: Date | null;
+  postponedUntil?: Date | null;
+  reminderStatus?: string;
   status: MaintenanceScheduleStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -230,7 +240,16 @@ const serializeSchedule = (schedule: {
   createdAt: schedule.createdAt.toISOString(),
   updatedAt: schedule.updatedAt.toISOString(),
   recordType: "MAINTENANCE_SCHEDULE" as const,
-  scheduleStatus: schedule.status
+  scheduleStatus: schedule.status,
+  intervalKm: schedule.intervalKm ?? undefined,
+  intervalDays: schedule.intervalDays ?? undefined,
+  sourceType: schedule.sourceType ?? "OWNER_CUSTOM",
+  sourceName: schedule.sourceName ?? "Configurado por el propietario",
+  sourceReference: schedule.sourceReference ?? undefined,
+  reminderEnabled: schedule.reminderEnabled ?? false,
+  reminderConsentAt: schedule.reminderConsentAt?.toISOString(),
+  postponedUntil: schedule.postponedUntil?.toISOString(),
+  reminderStatus: schedule.reminderStatus ?? "UNKNOWN"
 });
 
 export const listMaintenances: RequestHandler = asyncHandler(async (request, response) => {
@@ -254,7 +273,7 @@ export const listMaintenances: RequestHandler = asyncHandler(async (request, res
     : servicePrisma.maintenanceSchedule.findMany({
       where: {
         vehicleId: { in: vehicleIds },
-        status: { in: ["ACTIVE", "PAUSED"] }
+        status: { in: ["ACTIVE", "PAUSED", "CANCELLED"] }
       },
       orderBy: [{ nextDueAt: "asc" }, { createdAt: "desc" }],
       take: 200
@@ -267,7 +286,23 @@ export const listMaintenances: RequestHandler = asyncHandler(async (request, res
     }),
     scheduleQuery
   ]);
-  const data = [...records.map(serializeRecord), ...schedules.map(serializeSchedule)]
+  const mileageLogs = await servicePrisma.vehicleMileageLog.findMany({
+    where: { vehicleId: { in: vehicleIds }, recordSource: { not: "SIMULATED" }, inconsistencyDetected: false },
+    orderBy: [{ recordedAt: "desc" }, { createdAt: "desc" }],
+    distinct: ["vehicleId"],
+    select: { vehicleId: true, mileageKm: true }
+  });
+  const mileageByVehicle = new Map(mileageLogs.map((item) => [item.vehicleId, item.mileageKm]));
+  const data = [...records.map(serializeRecord), ...schedules.map((schedule: any) => {
+    const evaluation = evaluatePreventiveReminder({
+      dueAt: schedule.nextDueAt,
+      dueMileageKm: schedule.nextDueMileageKm,
+      currentMileageKm: mileageByVehicle.get(schedule.vehicleId),
+      postponedUntil: schedule.postponedUntil
+    });
+    const reminderStatus = schedule.status === "CANCELLED" ? "CANCELLED" : schedule.status === "PAUSED" ? "POSTPONED" : evaluation.status;
+    return serializeSchedule({ ...schedule, reminderStatus });
+  })]
     .filter((item) => !filters.status || item.status === filters.status)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   response.status(200).json({ success: true, data });
@@ -291,13 +326,22 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
     if (input.completedAt || input.workOrderId) {
       throw new AppError(422, "INVALID_SCHEDULE_INPUT", "A schedule cannot contain a completion date or work order reference.");
     }
+    if (input.reminderEnabled === true && (actor.role !== "VEHICLE_OWNER" || vehicleAccess !== "OWNER")) {
+      throw new AppError(403, "OWNER_CONSENT_REQUIRED", "Only the vehicle owner may enable reminder notifications.");
+    }
     const schedule = await servicePrisma.maintenanceSchedule.create({
       data: {
         vehicleId: input.vehicleId,
         createdByUserId: actor.id,
         title: input.title,
         nextDueAt: input.dueDate ? new Date(input.dueDate) : null,
-        nextDueMileageKm: input.mileageKm
+        nextDueMileageKm: input.mileageKm,
+        intervalKm: input.intervalKm,
+        intervalDays: input.intervalDays,
+        reminderEnabled: input.reminderEnabled === true && actor.role === "VEHICLE_OWNER" && vehicleAccess === "OWNER",
+        reminderConsentAt: input.reminderEnabled === true && actor.role === "VEHICLE_OWNER" && vehicleAccess === "OWNER" ? new Date() : null,
+        sourceName: input.sourceName ?? "Configurado por el propietario",
+        sourceReference: input.sourceReference
       }
     });
     await servicePrisma.auditLog.create({
@@ -309,7 +353,7 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
         entityType: "MaintenanceSchedule",
         entityId: schedule.id,
         requestId: response.locals.requestId as string | undefined,
-        metadata: { status: schedule.status, hasDueDate: Boolean(schedule.nextDueAt) }
+        metadata: { status: schedule.status, hasDueDate: Boolean(schedule.nextDueAt), hasDueMileage: schedule.nextDueMileageKm !== null, reminderEnabled: schedule.reminderEnabled, sourceType: schedule.sourceType }
       }
     });
     response.status(201).json({ success: true, data: serializeSchedule(schedule) });
@@ -337,6 +381,12 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
   const saved = status === "COMPLETED"
     ? await trustService.finalizeMaintenance(record.id, actor, response.locals.requestId as string | undefined)
     : record;
+  if (saved.status === "COMPLETED") {
+    await recalculateSchedulesForCompletedService({
+      vehicleId: saved.vehicleId, title: saved.title, performedAt: saved.performedAt, mileageKm: saved.mileageKm,
+      actorUserId: actor.id, requestId: response.locals.requestId as string | undefined
+    });
+  }
   response.status(201).json({ success: true, data: serializeRecord(saved) });
 });
 
@@ -370,15 +420,24 @@ export const updateMaintenance: RequestHandler = asyncHandler(async (request, re
   if (schedule.createdByUserId !== actor.id && actor.role !== "SUPER_ADMIN") {
     throw new AppError(403, "FORBIDDEN", "Only the schedule author or a super administrator may edit this schedule.");
   }
-  if (input.status === "CANCELLED") {
-    throw new AppError(422, "SCHEDULE_CANNOT_BE_CANCELLED", "Schedules are retained; set IN_PROGRESS to pause a schedule instead.");
+  if (input.reminderEnabled !== undefined && actor.role !== "VEHICLE_OWNER") {
+    throw new AppError(403, "OWNER_CONSENT_REQUIRED", "Only the vehicle owner may manage reminder consent.");
+  }
+  if (input.status === "COMPLETED") {
+    throw new AppError(422, "SERVICE_RECORD_REQUIRED", "Record the performed service in vehicle history before completing its preventive schedule.");
   }
 
   const data = {
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.dueDate !== undefined ? { nextDueAt: new Date(input.dueDate) } : {}),
     ...(input.mileageKm !== undefined ? { nextDueMileageKm: input.mileageKm } : {}),
-    ...(input.status !== undefined ? { status: input.status === "SCHEDULED" ? "ACTIVE" as const : input.status === "IN_PROGRESS" ? "PAUSED" as const : "COMPLETED" as const } : {})
+    ...(input.intervalKm !== undefined ? { intervalKm: input.intervalKm } : {}),
+    ...(input.intervalDays !== undefined ? { intervalDays: input.intervalDays } : {}),
+    ...(input.sourceName !== undefined ? { sourceName: input.sourceName } : {}),
+    ...(input.sourceReference !== undefined ? { sourceReference: input.sourceReference } : {}),
+    ...(input.postponedUntil !== undefined ? { postponedUntil: input.postponedUntil ? new Date(input.postponedUntil) : null } : {}),
+    ...(input.reminderEnabled !== undefined ? { reminderEnabled: input.reminderEnabled, reminderConsentAt: input.reminderEnabled && actor.role === "VEHICLE_OWNER" ? new Date() : null } : {}),
+    ...(input.status !== undefined ? { status: input.status === "SCHEDULED" ? "ACTIVE" as const : input.status === "IN_PROGRESS" ? "PAUSED" as const : "CANCELLED" as const } : {})
   };
   if (Object.keys(data).length === 0) throw new AppError(422, "EMPTY_UPDATE", "At least one schedule field must be supplied.");
 
@@ -429,4 +488,52 @@ export const deleteMaintenance: RequestHandler = asyncHandler(async (request, re
     }
   });
   throw new AppError(409, "SCHEDULE_NOT_DELETABLE", "Maintenance schedules are retained. Pause or complete the schedule instead of deleting it.");
+});
+
+export const notifyMaintenanceReminder: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const { id } = maintenanceIdSchema.parse(request.params);
+  const schedule = await servicePrisma.maintenanceSchedule.findUnique({ where: { id } });
+  if (!schedule) throw new AppError(404, "MAINTENANCE_NOT_FOUND", "The requested preventive schedule was not found.");
+  await vehicleService.accessFor(schedule.vehicleId, actor);
+  if (schedule.createdByUserId !== actor.id || actor.role !== "VEHICLE_OWNER") {
+    throw new AppError(403, "FORBIDDEN", "Only the schedule owner may request its reminder notification.");
+  }
+  if (!schedule.reminderEnabled || !schedule.reminderConsentAt) {
+    throw new AppError(409, "REMINDER_CONSENT_REQUIRED", "Enable reminders with the owner's consent before requesting a notification.");
+  }
+  if (schedule.status !== "ACTIVE") throw new AppError(409, "SCHEDULE_INACTIVE", "Only active schedules can create reminder notifications.");
+
+  const mileage = await servicePrisma.vehicleMileageLog.findFirst({
+    where: { vehicleId: schedule.vehicleId, recordSource: { not: "SIMULATED" }, inconsistencyDetected: false },
+    orderBy: [{ recordedAt: "desc" }, { createdAt: "desc" }],
+    select: { mileageKm: true }
+  });
+  const evaluation = evaluatePreventiveReminder({
+    dueAt: schedule.nextDueAt,
+    dueMileageKm: schedule.nextDueMileageKm,
+    currentMileageKm: mileage?.mileageKm,
+    postponedUntil: schedule.postponedUntil
+  });
+  if (evaluation.status !== "UPCOMING" && evaluation.status !== "OVERDUE") {
+    response.status(200).json({ success: true, data: { created: false, status: evaluation.status, reason: evaluation.reason } });
+    return;
+  }
+
+  const dedupeKey = `maintenance-reminder:${schedule.id}:${schedule.nextDueAt?.toISOString() ?? "no-date"}:${schedule.nextDueMileageKm ?? "no-mileage"}:${schedule.postponedUntil?.toISOString() ?? "not-postponed"}`;
+  const existingNotification = await servicePrisma.notification.findUnique({ where: { dedupeKey }, select: { id: true } });
+  const notification = await servicePrisma.notification.upsert({
+    where: { dedupeKey },
+    create: {
+      userId: actor.id,
+      vehicleId: schedule.vehicleId,
+      type: "MAINTENANCE_DUE",
+      title: evaluation.status === "OVERDUE" ? "Recordatorio de mantenimiento vencido" : "Mantenimiento prÃ³ximo",
+      body: `${schedule.title}: ${evaluation.reason}. Referencia: ${schedule.sourceName}.`,
+      data: { scheduleId: schedule.id, status: evaluation.status, sourceType: schedule.sourceType },
+      dedupeKey
+    },
+    update: {}
+  });
+  response.status(200).json({ success: true, data: { created: !existingNotification, status: evaluation.status, notificationId: notification.id, reason: evaluation.reason } });
 });

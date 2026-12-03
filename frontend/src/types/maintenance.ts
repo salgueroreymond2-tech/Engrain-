@@ -12,4 +12,16 @@ export interface Maintenance {
   mileageKm?: number;
   createdAt: string;
   updatedAt: string;
+  intervalKm?: number;
+  intervalDays?: number;
+  sourceType?: string;
+  sourceName?: string;
+  sourceReference?: string;
+  reminderEnabled?: boolean;
+  reminderConsentAt?: string;
+  postponedUntil?: string;
+  reminderStatus?: 'UPCOMING' | 'OVERDUE' | 'POSTPONED' | 'NOT_DUE' | 'UNKNOWN' | 'CANCELLED';
+  scheduleStatus?: string;
+  recordType?: 'MAINTENANCE_RECORD' | 'MAINTENANCE_SCHEDULE';
+  isSimulated?: boolean;
 }

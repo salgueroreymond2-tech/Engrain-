@@ -284,6 +284,9 @@ export const openapiDocument = {
           vehicleId: { type: "string" }, title: { type: "string", minLength: 1, maxLength: 160 }, description: { type: "string", maxLength: 10000 },
           status: { type: "string", enum: ["SCHEDULED", "IN_PROGRESS", "COMPLETED"] }, dueDate: { type: "string", format: "date-time" },
           completedAt: { type: "string", format: "date-time" }, mileageKm: { type: "integer", minimum: 0, maximum: 5000000 },
+          intervalKm: { type: "integer", minimum: 100, maximum: 500000 }, intervalDays: { type: "integer", minimum: 1, maximum: 3650 },
+          reminderEnabled: { type: "boolean", description: "Owner consent for in-app reminders; only the vehicle owner can enable this." },
+          sourceName: { type: "string", maxLength: 160 }, sourceReference: { type: "string", format: "uri", maxLength: 500 },
           workshopId: { type: "string" }, workOrderId: { type: "string" }
         },
         description: "SCHEDULED creates a MaintenanceSchedule. Other statuses create a trust-service MaintenanceRecord. Source is assigned server-side from the authenticated identity and workshop authorization."
@@ -291,7 +294,10 @@ export const openapiDocument = {
       MaintenanceScheduleUpdateInput: {
         type: "object", properties: {
           title: { type: "string", minLength: 1, maxLength: 160 }, dueDate: { type: "string", format: "date-time" },
-          mileageKm: { type: "integer", minimum: 0, maximum: 5000000 }, status: { type: "string", enum: ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] }
+          mileageKm: { type: "integer", minimum: 0, maximum: 5000000 }, intervalKm: { type: "integer", minimum: 100, maximum: 500000 },
+          intervalDays: { type: "integer", minimum: 1, maximum: 3650 }, reminderEnabled: { type: "boolean" }, sourceName: { type: "string", maxLength: 160 },
+          sourceReference: { type: "string", format: "uri", maxLength: 500 }, postponedUntil: { type: "string", format: "date-time", nullable: true },
+          status: { type: "string", enum: ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] }
         },
         description: "Only a schedule author or SUPER_ADMIN may update a schedule. CANCELLED is rejected; use IN_PROGRESS to pause it. MaintenanceRecord entries remain immutable."
       }
@@ -315,6 +321,15 @@ export const openapiDocument = {
       get: { tags: ["Maintenance"], security: bearer, summary: "Read an authorized maintenance record or schedule", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Record or schedule DTO with its recordType" }, ...standardErrors } },
       patch: { tags: ["Maintenance"], security: bearer, summary: "Update an owned schedule; maintenance records are immutable", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/MaintenanceScheduleUpdateInput" } } } }, responses: { "200": { description: "Updated schedule" }, "409": { description: "Maintenance record is immutable; use finalize/corrections" }, ...standardErrors } },
       delete: { tags: ["Maintenance"], security: bearer, summary: "Reject ordinary deletion and audit the attempt", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "409": { description: "Audited history and schedules cannot be deleted" }, ...standardErrors } }
+    },
+    "/maintenances/{id}/reminder-notification": {
+      post: { tags: ["Maintenance"], security: bearer, summary: "Create one idempotent in-app reminder after owner consent", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Notification created or existing deduplicated notification returned" }, "409": { description: "Consent missing or reminder is not currently due" }, ...standardErrors } }
+    },
+    "/notifications": {
+      get: { tags: ["Notifications"], security: bearer, summary: "List only the authenticated user's notifications", parameters: [{ name: "unreadOnly", in: "query", schema: { type: "string", enum: ["true", "false"] } }], responses: { "200": { description: "At most 100 notifications" }, ...standardErrors } }
+    },
+    "/notifications/{id}/read": {
+      patch: { tags: ["Notifications"], security: bearer, summary: "Mark one owned notification as read", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Notification marked read" }, ...standardErrors } }
     },
     "/auth/register": {
       post: { tags: ["Authentication"], summary: "Register as a vehicle owner or workshop", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterInput" } } } }, responses: { "201": { description: "Account and session created; workshop registrations also create an organization and profile with identity not verified" }, "409": { description: "Email exists" }, "422": { description: "Invalid input or missing workshop name" }, "429": { description: "Rate limited" } } }
