@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { assistantRouter } from "../modules/ai/assistant.router";
+import { adminRouter } from "../modules/admin/admin.router";
 import { catalogRouter, catalogVehicleRouter } from "../modules/catalog/catalog.router";
 import { authRouter } from "../modules/auth/auth.router";
 import { agentRouter } from "../modules/agents/agent.router";
@@ -30,6 +31,7 @@ export const apiRouter = Router();
 apiRouter.use("/health", healthRouter);
 apiRouter.use("/catalog", catalogRouter);
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/admin", adminRouter);
 apiRouter.use("/ai", agentRouter);
 apiRouter.use("/organizations", organizationRouter);
 apiRouter.use("/vehicles", vehicleRouter);

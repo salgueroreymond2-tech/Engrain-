@@ -6,6 +6,14 @@ import { PublicLayout } from '../layouts/PublicLayout';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { WorkshopLayout } from '../layouts/WorkshopLayout';
 import { OwnerLayout } from '../layouts/OwnerLayout';
+import { AdminLayout } from '../modules/admin/components/AdminLayout';
+import { AdminDashboardPage } from '../modules/admin/pages/AdminDashboardPage';
+import { AdminUsersPage } from '../modules/admin/pages/AdminUsersPage';
+import { AdminOrganizationsPage } from '../modules/admin/pages/AdminOrganizationsPage';
+import { AdminCatalogPage } from '../modules/admin/pages/AdminCatalogPage';
+import { AdminGovernancePage } from '../modules/admin/pages/AdminGovernancePage';
+import { AdminAuditPage } from '../modules/admin/pages/AdminAuditPage';
+import { AdminReportsPage } from '../modules/admin/pages/AdminReportsPage';
 
 // Public Pages
 import { LandingPage } from '../pages/LandingPage';
@@ -78,6 +86,18 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [{
+      path: '/admin', element: <AdminLayout />, children: [
+        { index: true, element: <AdminDashboardPage /> },
+        { path: 'users', element: <AdminUsersPage /> },
+        { path: 'organizations', element: <AdminOrganizationsPage /> },
+        { path: 'agents', element: <AdminCatalogPage mode="agents" /> },
+        { path: 'workflows', element: <AdminCatalogPage mode="workflows" /> },
+        { path: 'integrations', element: <AdminCatalogPage mode="integrations" /> },
+        { path: 'governance', element: <AdminGovernancePage /> },
+        { path: 'audit', element: <AdminAuditPage /> },
+        { path: 'reports', element: <AdminReportsPage /> },
+      ],
+    }, {
       path: '/workshop', element: <WorkshopLayout />, children: [
       {
         index: true,

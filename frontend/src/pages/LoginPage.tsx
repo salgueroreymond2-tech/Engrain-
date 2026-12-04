@@ -35,7 +35,9 @@ export const LoginPage: React.FC = () => {
       const user = await login(data);
       sessionStorage.removeItem('engrain_logout_warning');
       success('Bienvenido a ENGRAIN', 'Sesión iniciada correctamente');
-      if (['WORKSHOP_ADMIN', 'MECHANIC', 'TECHNICIAN'].includes(user.role)) {
+      if (user.role === 'SUPER_ADMIN') {
+        navigate('/admin');
+      } else if (['WORKSHOP_ADMIN', 'MECHANIC', 'TECHNICIAN'].includes(user.role)) {
         navigate('/workshop');
       } else {
         navigate('/owner');

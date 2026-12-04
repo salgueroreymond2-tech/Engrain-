@@ -788,3 +788,15 @@ La pantalla reutiliza `MaintenanceRecord`, `ServiceEvidence`, `MaintenanceSchedu
 Las correcciones usan `POST /maintenance-records/:id/corrections` y `POST /maintenance-records/:id/finalize`. Sólo el autor propietario puede corregir sus propios registros manuales; cada corrección agrega una versión y conserva la anterior y su procedencia. No se permite editar registros de taller ni lecturas OBD2 desde esta pantalla. El historial no tiene eliminación ordinaria.
 
 El costo, responsable y trabajo son declaraciones del usuario. Adjuntar una factura, calcular hashes o finalizar un registro no certifica que el trabajo ocurrió ni el estado mecánico del vehículo. Los siguientes kilometrajes y fechas son recordatorios ingresados por la persona, no intervalos universales de fabricante.
+
+## Centro de control administrativo
+
+Todos los endpoints `/api/v1/admin/*` requieren JWT y el rol global `SUPER_ADMIN`, validado en el backend. Las listas son paginadas (por defecto 25, máximo 100); `search` admite hasta 120 caracteres y los filtros de rol/estado/tipo se validan con Zod.
+
+| Endpoint | Consulta | Respuesta |
+| --- | --- | --- |
+| `GET /admin/overview` | Métricas agregadas reales, desglose de vehículos reales/demostración y actividad de auditoría reciente minimizada | 200 `{ success, data }`; 401/403 |
+| `GET /admin/users?page=&limit=&search=&role=&status=` | Datos administrativos permitidos y membresías organizacionales; nunca contraseñas, hashes, sesiones ni tokens | 200 con elementos y paginación; 401/403/422 |
+| `GET /admin/organizations?page=&limit=&search=&role=&status=&type=` | Organizaciones, taller vinculado y conteos agregados de miembros, órdenes y mantenimientos | 200 con elementos y paginación; 401/403/422 |
+
+El panel web está en `/admin` y sólo enruta al usuario autenticado con rol `SUPER_ADMIN`; la autorización efectiva sigue estando en el backend. El catálogo de agentes, workflows e integraciones reutiliza los endpoints existentes. Las ejecuciones verificadas de n8n no están disponibles y se muestran como no verificadas. El panel no habilita cambios de usuarios, organizaciones, roles o solicitudes de eliminación hasta contar con flujo autorizado, controles de último administrador y auditoría apropiada.

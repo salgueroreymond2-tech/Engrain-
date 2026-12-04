@@ -23,6 +23,9 @@ describe("GET /api/v1/health", () => {
       info: { title: "ENGRAIN API" }
     });
     expect(response.body.paths).toHaveProperty("/vehicles");
+    expect(response.body.paths).toHaveProperty("/admin/overview");
+    expect(response.body.paths).toHaveProperty("/admin/users");
+    expect(response.body.paths).toHaveProperty("/admin/organizations");
     expect(response.body.paths).toHaveProperty("/rag/documents");
     expect(response.body.paths).toHaveProperty("/vehicles/{id}/decisions");
     expect(response.body.paths).toHaveProperty("/governance/models");
@@ -124,5 +127,12 @@ describe("GET /api/v1/health", () => {
       error: { code: "ROUTE_NOT_FOUND" }
     });
     expect(response.body.meta.requestId).toEqual(expect.any(String));
+  });
+});
+
+describe("GET /api/v1/admin/overview", () => {
+  it("requires a JWT session before exposing administrative data", async () => {
+    const response = await request(app).get("/api/v1/admin/overview").expect(401);
+    expect(response.body.error.code).toBe("AUTHENTICATION_REQUIRED");
   });
 });
