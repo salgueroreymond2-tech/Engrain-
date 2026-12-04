@@ -1,5 +1,5 @@
 // Work Order router
-import { Router } from "express";
+import express, { Router } from "express";
 import { authenticate, authorize } from "../../middlewares/authenticate";
 import { validate } from "../../middlewares/validate";
 import {
@@ -7,6 +7,7 @@ import {
   createWorkOrder,
   getWorkOrder,
   updateWorkOrder,
+  uploadWorkOrderEvidence,
 } from "./work-order.controller";
 import {
   createWorkOrderSchema,
@@ -24,6 +25,14 @@ router.get(
   authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(listWorkOrdersQuerySchema, "query"),
   listWorkOrders
+);
+
+router.post(
+  "/:id/evidences",
+  authorize("MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
+  validate(workOrderIdSchema, "params"),
+  express.raw({ type: "application/octet-stream", limit: "10mb" }),
+  uploadWorkOrderEvidence
 );
 
 router.post(

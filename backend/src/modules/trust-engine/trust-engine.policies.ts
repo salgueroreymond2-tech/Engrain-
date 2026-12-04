@@ -59,6 +59,7 @@ export type FinalizedMaintenanceSnapshot = {
   category?: string | null; responsibleType?: string | null; responsibleLabel?: string | null;
   laborCostCents?: number | null; currency?: string | null;
   parts?: Array<{ name: string; partNumber: string | null; quantity: number; unitCostCents: number | null }>;
+  procedures?: Array<{ name: string; description: string | null; completedAt: Date | null }>;
 };
 
 export const finalizedMaintenanceHashesMatch = (record: FinalizedMaintenanceSnapshot): boolean => {
@@ -67,7 +68,21 @@ export const finalizedMaintenanceHashesMatch = (record: FinalizedMaintenanceSnap
   const parts = [...(record.parts ?? [])].map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((a, b) => `${a.partNumber ?? ""}:${a.name}`.localeCompare(`${b.partNumber ?? ""}:${b.name}`));
   const version = record.contentHashVersion ?? 1;
   const contentHash = version >= 3
-    ? hashRecord({ ...base, category: record.category ?? null, responsibleType: record.responsibleType ?? null, responsibleLabel: record.responsibleLabel ?? null, laborCostCents: record.laborCostCents ?? null, currency: record.currency ?? null, contentHashVersion: 3, parts })
+    ? hashRecord({
+      ...base,
+      category: record.category ?? null,
+      responsibleType: record.responsibleType ?? null,
+      responsibleLabel: record.responsibleLabel ?? null,
+      laborCostCents: record.laborCostCents ?? null,
+      currency: record.currency ?? null,
+      contentHashVersion: version >= 4 ? 4 : 3,
+      parts,
+      ...(version >= 4 ? {
+        procedures: [...(record.procedures ?? [])]
+          .map(({ name, description, completedAt }) => ({ name, description, completedAt }))
+          .sort((a, b) => `${a.name}:${a.completedAt?.toISOString() ?? ""}`.localeCompare(`${b.name}:${b.completedAt?.toISOString() ?? ""}`))
+      } : {})
+    })
     : version >= 2
       ? hashRecord({ ...base, contentHashVersion: 2, parts })
       : hashRecord(base);

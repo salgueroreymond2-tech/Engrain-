@@ -1,5 +1,5 @@
-﻿import type { RequestHandler, Response } from "express";
-import type { MaintenanceScheduleStatus, MaintenanceStatus, RecordSource } from "../../../generated/service-verification-client-runtime";
+import type { RequestHandler, Response } from "express";
+import type { MaintenanceScheduleStatus, MaintenanceStatus, Prisma, RecordSource } from "../../../generated/service-verification-client-runtime";
 
 import { servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -192,12 +192,18 @@ const serializeRecord = (record: {
   workshopId: string | null;
   supersedesId: string | null;
   correctionReason: string | null;
-  parts: Array<{ id: string; name: string; partNumber: string | null; quantity: number; unitCostCents: number | null }>;
-  evidences: Array<{ id: string; fileName: string; type: string; mimeType: string; sizeBytes: number; sha256: string; createdAt: Date }>;
-}) => ({
+  parts?: Array<{ id: string; name: string; partNumber: string | null; quantity: number; unitCostCents: number | null }>;
+  evidences?: Array<{ id: string; type?: string; category?: string; description?: string | null; fileName: string; mimeType: string; sizeBytes: number; sha256: string; createdAt: Date; uploadedByUserId?: string; workOrderLineItemId?: string | null; uploadedBy?: { name: string } }>;
+  workshop?: { name: string } | null;
+  organization?: { name: string } | null;
+  workOrder?: { id: string; reference: string; status: string; closedAt: Date | null; items: Array<{ id: string; description: string; type: string; status: string }> } | null;
+  procedures?: Array<{ id: string; name: string; description: string | null; completedAt: Date | null }>;
+  createdBy?: { name: string };
+}, actor?: AuthenticatedUser) => ({
   id: record.id,
   vehicleId: record.vehicleId,
   createdById: record.createdByUserId,
+  createdByName: record.createdBy?.name,
   status: record.status,
   title: record.title,
   category: record.category ?? undefined,
@@ -223,9 +229,22 @@ const serializeRecord = (record: {
   workshopId: record.workshopId ?? undefined,
   supersedesId: record.supersedesId ?? undefined,
   correctionReason: record.correctionReason ?? undefined,
-  parts: record.parts.map((part) => ({ id: part.id, name: part.name, partNumber: part.partNumber ?? undefined, quantity: part.quantity, unitCostCents: part.unitCostCents ?? undefined })),
-  evidences: record.evidences.map(({ id, fileName, type, mimeType, sizeBytes, sha256, createdAt }) => ({ id, fileName, type, mimeType, sizeBytes, sha256, createdAt: createdAt.toISOString() }))
+  workshopName: record.workshop?.name ?? record.organization?.name ?? undefined,
+  workOrder: record.workOrder ? { id: record.workOrder.id, reference: record.workOrder.reference, status: record.workOrder.status, closedAt: record.workOrder.closedAt?.toISOString(), items: record.workOrder.items } : undefined,
+  procedures: record.procedures ?? [],
+  evidences: record.evidences ?? [],
+  parts: (record.parts ?? []).map(({ unitCostCents, ...part }) => actor?.role === "VEHICLE_OWNER" ? part : { ...part, unitCostCents }),
 });
+
+const maintenanceDetailsInclude = {
+  workshop: { select: { name: true } },
+  organization: { select: { name: true } },
+  workOrder: { select: { id: true, reference: true, status: true, closedAt: true, items: { select: { id: true, description: true, type: true, status: true }, orderBy: { createdAt: "asc" as const } } } },
+  procedures: { orderBy: { createdAt: "asc" as const } },
+  parts: { orderBy: { createdAt: "asc" as const } },
+  createdBy: { select: { name: true } },
+  evidences: { select: { id: true, type: true, category: true, description: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true, uploadedByUserId: true, workOrderLineItemId: true, uploadedBy: { select: { name: true } } } }
+} satisfies Prisma.MaintenanceRecordInclude;
 
 const serializeSchedule = (schedule: {
   id: string;
@@ -304,7 +323,7 @@ export const listMaintenances: RequestHandler = asyncHandler(async (request, res
       where: { vehicleId: { in: vehicleIds }, ...(filters.status ? { status: filters.status } : {}) },
       orderBy: [{ performedAt: "desc" }, { createdAt: "desc" }],
       take: 200,
-      include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } }
+      include: maintenanceDetailsInclude
     }),
     scheduleQuery
   ]);
@@ -315,7 +334,7 @@ export const listMaintenances: RequestHandler = asyncHandler(async (request, res
     select: { vehicleId: true, mileageKm: true }
   });
   const mileageByVehicle = new Map(mileageLogs.map((item) => [item.vehicleId, item.mileageKm]));
-  const data = [...records.map(serializeRecord), ...schedules.map((schedule: any) => {
+  const data = [...records.map((record) => serializeRecord(record, actor)), ...schedules.map((schedule: any) => {
     const evaluation = evaluatePreventiveReminder({
       dueAt: schedule.nextDueAt,
       dueMileageKm: schedule.nextDueMileageKm,
@@ -417,16 +436,16 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
       actorUserId: actor.id, requestId: response.locals.requestId as string | undefined
     });
   }
-  response.status(201).json({ success: true, data: serializeRecord(saved) });
+  response.status(201).json({ success: true, data: serializeRecord(saved, actor) });
 });
 
 export const getMaintenance: RequestHandler = asyncHandler(async (request, response) => {
   const actor = getActor(response);
   const { id } = maintenanceIdSchema.parse(request.params);
-  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id }, include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } } });
+  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id }, include: maintenanceDetailsInclude });
   if (record) {
     await vehicleService.accessFor(record.vehicleId, actor);
-    response.status(200).json({ success: true, data: serializeRecord(record) });
+    response.status(200).json({ success: true, data: serializeRecord(record, actor) });
     return;
   }
   const schedule = await servicePrisma.maintenanceSchedule.findUnique({ where: { id } });

@@ -61,6 +61,28 @@ describe("Engrain Trust Engine policies", () => {
     expect(finalizedMaintenanceHashesMatch({ ...record, category: "BRAKES", contentHash, finalizedHash })).toBe(false);
   });
 
+  it("includes completed procedures in version 4 finalized maintenance hashes", () => {
+    const record = {
+      id: "maintenance-3", vehicleId: "vehicle-1", version: 1, recordSource: "WORKSHOP_RECORDED", title: "Brake service",
+      description: null, performedAt: new Date("2026-12-03T10:00:00Z"), mileageKm: 42_000, evidenceHashes: [],
+      createdByUserId: "user-1", organizationId: "org-1", finalizedAt: new Date("2026-12-03T10:05:00Z"), contentHashVersion: 4,
+      category: null, responsibleType: null, responsibleLabel: null, laborCostCents: null, currency: null,
+      parts: [{ name: "Brake pads", partNumber: "BP-1", quantity: 1, unitCostCents: 20_000 }],
+      procedures: [{ name: "Replace brake pads", description: null, completedAt: new Date("2026-12-03T10:00:00Z") }]
+    };
+    const contentHash = hashRecord({
+      id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title,
+      description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: [],
+      category: null, responsibleType: null, responsibleLabel: null, laborCostCents: null, currency: null, contentHashVersion: 4,
+      parts: record.parts,
+      procedures: record.procedures
+    });
+    const finalizedHash = hashRecord({ contentHash, finalizedAt: record.finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
+    const valid = { ...record, contentHash, finalizedHash };
+    expect(finalizedMaintenanceHashesMatch(valid)).toBe(true);
+    expect(finalizedMaintenanceHashesMatch({ ...valid, procedures: [{ ...record.procedures[0], name: "Different work" }] })).toBe(false);
+  });
+
   it("verifies append-only hash chains and flags tampering or gaps", () => {
     const first = { sequence: 1, snapshotHash: "a".repeat(64), previousHash: null };
     const firstHash = expectedAuditEntryHash(first);

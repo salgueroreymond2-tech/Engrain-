@@ -17,16 +17,22 @@ export interface MaintenanceEvidence {
   id: string;
   fileName: string;
   type: string;
+  category?: string;
+  description?: string;
   mimeType: string;
   sizeBytes: number;
   sha256: string;
   createdAt: string;
+  uploadedByUserId?: string;
+  uploadedBy?: { name: string };
+  workOrderLineItemId?: string;
 }
 
 export interface Maintenance {
   id: string;
   vehicleId: string;
   createdById: string;
+  createdByName?: string;
   status: MaintenanceStatus;
   title: string;
   category?: MaintenanceCategory;
@@ -41,7 +47,7 @@ export interface Maintenance {
   currency?: 'CRC' | 'USD';
   recordSource?: MaintenanceRecordSource;
   recordType?: 'MAINTENANCE_RECORD' | 'MAINTENANCE_SCHEDULE';
-  scheduleStatus?: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+  scheduleStatus?: 'ACTIVE' | 'PAUSED' | 'CANCELLED';
   integrityStatus?: string;
   evidenceStatus?: string;
   identityStatus?: string;
@@ -63,7 +69,9 @@ export interface Maintenance {
   reminderConsentAt?: string;
   postponedUntil?: string;
   reminderStatus?: 'UPCOMING' | 'OVERDUE' | 'POSTPONED' | 'NOT_DUE' | 'UNKNOWN' | 'CANCELLED';
-  scheduleStatus?: string;
-  recordType?: 'MAINTENANCE_RECORD' | 'MAINTENANCE_SCHEDULE';
-  isSimulated?: boolean;
+  workOrderId?: string;
+  workshopId?: string;
+  workshopName?: string;
+  workOrder?: { id: string; reference: string; status: string; closedAt?: string; items: Array<{ id: string; description: string; type: string; status: string }> };
+  procedures?: Array<{ id: string; name: string; description?: string; completedAt?: string }>;
 }

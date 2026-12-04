@@ -37,10 +37,12 @@ export interface WorkOrderItem {
   id: string;
   type: 'PROCEDURE' | 'PART' | 'DIAGNOSTIC' | 'SUPPLY';
   description: string;
+  partNumber?: string;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
   completed?: boolean;
+  status?: 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'REQUESTED' | 'RESERVED' | 'USED' | 'RETURNED';
 }
 
 export interface WorkOrderBudget {
@@ -69,7 +71,11 @@ export interface WorkOrder {
   // Extended management fields:
   technicianId?: string;
   technicianName?: string;
+  assignedMechanicName?: string;
+  closedByName?: string;
   receptionMileageKm?: number;
+  completionMileageKm?: number | null;
+  maintenanceRecords?: Array<{ id: string; status: string; integrityStatus: string }>;
   symptoms?: string;
   technicalDiagnosis?: string;
   diagnosticDtcCodes?: string[];

@@ -16,6 +16,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { vehicleService } from '../../services/vehicleService';
 import { maintenanceService } from '../../services/maintenanceService';
+import { evidenceService } from '../../services/evidenceService';
 import { Vehicle } from '../../types/vehicle';
 import { Maintenance } from '../../types/maintenance';
 import { PageLoading } from '../../components/ui/Loading';
@@ -34,6 +35,21 @@ export const OwnerVehicleDetailPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
   const [verificationCertificates, setVerificationCertificates] = useState<Array<{ id: string; seriesId: string; version: number; status: string; issuedAt: string | null; revokedAt: string | null; publicToken: string; publicAccessRevokedAt: string | null }>>([]);
+  const [openingEvidenceId, setOpeningEvidenceId] = useState<string | null>(null);
+
+  const openEvidence = async (evidenceId: string) => {
+    setOpeningEvidenceId(evidenceId);
+    const evidenceWindow = window.open('about:blank', '_blank');
+    if (evidenceWindow) evidenceWindow.opener = null;
+    try {
+      const link = await evidenceService.getPrivateLink(evidenceId);
+      if (evidenceWindow) evidenceWindow.location.href = link.url;
+    } catch (error) {
+      console.error('Unable to open private evidence', error);
+    } finally {
+      setOpeningEvidenceId(null);
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -149,9 +165,16 @@ export const OwnerVehicleDetailPage: React.FC = () => {
                             </Badge>
                           </div>
                           <p className="text-xs text-graphite-400 mt-0.5">
-                            Procedencia: Taller ENGRAIN • <span className="font-mono text-platinum">{m.mileageKm ? `${m.mileageKm.toLocaleString()} km` : 'Kilometraje al día'}</span>
+                            Procedencia: {m.recordSource === 'WORKSHOP_RECORDED' ? (m.workshopName || 'Taller identificado') : m.recordSource || 'Origen no disponible'} • <span className="font-mono text-platinum">{m.mileageKm != null ? `${m.mileageKm.toLocaleString()} km` : 'Kilometraje no registrado'}</span>
                           </p>
                           {m.description && <p className="text-xs text-graphite-400 mt-1">{m.description}</p>}
+                          {m.workOrder && <p className="text-xs text-graphite-400 mt-1">Orden vinculada: <span className="font-mono">{m.workOrder.reference}</span> · Cerrada {m.workOrder.closedAt ? new Date(m.workOrder.closedAt).toLocaleString() : 'fecha no disponible'}</p>}
+                          {m.workOrder?.items.map((item) => <p key={item.id} className="text-xs text-graphite-400 mt-1">{item.description} · {item.status}</p>)}
+                          {m.createdByName && <p className="text-xs text-graphite-400 mt-1">Registrado por: {m.createdByName}</p>}
+                          {!!m.procedures?.length && <div className="mt-2 text-xs"><span className="font-semibold text-graphite-300">Trabajos:</span> {m.procedures.map((procedure) => procedure.name).join(' · ')}</div>}
+                          {!!m.parts?.length && <div className="mt-1 text-xs"><span className="font-semibold text-graphite-300">Piezas usadas:</span> {m.parts.map((part) => `${part.name} × ${part.quantity}`).join(' · ')}</div>}
+                          {!!m.evidences?.length && <div className="mt-2 flex flex-wrap gap-2">{m.evidences.map((evidence) => <div key={evidence.id} className="flex flex-col"><Button size="sm" variant="outline" disabled={openingEvidenceId === evidence.id} onClick={() => openEvidence(evidence.id)}>{openingEvidenceId === evidence.id ? 'Abriendo…' : `Abrir ${evidence.fileName}`}</Button><span className="text-[10px] text-graphite-400">{evidence.category} · {new Date(evidence.createdAt).toLocaleString()} · {evidence.uploadedBy.name}</span>{evidence.workOrderLineItemId && <span className="text-[10px] text-graphite-400">Actividad: {m.workOrder?.items.find((item) => item.id === evidence.workOrderLineItemId)?.description || 'Actividad vinculada'}</span>}</div>)}</div>}
+                          {m.isSimulated && <Badge variant="warning" size="sm">SIMULADO</Badge>}
                         </div>
                       </div>
                       <span className="text-xs font-mono text-graphite-500 shrink-0 flex items-center gap-1">
