@@ -1,5 +1,5 @@
 import { APIError, APITimeoutError, AuthenticationError, RateLimitError } from "@typesafe-ai/sdk";
-import { AIModelRegistryStatus, Prisma, type UserRole } from "@prisma/client";
+import { AIModelRegistryStatus, Prisma, type UserRole } from "../../generated/prisma/client";
 
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";

@@ -1,4 +1,4 @@
-import type { UserRole } from '@prisma/client';
+import type { UserRole } from "../../generated/prisma/client";
 
 // Un catálogo de funcionalidades planificadas no las convierte en agentes ejecutables.
 export const plannedAgents = [

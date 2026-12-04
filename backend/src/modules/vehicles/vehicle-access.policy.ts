@@ -1,4 +1,4 @@
-import type { UserRole, VehicleAccessPermission } from "@prisma/client";
+import type { UserRole, VehicleAccessPermission } from "../../generated/prisma/client";
 
 export type AccessGrantView = {
   granteeUserId: string | null;

@@ -1,4 +1,4 @@
-import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../../generated/service-verification-client-runtime";
+import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../generated/prisma/client";
 
 import { servicePrisma as prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -34,10 +34,10 @@ type CorrectionInput = Pick<MaintenanceInput, "title" | "category" | "descriptio
 type Transaction = Prisma.TransactionClient;
 
 const appendTrustAudit = (transaction: Transaction, input: Parameters<typeof VehicleHistoryAuditService.append>[1]) =>
-  VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, input);
+  VehicleHistoryAuditService.append(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, input);
 
 const writeTransactionalAudit = (input: Parameters<typeof writeAudit>[0], transaction: Transaction) =>
-  writeAudit(input, transaction as unknown as import("@prisma/client").PrismaClient);
+  writeAudit(input, transaction as unknown as import("../../generated/prisma/client").PrismaClient);
 
 const requireServiceAccess = async (vehicleId: string, actor: Actor) => {
   const access = await authorizeVehicleRead(vehicleId, actor);

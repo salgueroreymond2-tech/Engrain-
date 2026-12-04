@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "../../generated/prisma/client";
 import QRCode from "qrcode";
 
 import { env } from "../../config/env";

@@ -1,4 +1,4 @@
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "../../generated/prisma/client";
 
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";

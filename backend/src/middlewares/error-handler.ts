@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
-import { Prisma } from "@prisma/client";
-import { Prisma as RuntimePrisma } from "../../generated/service-verification-client-runtime";
+import { Prisma } from "../generated/prisma/client";
+import { Prisma as RuntimePrisma } from "../generated/prisma/client";
 
 import { env } from "../config/env";
 import { AppError } from "../shared/errors/app-error";

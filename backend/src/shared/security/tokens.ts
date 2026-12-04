@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
-import type { User, UserRole } from "@prisma/client";
+import type { User, UserRole } from "../../generated/prisma/client";
 import jwt, { type JwtPayload, type SignOptions } from "jsonwebtoken";
 
 import { env } from "../../config/env";

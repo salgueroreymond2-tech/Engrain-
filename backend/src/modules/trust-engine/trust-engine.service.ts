@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Prisma, UserRole, VehicleTrustSignalType } from "@prisma/client";
+import type { Prisma, UserRole, VehicleTrustSignalType } from "../../generated/prisma/client";
 
 import { prisma, servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -290,7 +290,7 @@ export const VehicleDisputeService = {
         targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId,
         ...(evidenceIds.length ? { evidence: { create: evidenceIds.map((evidenceId) => ({ evidence: { connect: { id: evidenceId } } })) } } : {})
       } });
-      await VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, { vehicleId, actorUserId: actor.id, action: "DISPUTE_OPENED", entityType: "VehicleDispute", entityId: created.id, snapshotHash: hashRecord({ vehicleId, disputeId: created.id, reason: input.reason, descriptionHash: hashRecord(input.description), targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId, createdAt: created.createdAt }) });
+      await VehicleHistoryAuditService.append(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, { vehicleId, actorUserId: actor.id, action: "DISPUTE_OPENED", entityType: "VehicleDispute", entityId: created.id, snapshotHash: hashRecord({ vehicleId, disputeId: created.id, reason: input.reason, descriptionHash: hashRecord(input.description), targetEntityType: input.targetEntityType, targetEntityId: input.targetEntityId, createdAt: created.createdAt }) });
       if (input.targetEntityType === "MaintenanceRecord" && input.targetEntityId) {
         const verification = await transaction.maintenanceServiceVerification.create({
           data: {
@@ -304,9 +304,9 @@ export const VehicleDisputeService = {
             ...(evidenceIds.length ? { evidences: { create: evidenceIds.map((evidenceId) => ({ evidence: { connect: { id: evidenceId } } })) } } : {})
           }
         });
-        await VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, { vehicleId, actorUserId: actor.id, action: "SERVICE_DISPUTE_RECORDED", entityType: "MaintenanceServiceVerification", entityId: verification.id, snapshotHash: hashRecord({ disputeId: created.id, verificationId: verification.id, maintenanceRecordId: input.targetEntityId, evidenceHashes: evidence.map((item) => item.sha256).sort(), createdAt: verification.createdAt }) });
+        await VehicleHistoryAuditService.append(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, { vehicleId, actorUserId: actor.id, action: "SERVICE_DISPUTE_RECORDED", entityType: "MaintenanceServiceVerification", entityId: verification.id, snapshotHash: hashRecord({ disputeId: created.id, verificationId: verification.id, maintenanceRecordId: input.targetEntityId, evidenceHashes: evidence.map((item) => item.sha256).sort(), createdAt: verification.createdAt }) });
       }
-      await writeAudit({ actorUserId: actor.id, vehicleId, action: "CREATE", entityType: "VehicleDispute", entityId: created.id, requestId, metadata: { reason: input.reason, targetEntityType: input.targetEntityType, evidenceCount: evidenceIds.length } }, transaction as unknown as import("@prisma/client").PrismaClient);
+      await writeAudit({ actorUserId: actor.id, vehicleId, action: "CREATE", entityType: "VehicleDispute", entityId: created.id, requestId, metadata: { reason: input.reason, targetEntityType: input.targetEntityType, evidenceCount: evidenceIds.length } }, transaction as unknown as import("../../generated/prisma/client").PrismaClient);
       return created;
     });
     if (input.targetEntityType && input.targetEntityId) await FraudSignalService.record({ vehicleId, type: "SOURCE_CONFLICT", entityType: input.targetEntityType, entityId: input.targetEntityId, suffix: dispute.id, details: { disputeId: dispute.id, status: dispute.status } });

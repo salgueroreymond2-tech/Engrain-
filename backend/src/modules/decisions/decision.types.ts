@@ -6,7 +6,7 @@ import type {
   DecisionSubjectType,
   DiagnosticTroubleCodeSeverity,
   UserRole
-} from "@prisma/client";
+} from "../../generated/prisma/client";
 
 export type DecisionActor = { id: string; role: UserRole };
 

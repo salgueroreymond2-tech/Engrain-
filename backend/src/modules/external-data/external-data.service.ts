@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Prisma, UserRole } from "@prisma/client";
+import type { Prisma, UserRole } from "../../generated/prisma/client";
 
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";

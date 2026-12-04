@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Prisma, type UserRole, type VehicleStudySectionKey, type VehicleStudySectionStatus } from "@prisma/client";
+import { Prisma, type UserRole, type VehicleStudySectionKey, type VehicleStudySectionStatus } from "../../generated/prisma/client";
 
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";

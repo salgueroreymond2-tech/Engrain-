@@ -1,4 +1,4 @@
-import type { AIDecisionLogType, AIExecutionStatus, AIModelRegistryStatus, UserRole } from "@prisma/client";
+import type { AIDecisionLogType, AIExecutionStatus, AIModelRegistryStatus, UserRole } from "../../generated/prisma/client";
 import { createHash } from "node:crypto";
 
 import { prisma } from "../../lib/prisma";

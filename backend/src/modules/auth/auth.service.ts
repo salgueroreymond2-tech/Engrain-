@@ -1,5 +1,5 @@
 import { compare, hash } from "bcryptjs";
-import type { Prisma, User } from "@prisma/client";
+import type { Prisma, User } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

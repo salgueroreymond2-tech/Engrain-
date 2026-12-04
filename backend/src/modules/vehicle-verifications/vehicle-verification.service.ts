@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Prisma, type VehicleVerificationCertificate } from "@prisma/client";
+import { Prisma, type VehicleVerificationCertificate } from "../../generated/prisma/client";
 import { env } from "../../config/env";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

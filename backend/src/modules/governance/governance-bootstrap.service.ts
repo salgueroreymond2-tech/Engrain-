@@ -1,4 +1,4 @@
-import { type AIModelRegistryStatus, type AIProviderType, Prisma } from "@prisma/client";
+import { type AIModelRegistryStatus, type AIProviderType, Prisma } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 

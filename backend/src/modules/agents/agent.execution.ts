@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { UserRole } from '@prisma/client';
+import type { UserRole } from "../../generated/prisma/client";
 import { AppError } from '../../shared/errors/app-error';
 import { writeAudit } from '../../shared/services/audit.service';
 import { vehicleHistoryCoverageService } from '../history-coverage/history-coverage.service';

@@ -1,17 +1,11 @@
 generator client {
-  provider = "prisma-client-js"
-}
-
-// Separate generated output lets a running local server keep the standard query
-// engine loaded while the service-verification schema is generated.
-generator serviceVerificationClient {
-  provider = "prisma-client-js"
-  output   = "../generated/service-verification-client-runtime"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum UserRole {

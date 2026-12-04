@@ -76,7 +76,7 @@ export class DeepSeekProviderError extends Error {
   }
 }
 
-const modelVersion = (model: string): string => {
+export const deepSeekModelVersion = (model: string): string => {
   if (model === "deepseek-flash") return "DeepSeek-V4.1-Flash-1017";
   if (model === "deepseek-v4-pro") return "DeepSeek-V4-Pro-0813";
   return "provider-version-not-disclosed";
@@ -94,7 +94,7 @@ const numericUsage = (value: unknown): DeepSeekUsage | undefined => {
 
 const versioned = (input: { content: string | null; toolCalls: DeepSeekToolCall[]; finishReason: string | null; model?: string; requestedModel: string; usage?: DeepSeekUsage }): DeepSeekCompletion => {
   const model = input.model || input.requestedModel;
-  return { content: input.content, toolCalls: input.toolCalls, finishReason: input.finishReason, model, modelVersion: modelVersion(model), ...(input.usage ? { usage: input.usage } : {}) };
+  return { content: input.content, toolCalls: input.toolCalls, finishReason: input.finishReason, model, modelVersion: deepSeekModelVersion(model), ...(input.usage ? { usage: input.usage } : {}) };
 };
 
 /** OpenAI-compatible adapter for DeepSeek Chat Completions. It never executes tools itself. */

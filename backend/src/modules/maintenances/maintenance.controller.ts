@@ -1,5 +1,5 @@
 import type { RequestHandler, Response } from "express";
-import type { MaintenanceScheduleStatus, MaintenanceStatus, Prisma, RecordSource } from "../../../generated/service-verification-client-runtime";
+import type { MaintenanceScheduleStatus, MaintenanceStatus, Prisma, RecordSource } from "../../generated/prisma/client";
 
 import { servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

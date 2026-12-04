@@ -1,4 +1,4 @@
-import type { DecisionCategory, DecisionPriority } from "@prisma/client";
+import type { DecisionCategory, DecisionPriority } from "../../generated/prisma/client";
 
 import { hasInsufficientInformation, hasMileageInconsistency, RuleBasedDecisionProvider } from "./rule-based-decision.provider";
 import type { DecisionContext, DecisionProviderResult, PolicyDecision } from "./decision.types";

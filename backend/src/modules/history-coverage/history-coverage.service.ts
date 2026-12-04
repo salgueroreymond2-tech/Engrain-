@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -7,7 +7,7 @@ import { writeAudit } from "../../shared/services/audit.service";
 import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "../../generated/prisma/client";
 import type { CreateMaintenanceExpectationInput } from "./history-coverage.schemas";
 import {
   calculateHistoryCoverage,

@@ -31,6 +31,7 @@ const envSchema = z.object({
   DEEPSEEK_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   DEEPSEEK_MODEL: z.string().trim().min(1).max(160).default("deepseek-flash"),
   DEEPSEEK_ADVANCED_MODEL: z.string().trim().min(1).max(160).default("deepseek-v4-pro"),
+  DEEPSEEK_EXTERNAL_DATA_MINIMIZATION_APPROVED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   DEEPSEEK_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
   DEEPSEEK_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(8_000).default(900),
   AI_AGENT_MAX_MODEL_CALLS: z.coerce.number().int().min(1).max(8).default(5),

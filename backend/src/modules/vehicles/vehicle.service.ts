@@ -1,4 +1,4 @@
-import type { UserRole, VehicleAccessPermission, VehicleDataSource } from "@prisma/client";
+import type { UserRole, VehicleAccessPermission, VehicleDataSource } from "../../generated/prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 
 import { prisma } from "../../lib/prisma";

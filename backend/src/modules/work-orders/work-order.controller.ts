@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
-import type { Prisma, WorkOrderStatus } from "../../../generated/service-verification-client-runtime";
+import type { Prisma, WorkOrderStatus } from "../../generated/prisma/client";
 
 import { servicePrisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -468,7 +468,7 @@ export const updateWorkOrder: RequestHandler = asyncHandler(async (request, resp
       if (current.maintenanceRecords.length > 1) throw new AppError(409, "WORK_ORDER_MAINTENANCE_AMBIGUOUS", "More than one maintenance record is already linked to this work order; reconcile it before closing.");
       if (current.maintenanceRecords.length === 1) assertWorkOrderMaintenanceFinalized(current.maintenanceRecords);
       if (current.maintenanceRecords.length === 0) {
-        await trustService.createCompletedWorkOrderMaintenance(transaction as unknown as import("../../../generated/service-verification-client-runtime").Prisma.TransactionClient, {
+        await trustService.createCompletedWorkOrderMaintenance(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, {
           workOrderId: current.id,
           vehicleId: current.vehicleId,
           workshopId: current.workshopId,

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

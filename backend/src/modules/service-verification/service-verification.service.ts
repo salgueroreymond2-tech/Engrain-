@@ -1,4 +1,4 @@
-import { Prisma, type UserRole } from "../../../generated/service-verification-client-runtime";
+import { Prisma, type UserRole } from "../../generated/prisma/client";
 import { z } from "zod";
 
 import { servicePrisma } from "../../lib/prisma";
@@ -150,7 +150,7 @@ const appendVerification = async (input: {
     outputHash: input.outputHash ?? null,
     createdAt: verification.createdAt
   });
-  await VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, {
+  await VehicleHistoryAuditService.append(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, {
     vehicleId: input.record.vehicleId,
     actorUserId: input.actor.id,
     organizationId: input.organizationId,
@@ -438,7 +438,7 @@ export const ServiceVerificationService = {
           isSimulated: record.isSimulated || record.vehicle.isSimulated
         }
       });
-      await VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, {
+      await VehicleHistoryAuditService.append(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, {
         vehicleId: record.vehicleId, actorUserId: actor.id, organizationId: record.organizationId ?? undefined,
         action: "SERVICE_AI_CONSISTENCY_ANALYSIS", entityType: "MaintenanceServiceVerification", entityId: verification.id,
         snapshotHash: hashRecord({ ...logInput, verificationId: verification.id, outcome, createdAt: verification.createdAt })

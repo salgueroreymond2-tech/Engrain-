@@ -1,4 +1,4 @@
-import type { UserRole } from '@prisma/client';
+import type { UserRole } from "../../generated/prisma/client";
 import { prisma } from '../../lib/prisma';
 import { vehicleService } from '../vehicles/vehicle.service';
 import { diagnosticCatalogService } from '../ai/diagnostic-catalog.service';

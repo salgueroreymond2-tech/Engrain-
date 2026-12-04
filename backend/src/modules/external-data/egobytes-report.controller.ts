@@ -21,7 +21,7 @@ const classPlate = (value: string, plateClass: string) => {
   if (plateClass === "MOT") normalized = normalized.replace(/^(MOT|M)/, "");
   return normalized;
 };
-const managed = async (id: string, actor: { id: string; role: import("@prisma/client").UserRole }) => {
+const managed = async (id: string, actor: { id: string; role: import("../../generated/prisma/client").UserRole }) => {
   const access = await vehicleService.accessFor(id, actor);
   if (!mayManageVehicle(access)) throw new AppError(404, "VEHICLE_NOT_FOUND", "Vehículo no encontrado.");
   const vehicle = await prisma.vehicle.findUnique({ where: { id }, select: { id: true, plate: true, vin: true } });

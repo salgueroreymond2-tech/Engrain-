@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma, UserRole } from "@prisma/client";
-import { Prisma as RuntimePrisma } from "../../../generated/service-verification-client-runtime";
+import type { Prisma, UserRole } from "../../generated/prisma/client";
+import { Prisma as RuntimePrisma } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
