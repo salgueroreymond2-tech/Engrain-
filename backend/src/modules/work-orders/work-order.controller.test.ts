@@ -21,10 +21,12 @@ vi.mock("../vehicles/vehicle.service", () => ({ vehicleService: vehicleServiceMo
 vi.mock("../trust/trust.service", () => ({ trustService: trustServiceMock }));
 
 import { AppError } from "../../shared/errors/app-error";
-import { createWorkOrder, listWorkOrders, updateWorkOrder } from "./work-order.controller";
+import { createWorkOrder, listWorkOrders, previewReception, updateWorkOrder } from "./work-order.controller";
+import { receptionPreviewSchema } from "./work-order.schemas";
 
 const cuid = `c${"a".repeat(24)}`;
 const workshopCuid = `c${"d".repeat(24)}`;
+const idempotencyKey = 'c92da981-55cb-4cc1-8d91-e74b1c04c3ac';
 
 const invoke = async (handler: RequestHandler, options: {
   actor: { id: string; role: string; sessionId: string };
@@ -119,6 +121,73 @@ describe("work-order controller authorization", () => {
 
     expect(result.error).toBeInstanceOf(AppError);
     expect((result.error as AppError).statusCode).toBe(404);
+    expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("prepares an audited draft without creating an order", async () => {
+    const result = await invoke(previewReception, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      body: { vehicleId: cuid, workshopId: workshopCuid, reason: "Ruido al frenar" }
+    });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ data: { agentId: "AG-13", requiresApproval: true, draft: { status: "DRAFT", vehicleId: cuid } } });
+    expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
+    expect(servicePrismaMock.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ entityType: "ReceptionPreview", organizationId: "org-a" }) });
+  });
+
+  it("returns the original draft when the same reception is retried", async () => {
+    servicePrismaMock.workOrder.findUnique.mockResolvedValue({
+      id: cuid, vehicleId: cuid, workshopId: workshopCuid, organizationId: 'org-a', createdByUserId: 'mechanic-1',
+      title: 'Revisión', description: 'Ruido', status: 'DRAFT'
+    });
+    const result = await invoke(createWorkOrder, { actor: { id: 'mechanic-1', role: 'MECHANIC', sessionId: 'session-1' }, body: { vehicleId: cuid, workshopId: workshopCuid, title: 'Revisión', description: 'Ruido', status: 'DRAFT', idempotencyKey } });
+    expect(result.status).toBe(200);
+    expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
+    expect(servicePrismaMock.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects reuse of a reception key with changed data", async () => {
+    servicePrismaMock.workOrder.findUnique.mockResolvedValue({
+      id: cuid, vehicleId: cuid, workshopId: workshopCuid, organizationId: 'org-a', createdByUserId: 'mechanic-1',
+      title: 'Otro servicio', description: null, status: 'DRAFT'
+    });
+    const result = await invoke(createWorkOrder, { actor: { id: 'mechanic-1', role: 'MECHANIC', sessionId: 'session-1' }, body: { vehicleId: cuid, workshopId: workshopCuid, title: 'Revisión', status: 'DRAFT', idempotencyKey } });
+    expect(result.error).toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+    expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("resolves a concurrent duplicate using the existing draft", async () => {
+    const duplicate = Object.assign(new Error('duplicate'), { code: 'P2002' });
+    servicePrismaMock.$transaction.mockRejectedValue(duplicate);
+    servicePrismaMock.workOrder.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: cuid, vehicleId: cuid, workshopId: workshopCuid, organizationId: 'org-a', createdByUserId: 'mechanic-1',
+      title: 'Revisión', description: null, status: 'DRAFT'
+    });
+    const result = await invoke(createWorkOrder, { actor: { id: 'mechanic-1', role: 'MECHANIC', sessionId: 'session-1' }, body: { vehicleId: cuid, workshopId: workshopCuid, title: 'Revisión', status: 'DRAFT', idempotencyKey } });
+    expect(result.status).toBe(200);
+    expect(servicePrismaMock.workOrder.findUnique).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects reception when workshop membership is missing", async () => {
+    servicePrismaMock.organizationMember.findFirst.mockResolvedValue(null);
+    const result = await invoke(previewReception, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      body: { vehicleId: cuid, workshopId: workshopCuid, reason: "Ruido al frenar" }
+    });
+    expect(result.error).toBeInstanceOf(AppError);
+    expect(servicePrismaMock.auditLog.create).not.toHaveBeenCalled();
+    expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid reception input and a vehicle without service permission", async () => {
+    expect(receptionPreviewSchema.safeParse({ vehicleId: cuid, reason: "x", extra: true }).success).toBe(false);
+    vehicleServiceMock.accessFor.mockResolvedValue("VIEW");
+    const result = await invoke(previewReception, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      body: { vehicleId: cuid, workshopId: workshopCuid, reason: "Ruido al frenar" }
+    });
+    expect(result.error).toMatchObject({ code: "VEHICLE_SERVICE_GRANT_REQUIRED" });
+    expect(servicePrismaMock.auditLog.create).not.toHaveBeenCalled();
     expect(servicePrismaMock.workOrder.create).not.toHaveBeenCalled();
   });
 

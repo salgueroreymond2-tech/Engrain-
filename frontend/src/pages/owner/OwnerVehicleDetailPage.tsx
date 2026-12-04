@@ -12,6 +12,7 @@ import {
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { vehicleService } from '../../services/vehicleService';
@@ -27,6 +28,7 @@ import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryC
 import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/VehicleInstitutionalStudyPanel';
 import { vehicleVerificationService } from '../../services/vehicleVerificationService';
 import { getAuthToken } from '../../lib/api-client';
+import { EgobytesReportPanel } from '../../components/vehicle-study/EgobytesReportPanel';
 
 export const OwnerVehicleDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -50,6 +52,9 @@ export const OwnerVehicleDetailPage: React.FC = () => {
       setOpeningEvidenceId(null);
     }
   };
+  const [vinDraft, setVinDraft] = useState('');
+  const [vinError, setVinError] = useState('');
+  const [savingVin, setSavingVin] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -90,7 +95,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
-        description={`Placas: ${vehicle.plate} • Número de Serie: ${vehicle.vin}`}
+        description={`Placas: ${vehicle.plate || 'No indicada'} • VIN: ${vehicle.vin || 'Pendiente'}`}
         breadcrumbs={[
           { label: 'Mis Vehículos', href: '/owner/garage' },
           { label: `${vehicle.make} ${vehicle.model}` },
@@ -116,6 +121,24 @@ export const OwnerVehicleDetailPage: React.FC = () => {
         </div>
       )}
 
+      {!vehicle.vin && (
+        <form className="space-y-3 rounded-xl border border-line bg-white p-4" onSubmit={async (event) => {
+          event.preventDefault();
+          const vin = vinDraft.trim().toUpperCase();
+          if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) { setVinError('El VIN debe tener 17 caracteres válidos.'); return; }
+          setVinError('');
+          setSavingVin(true);
+          try { setVehicle(await vehicleService.updateVehicle(vehicle.id, { vin })); }
+          catch (error) { setVinError(error instanceof Error ? error.message : 'No se pudo guardar el VIN.'); }
+          finally { setSavingVin(false); }
+        }}>
+          <p className="text-sm text-ink">El VIN está pendiente. Puedes añadirlo cuando lo tengas; guardarlo no verifica la titularidad legal.</p>
+          <Input label="VIN" value={vinDraft} onChange={(event) => setVinDraft(event.target.value.toUpperCase())} maxLength={17} error={vinError} />
+          <Button type="submit" size="sm" isLoading={savingVin}>Guardar VIN</Button>
+        </form>
+      )}
+
+      <EgobytesReportPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} onVinSaved={(vin) => setVehicle((current) => current ? { ...current, vin } : current)} />
       <VehicleInstitutionalStudyPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} />
 
       {verificationCertificates.length > 0 && <Card>
@@ -173,7 +196,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
                           {m.createdByName && <p className="text-xs text-graphite-400 mt-1">Registrado por: {m.createdByName}</p>}
                           {!!m.procedures?.length && <div className="mt-2 text-xs"><span className="font-semibold text-graphite-300">Trabajos:</span> {m.procedures.map((procedure) => procedure.name).join(' · ')}</div>}
                           {!!m.parts?.length && <div className="mt-1 text-xs"><span className="font-semibold text-graphite-300">Piezas usadas:</span> {m.parts.map((part) => `${part.name} × ${part.quantity}`).join(' · ')}</div>}
-                          {!!m.evidences?.length && <div className="mt-2 flex flex-wrap gap-2">{m.evidences.map((evidence) => <div key={evidence.id} className="flex flex-col"><Button size="sm" variant="outline" disabled={openingEvidenceId === evidence.id} onClick={() => openEvidence(evidence.id)}>{openingEvidenceId === evidence.id ? 'Abriendo…' : `Abrir ${evidence.fileName}`}</Button><span className="text-[10px] text-graphite-400">{evidence.category} · {new Date(evidence.createdAt).toLocaleString()} · {evidence.uploadedBy.name}</span>{evidence.workOrderLineItemId && <span className="text-[10px] text-graphite-400">Actividad: {m.workOrder?.items.find((item) => item.id === evidence.workOrderLineItemId)?.description || 'Actividad vinculada'}</span>}</div>)}</div>}
+                          {!!m.evidences?.length && <div className="mt-2 flex flex-wrap gap-2">{m.evidences.map((evidence) => <div key={evidence.id} className="flex flex-col"><Button size="sm" variant="outline" disabled={openingEvidenceId === evidence.id} onClick={() => openEvidence(evidence.id)}>{openingEvidenceId === evidence.id ? 'Abriendo…' : `Abrir ${evidence.fileName}`}</Button><span className="text-[10px] text-graphite-400">{evidence.category} · {new Date(evidence.createdAt).toLocaleString()} · {evidence.uploadedBy?.name || 'Usuario autorizado'}</span>{evidence.workOrderLineItemId && <span className="text-[10px] text-graphite-400">Actividad: {m.workOrder?.items.find((item) => item.id === evidence.workOrderLineItemId)?.description || 'Actividad vinculada'}</span>}</div>)}</div>}
                           {m.isSimulated && <Badge variant="warning" size="sm">SIMULADO</Badge>}
                         </div>
                       </div>
@@ -287,7 +310,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
               </div>
               <div className="col-span-2">
                 <span className="text-graphite-400">Número de Identificación Vehicular (VIN):</span>
-                <p className="font-mono font-bold text-platinum">{vehicle.vin}</p>
+                <p className="font-mono font-bold text-platinum">{vehicle.vin || 'Pendiente'}</p>
               </div>
               <div className="col-span-2">
                 <span className="text-graphite-400">Origen de Datos:</span>

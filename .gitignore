@@ -2,6 +2,7 @@ node_modules/
 backend/generated/
 dist/
 coverage/
+backups/
 .env
 .env.*
 !.env.example

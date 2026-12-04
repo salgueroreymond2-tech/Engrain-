@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { Prisma, WorkOrderStatus } from "../../../generated/service-verification-client-runtime";
 
@@ -10,7 +10,8 @@ import { mayServiceVehicle, type ResolvedVehicleAccess } from "../vehicles/vehic
 import { vehicleService } from "../vehicles/vehicle.service";
 import { trustService } from "../trust/trust.service";
 import { EvidenceVerificationService } from "../trust-engine/trust-engine.service";
-import { createWorkOrderSchema, listWorkOrdersQuerySchema, updateWorkOrderSchema, workOrderEvidenceHeadersSchema, workOrderIdSchema } from "./work-order.schemas";
+import { createWorkOrderSchema, listWorkOrdersQuerySchema, receptionPreviewSchema, updateWorkOrderSchema, workOrderEvidenceHeadersSchema, workOrderIdSchema } from "./work-order.schemas";
+import { classifyRequestedService } from "./reception.classification";
 
 const workshopRoles = ["WORKSHOP_ADMIN", "MECHANIC"] as const;
 const terminalStatuses = new Set<WorkOrderStatus>(["COMPLETED", "CANCELLED"]);
@@ -206,6 +207,37 @@ const assertWorkOrderMaintenanceFinalized = (records: Array<{ status: string; in
   if (records[0].status !== "COMPLETED" || records[0].integrityStatus !== "FINALIZED") throw new AppError(409, "WORK_ORDER_MAINTENANCE_CONFLICT", "A non-finalized maintenance record is already linked to this work order.");
 };
 
+export const previewReception: RequestHandler = asyncHandler(async (request, response) => {
+  const actor = getActor(response);
+  const input = receptionPreviewSchema.parse(request.body);
+  const access = await requireVehicleServiceAccess(input.vehicleId, actor);
+  const workshop = await resolveWorkshop(input.vehicleId, actor, input.workshopId, access);
+  const executionId = randomUUID();
+  const description = [
+    `Motivo de visita: ${input.reason}`,
+    input.symptoms ? `Síntomas declarados: ${input.symptoms}` : undefined,
+    input.requestedService ? `Servicio solicitado: ${input.requestedService}` : undefined,
+    input.observations ? `Observaciones: ${input.observations}` : undefined
+  ].filter(Boolean).join("\n");
+  const missing = [
+    ...(!input.symptoms ? ["Síntomas u observaciones del cliente"] : []),
+    ...(!input.requestedService ? ["Servicio solicitado, si se conoce"] : [])
+  ];
+  await servicePrisma.auditLog.create({ data: {
+    actorUserId: actor.id, organizationId: workshop.organizationId, vehicleId: input.vehicleId,
+    action: "CREATE", entityType: "ReceptionPreview", entityId: executionId,
+    requestId: response.locals.requestId as string | undefined,
+    metadata: { agentId: "AG-13", version: "1.0", provider: "deterministic", status: "COMPLETED" }
+  } });
+  response.status(200).json({ success: true, data: {
+    agentId: "AG-13", executionId, status: "COMPLETED", isSimulated: false, requiresApproval: true,
+    draft: { vehicleId: input.vehicleId, workshopId: workshop.id, title: input.requestedService || "Recepción para revisión", description, status: "DRAFT" },
+    classification: classifyRequestedService(input.requestedService),
+    missing, warnings: ["Resumen de lo declarado; no es un diagnóstico ni una cotización.", "La orden no se crea hasta que una persona confirme."],
+    sources: ["Datos proporcionados en la recepción"], createdAt: new Date().toISOString()
+  } });
+});
+
 export const listWorkOrders: RequestHandler = asyncHandler(async (request, response) => {
   const actor = getActor(response);
   const filters = listWorkOrdersQuerySchema.parse(request.query);
@@ -273,36 +305,63 @@ export const createWorkOrder: RequestHandler = asyncHandler(async (request, resp
   if (terminalStatuses.has(status)) {
     throw new AppError(422, "INVALID_INITIAL_WORK_ORDER_STATUS", "A work order must be created before it can be completed or cancelled.");
   }
+  if (input.idempotencyKey && status !== "DRAFT") {
+    throw new AppError(422, "IDEMPOTENCY_REQUIRES_DRAFT", "La clave de recepción sólo admite órdenes en borrador.");
+  }
 
-  const workOrder = await servicePrisma.$transaction(async (transaction) => {
-    const created = await transaction.workOrder.create({
-      data: {
-        reference: `WO-${randomUUID()}`,
-        vehicleId: input.vehicleId,
-        workshopId: workshop.id,
-        organizationId: workshop.organizationId,
-        createdByUserId: actor.id,
-        title: input.title,
-        description: input.description,
-        ...(input.receptionMileageKm !== undefined ? { receptionMileageKm: input.receptionMileageKm } : {}),
-        status
-      }
+  const reference = input.idempotencyKey
+    ? `WO-${createHash('sha256').update(JSON.stringify([actor.id, workshop.id, input.idempotencyKey])).digest('hex').slice(0, 40)}`
+    : `WO-${randomUUID()}`;
+  const existingForKey = async () => {
+    const existing = await servicePrisma.workOrder.findUnique({ where: { reference } });
+    if (!existing) return undefined;
+    if (existing.createdByUserId !== actor.id || existing.vehicleId !== input.vehicleId || existing.workshopId !== workshop.id || existing.organizationId !== workshop.organizationId || existing.title !== input.title || (existing.description ?? null) !== (input.description ?? null)) {
+      throw new AppError(409, "IDEMPOTENCY_KEY_CONFLICT", "Esta clave ya fue usada con otros datos de recepción.");
+    }
+    return existing;
+  };
+  if (input.idempotencyKey) {
+    const existing = await existingForKey();
+    if (existing) { response.status(200).json({ success: true, data: serializeWorkOrder(existing) }); return; }
+  }
+
+  let workOrder;
+  try {
+    workOrder = await servicePrisma.$transaction(async (transaction) => {
+      const created = await transaction.workOrder.create({
+        data: {
+          reference,
+          vehicleId: input.vehicleId,
+          workshopId: workshop.id,
+          organizationId: workshop.organizationId,
+          createdByUserId: actor.id,
+          title: input.title,
+          description: input.description,
+          ...(input.receptionMileageKm !== undefined ? { receptionMileageKm: input.receptionMileageKm } : {}),
+          status
+        }
+      });
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: actor.id,
+          organizationId: workshop.organizationId,
+          vehicleId: input.vehicleId,
+          action: "CREATE",
+          entityType: "WorkOrder",
+          entityId: created.id,
+          requestId: response.locals.requestId as string | undefined,
+          metadata: { status: created.status, reference: created.reference }
+        }
+      });
+      return created;
     });
-    const createdWithRelations = { ...created, items: [], evidences: [], maintenanceRecords: [] };
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: actor.id,
-        organizationId: workshop.organizationId,
-        vehicleId: input.vehicleId,
-        action: "CREATE",
-        entityType: "WorkOrder",
-        entityId: created.id,
-        requestId: response.locals.requestId as string | undefined,
-        metadata: { status: created.status, reference: created.reference }
-      }
-    });
-    return createdWithRelations;
-  });
+  } catch (error) {
+    if (input.idempotencyKey && error instanceof Error && 'code' in error && error.code === 'P2002') {
+      const existing = await existingForKey();
+      if (existing) { response.status(200).json({ success: true, data: serializeWorkOrder(existing) }); return; }
+    }
+    throw error;
+  }
 
   response.status(201).json({ success: true, data: serializeWorkOrder(workOrder) });
 });

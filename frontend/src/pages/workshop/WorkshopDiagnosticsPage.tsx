@@ -13,6 +13,7 @@ import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { Diagnostic } from '../../types/diagnostic';
 import { Vehicle } from '../../types/vehicle';
 import { JevSimulationPanel } from '../../components/ai/JevSimulationPanel';
+import { SharedDiagnosticsPanel } from '../../components/scanner/SharedDiagnosticsPanel';
 
 type Analysis = Awaited<ReturnType<typeof diagnosticService.explain>>;
 
@@ -105,6 +106,8 @@ export const WorkshopDiagnosticsPage: React.FC = () => {
       />
 
       {pageError && <div role="alert" className="rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">{pageError}</div>}
+
+      <SharedDiagnosticsPanel demo={isDemo} />
 
       {vehicles.length === 0 ? (
         <Card><CardContent className="py-10 text-center"><Car className="mx-auto mb-3 h-8 w-8 text-graphite-400" /><p className="font-semibold">No hay vehículos disponibles para consultar.</p><p className="mt-1 text-sm text-graphite-400">Registra un vehículo o solicita acceso antes de revisar diagnósticos.</p></CardContent></Card>

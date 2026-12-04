@@ -6,14 +6,19 @@
   "scripts": {
     "dev": "vite --configLoader runner",
     "build": "tsc && vite build --configLoader runner",
+    "build:release": "node scripts/verify-release-api.mjs && npm run build",
     "preview": "vite preview",
     "lint": "npx tsc --noEmit",
     "test": "vitest run --configLoader runner",
     "test:a11y": "vitest run --configLoader runner src/components/accessibility src/components/qr",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.9.1",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@hookform/resolvers": "^5.9.2",
     "@tanstack/react-query": "^5.62.7",
     "clsx": "^2.1.1",
     "html5-qrcode": "^2.3.8",
@@ -25,10 +30,11 @@
     "react-router-dom": "^6.28.0",
     "recharts": "^2.15.4",
     "tailwind-merge": "^2.5.5",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@capacitor/cli": "^7.6.11",
     "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

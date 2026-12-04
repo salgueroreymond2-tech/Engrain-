@@ -46,6 +46,10 @@ export class DocumentIngestionService {
     if (!input.vehicleId) throw new AppError(422, "VALIDATION_ERROR", "Vehicle knowledge requires vehicleId.");
     const access = await vehicleService.accessFor(input.vehicleId, actor);
     if (!mayManageVehicle(access)) throw new AppError(403, "FORBIDDEN", "Manage access is required to ingest vehicle knowledge.");
+    if (input.organizationId && actor.role !== "SUPER_ADMIN") {
+      const membership = await prisma.organizationMember.findFirst({ where: { organizationId: input.organizationId, userId: actor.id, status: "ACTIVE" }, select: { id: true } });
+      if (!membership) throw new AppError(403, "FORBIDDEN", "Active organization membership is required for this document context.");
+    }
   }
 
   async ingest(input: IngestDocumentInput, actor: Actor, requestId?: string) {

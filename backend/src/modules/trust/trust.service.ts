@@ -128,6 +128,9 @@ export const evaluateMileageInconsistency = (previousMileageKm: number | undefin
 export const trustService = {
   async recordMileage(vehicleId: string, actor: Actor, input: { mileageKm: number; recordedAt?: Date; recordSource: RecordSource; organizationId?: string }, requestId?: string) {
     await requireServiceAccess(vehicleId, actor);
+    if (input.recordSource === "SIMULATED") {
+      throw new AppError(422, "SIMULATED_MILEAGE_NOT_ALLOWED", "Simulated mileage cannot be added to vehicle history.");
+    }
     await validateSourceAuthority(input.recordSource, input.organizationId, undefined, actor);
     const recordedAt = input.recordedAt ?? new Date();
     const identityStatus = identityForSource(input.recordSource);

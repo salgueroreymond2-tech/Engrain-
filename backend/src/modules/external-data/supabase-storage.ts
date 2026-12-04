@@ -5,7 +5,7 @@ const storageConfig = () => {
   const supabaseUrl = env.SUPABASE_URL;
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceRoleKey) {
-    throw new AppError(503, "EVIDENCE_STORAGE_NOT_CONFIGURED", "Private evidence storage is not configured.");
+    throw new AppError(503, "EVIDENCE_STORAGE_NOT_CONFIGURED", "El almacenamiento privado de fotografías aún no está configurado.");
   }
   return { baseUrl: `${supabaseUrl.replace(/\/$/, "")}/storage/v1`, serviceRoleKey, bucket: env.SUPABASE_STORAGE_BUCKET };
 };
@@ -15,7 +15,7 @@ const objectUrl = (baseUrl: string, bucket: string, key: string) =>
 
 const storageHeaders = (key: string, contentType?: string) => ({
   apikey: key,
-  Authorization: `Bearer ${key}`,
+  ...(!key.startsWith("sb_secret_") ? { Authorization: `Bearer ${key}` } : {}),
   ...(contentType ? { "Content-Type": contentType } : {})
 });
 

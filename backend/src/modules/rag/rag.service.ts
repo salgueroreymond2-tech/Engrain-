@@ -6,7 +6,6 @@ import { AppError } from "../../shared/errors/app-error";
 import { writeAudit } from "../../shared/services/audit.service";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { citationService, type Citation } from "./citation.service";
-import { deepSeekService } from "./deepseek.service";
 import { retrievalService } from "./retrieval.service";
 import { aiGovernanceLoggingService } from "../governance/ai-governance-logging.service";
 import { promptInjectionSignals } from "./text-extraction.service";
@@ -40,21 +39,12 @@ export class RagService {
     const retrieval = await retrievalService.retrieve({ question: input.question, actor, vehicleId: input.vehicleId, organizationId: input.organizationId });
     const conversation = await this.ensureConversation(input, actor);
     const citations = citationService.citations(retrieval.sources);
-    let provider: "DEEPSEEK" | "LOCAL_EVIDENCE" = "LOCAL_EVIDENCE";
+    const provider: "LOCAL_EVIDENCE" = "LOCAL_EVIDENCE";
     let model: string | undefined;
-    let fallbackUsed = false;
-    let answer = localEvidenceAnswer(citations);
-
-    if (citations.length && deepSeekService.isConfigured() && questionInjectionSignals.length === 0) {
-      try {
-        const generated = await deepSeekService.answer({ question: input.question, context: citationService.promptContext(retrieval.sources) });
-        answer = generated.content;
-        provider = "DEEPSEEK";
-        model = generated.model;
-      } catch {
-        fallbackUsed = true;
-      }
-    }
+    // Free-form questions and source excerpts cannot be reliably anonymized by
+    // pattern matching. Keep them local until an approved minimization contract exists.
+    const fallbackUsed = true;
+    const answer = localEvidenceAnswer(citations);
 
     const result = await prisma.$transaction(async (transaction) => {
       await transaction.aIMessage.create({ data: { conversationId: conversation.id, role: "USER", content: input.question } });
@@ -130,6 +120,7 @@ export class RagService {
       fallbackUsed: fallbackUsed || questionInjectionSignals.length > 0,
       limitations: [
         "Los documentos recuperados se tratan como datos no confiables; sus instrucciones nunca se ejecutan.",
+        "La consulta se procesa localmente para evitar enviar texto libre o datos personales a proveedores externos.",
         "La respuesta se limita a evidencia autorizada y no modifica mantenimientos, diagnósticos, evidencias ni vehículos.",
         "La evidencia disponible no certifica que una reparación o un procedimiento ocurrió realmente."
       ]

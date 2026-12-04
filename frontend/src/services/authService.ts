@@ -33,6 +33,13 @@ export const authService = {
     return { user: normalizeUser(data.user) };
   },
 
+  async revokeCurrentSession(): Promise<void> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5_000);
+    try { await apiClient<void>('/auth/logout', { method: 'POST', signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
+  },
+
   logout(): void {
     setAuthToken(null);
   },

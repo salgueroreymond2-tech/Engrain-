@@ -39,6 +39,16 @@ export const createWorkOrderSchema = z.object({
   description: z.string().trim().max(10_000).optional(),
   receptionMileageKm: z.number().int().min(0).max(5_000_000).optional(),
   status: z.enum(["DRAFT", "SCHEDULED", "IN_PROGRESS"]).optional(),
+  idempotencyKey: z.string().uuid().optional(),
+}).strict();
+
+export const receptionPreviewSchema = z.object({
+  vehicleId: z.string().cuid(),
+  workshopId: z.string().cuid().optional(),
+  reason: z.string().trim().min(5).max(2000),
+  symptoms: z.string().trim().max(3000).optional(),
+  requestedService: z.string().trim().max(160).optional(),
+  observations: z.string().trim().max(3000).optional()
 }).strict();
 
 export const updateWorkOrderSchema = z.object({

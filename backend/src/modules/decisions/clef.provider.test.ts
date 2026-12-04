@@ -35,6 +35,9 @@ describe("ClefProvider", () => {
       "https://api.cloudflare.com/client/v4/accounts/account-id/ai/run/@cf/cloudflare/clef",
       expect.objectContaining({ method: "POST", headers: expect.objectContaining({ Authorization: "Bearer server-token" }) })
     );
+    const sentBody = String(fetchMock.mock.calls[0][1].body);
+    expect(sentBody).not.toContain(context.description);
+    expect(sentBody).not.toContain(context.vehicle.id);
     expect(result).toMatchObject({ category: "ELECTRICAL", priority: "HIGH", responsibleDepartment: "WORKSHOP_ELECTRICAL", confidence: 0.81, provider: "CLEF", model: "clef" });
   });
 

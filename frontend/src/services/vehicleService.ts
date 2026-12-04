@@ -53,7 +53,7 @@ export const vehicleService = {
       const newVeh: Vehicle = {
         id: `veh-${Math.floor(100 + Math.random() * 900)}`,
         ownerId: 'usr-owner-demo',
-        vin: input.vin.toUpperCase(),
+        vin: input.vin?.toUpperCase() || null,
         plate: input.plate?.toUpperCase() || null,
         make: input.make,
         model: input.model,

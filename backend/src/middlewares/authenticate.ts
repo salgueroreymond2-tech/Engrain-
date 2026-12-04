@@ -31,7 +31,7 @@ export const authenticate: RequestHandler = async (request, response, next) => {
         expiresAt: { gt: new Date() },
         user: { isActive: true }
       },
-      select: { id: true }
+      select: { id: true, user: { select: { role: true } } }
     });
 
     if (!activeSession) {
@@ -40,12 +40,12 @@ export const authenticate: RequestHandler = async (request, response, next) => {
 
     response.locals.auth = {
       id: payload.userId,
-      role: payload.role as AuthenticatedUser["role"],
+      role: activeSession.user.role,
       sessionId: activeSession.id
     };
     next();
   } catch (error) {
-    next(error instanceof AppError ? error : new AppError(401, "INVALID_TOKEN", "The access token is invalid."));
+    next(error);
   }
 };
 

@@ -1,0 +1,90 @@
+name: ENGRAIN CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: engrain
+          POSTGRES_PASSWORD: engrain
+          POSTGRES_DB: engrain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U engrain -d engrain_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 6
+    env:
+      DATABASE_URL: postgresql://engrain:engrain@127.0.0.1:5432/engrain_test
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Instalar dependencias bloqueadas
+        run: |
+          npm ci
+          npm ci --prefix backend
+          npm ci --prefix frontend
+      - name: Validar esquema Prisma y generar cliente
+        run: |
+          (cd backend && npx prisma validate)
+          npm --prefix backend run prisma:generate
+      - name: Aplicar migraciones a base efímera de CI
+        run: |
+          npm --prefix backend run prisma:deploy
+          (cd backend && npx prisma migrate status)
+      - name: Comprobar tipos y compilar
+        run: |
+          npm --prefix backend run build
+          npm --prefix frontend run lint
+          VITE_API_BASE_URL=https://api.example.test/api/v1 npm --prefix frontend run build:release
+      - name: Pruebas unitarias
+        run: |
+          npm --prefix backend test -- --maxWorkers=2
+          npm --prefix frontend test -- --maxWorkers=2
+      - name: Auditar dependencias
+        run: |
+          set +e
+          npm audit --audit-level=high
+          root_result=$?
+          npm --prefix backend audit --audit-level=high
+          backend_result=$?
+          npm --prefix frontend audit --audit-level=high
+          frontend_result=$?
+          if [ "$root_result" -ne 0 ] || [ "$backend_result" -ne 0 ] || [ "$frontend_result" -ne 0 ]; then exit 1; fi
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'

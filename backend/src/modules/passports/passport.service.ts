@@ -20,8 +20,8 @@ const PASSPORT_DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 const generatePublicToken = (): string => randomBytes(32).toString("base64url");
 const publicUrlFor = (token: string): string => `${env.PUBLIC_PASSPORT_URL.replace(/\/$/, "")}/${token}`;
 
-const externalVehicle = (vehicle: { vin: string; make: string; model: string; year: number; mileageKm: number }) => ({
-  vinMasked: `${vehicle.vin.slice(0, 3)}***********${vehicle.vin.slice(-3)}`,
+const externalVehicle = (vehicle: { vin: string | null; make: string; model: string; year: number; mileageKm: number }) => ({
+  vinMasked: vehicle.vin ? `${vehicle.vin.slice(0, 3)}***********${vehicle.vin.slice(-3)}` : null,
   make: vehicle.make,
   model: vehicle.model,
   year: vehicle.year,

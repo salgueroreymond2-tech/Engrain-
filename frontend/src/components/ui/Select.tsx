@@ -33,21 +33,21 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             id={selectId}
             ref={ref}
             className={cn(
-              'w-full appearance-none bg-graphite-800 text-platinum border rounded-xl px-4 py-2.5 pr-10 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-carbon disabled:opacity-50 disabled:cursor-not-allowed',
+              'w-full appearance-none bg-white text-ink border rounded-xl px-4 py-2.5 pr-10 text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-carbon disabled:opacity-50 disabled:cursor-not-allowed',
               error
                 ? 'border-red-500/80 focus:border-red-500 focus:ring-red-500/30'
-                : 'border-graphite-600/60 focus:border-brand focus:ring-brand/30',
+                : 'border-graphite-600 focus:border-brand focus:ring-brand/30',
               className
             )}
             {...props}
           >
             {placeholder && (
-              <option value="" disabled className="bg-graphite-800 text-graphite-400">
+              <option value="" disabled className="bg-white text-graphite-400">
                 {placeholder}
               </option>
             )}
             {options.map((opt) => (
-              <option key={opt.value} value={opt.value} className="bg-graphite-800 text-platinum">
+              <option key={opt.value} value={opt.value} className="bg-white text-ink">
                 {opt.label}
               </option>
             ))}

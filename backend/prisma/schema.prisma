@@ -135,7 +135,6 @@ enum WorkOrderItemStatus {
   USED
   RETURNED
 }
-}
 
 enum MaintenanceStatus {
   SCHEDULED
@@ -780,6 +779,8 @@ model User {
   vehicleVerificationsCreated VehicleVerificationCertificate[] @relation("VehicleVerificationCreatedBy")
   vehicleVerificationsReviewed VehicleVerificationCertificate[] @relation("VehicleVerificationReviewedBy")
   vehicleVerificationsRevoked VehicleVerificationCertificate[] @relation("VehicleVerificationRevokedBy")
+  diagnosticSharesGranted   DiagnosticShare[]                @relation("DiagnosticShareGrantor")
+  diagnosticObservations    DiagnosticObservation[]          @relation("DiagnosticObservationAuthor")
 
   @@map("users")
 }
@@ -857,33 +858,33 @@ model OrganizationMember {
 }
 
 model Vehicle {
-  id                         String                           @id @default(cuid())
-  vin                        String                           @unique @db.VarChar(17)
-  plate                      String?                          @db.VarChar(20)
-  make                       String                           @db.VarChar(80)
-  model                      String                           @db.VarChar(80)
-  year                       Int
-  mileageKm                  Int                              @default(0)
-  exteriorColor              String?                          @db.VarChar(80)
-  photoStorageKey            String?                          @db.VarChar(300)
-  photoMimeType              String?                          @db.VarChar(50)
-  photoSha256                String?                          @db.VarChar(64)
-  photoUploadedAt            DateTime?
-  status                     VehicleStatus                    @default(ACTIVE)
-  dataSource                 VehicleDataSource                @default(MANUAL)
-  isSimulated                Boolean                          @default(false)
-  registeredOrganizationId   String?
-  createdAt                  DateTime                         @default(now())
-  updatedAt                  DateTime                         @updatedAt
-  registeredOrganization     Organization?                    @relation("VehicleRegisteredByOrganization", fields: [registeredOrganizationId], references: [id], onDelete: SetNull)
-  ownerships                 VehicleOwnership[]
-  accessGrants               VehicleAccessGrant[]
-  devices                    Device[]
-  diagnosticScans            DiagnosticScan[]
-  workOrders                 WorkOrder[]
-  maintenanceRecords         MaintenanceRecord[]
-  maintenanceSchedules       MaintenanceSchedule[]
-  maintenanceExpectations    MaintenanceExpectation[]
+  id                       String                           @id @default(cuid())
+  vin                      String?                          @unique @db.VarChar(17)
+  plate                    String?                          @db.VarChar(20)
+  make                     String                           @db.VarChar(80)
+  model                    String                           @db.VarChar(80)
+  year                     Int
+  mileageKm                Int                              @default(0)
+  exteriorColor            String?                          @db.VarChar(80)
+  photoStorageKey          String?                          @db.VarChar(300)
+  photoMimeType            String?                          @db.VarChar(50)
+  photoSha256              String?                          @db.VarChar(64)
+  photoUploadedAt          DateTime?
+  status                   VehicleStatus                    @default(ACTIVE)
+  dataSource               VehicleDataSource                @default(MANUAL)
+  isSimulated              Boolean                          @default(false)
+  registeredOrganizationId String?
+  createdAt                DateTime                         @default(now())
+  updatedAt                DateTime                         @updatedAt
+  registeredOrganization   Organization?                    @relation("VehicleRegisteredByOrganization", fields: [registeredOrganizationId], references: [id], onDelete: SetNull)
+  ownerships               VehicleOwnership[]
+  accessGrants             VehicleAccessGrant[]
+  devices                  Device[]
+  diagnosticScans          DiagnosticScan[]
+  workOrders               WorkOrder[]
+  maintenanceRecords       MaintenanceRecord[]
+  maintenanceSchedules     MaintenanceSchedule[]
+  maintenanceExpectations  MaintenanceExpectation[]
   historyCoverageEvaluations HistoryCoverageEvaluation[]
 
   mileageLogs                VehicleMileageLog[]
@@ -990,6 +991,7 @@ model Workshop {
   workOrders         WorkOrder[]
   maintenanceRecords MaintenanceRecord[]
   verificationCertificates VehicleVerificationCertificate[]
+  diagnosticShares   DiagnosticShare[]
 
   @@map("workshops")
 }
@@ -1048,10 +1050,46 @@ model DiagnosticScan {
   measurements               DiagnosticMeasurement[]
   evidences                  ServiceEvidence[]
   events                     VehicleEvent[]
+  shares                     DiagnosticShare[]
 
   @@index([vehicleId, scannedAt])
   @@index([organizationId, scannedAt])
   @@map("diagnostic_scans")
+}
+
+model DiagnosticShare {
+  id            String         @id @default(uuid())
+  diagnosticId  String
+  workshopId    String
+  grantedById   String
+  createdAt     DateTime       @default(now())
+  grantedAt     DateTime       @default(now())
+  revokedAt     DateTime?
+  diagnostic    DiagnosticScan @relation(fields: [diagnosticId], references: [id], onDelete: Restrict)
+  workshop      Workshop       @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  grantedBy     User           @relation("DiagnosticShareGrantor", fields: [grantedById], references: [id], onDelete: Restrict)
+  observations  DiagnosticObservation[]
+
+  @@unique([diagnosticId, workshopId])
+  @@index([workshopId, revokedAt])
+  @@map("diagnostic_shares")
+}
+
+model DiagnosticObservation {
+  id             String          @id @default(uuid())
+  shareId        String
+  createdById    String
+  workOrderId    String?
+  idempotencyKey String
+  description    String          @db.Text
+  createdAt      DateTime        @default(now())
+  share          DiagnosticShare @relation(fields: [shareId], references: [id], onDelete: Restrict)
+  createdBy      User            @relation("DiagnosticObservationAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  workOrder      WorkOrder?      @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([shareId, createdById, idempotencyKey])
+  @@index([shareId, createdAt])
+  @@map("diagnostic_observations")
 }
 
 model DiagnosticTroubleCode {
@@ -1117,6 +1155,7 @@ model WorkOrder {
   items                    WorkOrderLineItem[]
   vehicleTriageEvaluations VehicleTriageEvaluation[]
   verificationCertificates VehicleVerificationCertificate[]
+  diagnosticObservations   DiagnosticObservation[]
 
   @@index([vehicleId, status])
   @@index([workshopId, status])

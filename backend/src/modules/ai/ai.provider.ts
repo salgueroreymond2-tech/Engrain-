@@ -135,32 +135,12 @@ class OpenAiCompatibleProvider implements AIProvider {
   constructor(private readonly baseUrl: string, private readonly apiKey: string, private readonly model: string, private readonly timeoutMs: number) {}
 
   async analyze(context: AiAnalysisContext): Promise<AiNarrative> {
-    const abort = new AbortController();
-    const timeout = setTimeout(() => abort.abort(), this.timeoutMs);
-    try {
-      const response = await fetch(`${this.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.apiKey}` },
-        signal: abort.signal,
-        body: JSON.stringify({
-          model: this.model,
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: "You explain authorized automotive diagnostic history. Never claim a repair occurred, certify a repair, guarantee mechanical condition, diagnose beyond available records, or instruct ECU programming, clearing codes, or component control. Reply with JSON: summary, findings[{severity,title,message}], recommendations." },
-            { role: "user", content: JSON.stringify(context) }
-          ]
-        })
-      });
-      if (!response.ok) throw new Error(`AI provider returned ${response.status}`);
-      const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) throw new Error("AI provider returned no content");
-      return remoteNarrativeSchema.parse(JSON.parse(content));
-    } finally {
-      clearTimeout(timeout);
-    }
+    // This legacy adapter accepts free-form history and question text. Do not
+    // send it until a reviewed provider payload can exclude personal data.
+    void context;
+    throw new Error("AI_PRIVACY_GUARD");
   }
+
 }
 
 export const configuredAiProvider = (): AIProvider | undefined => {

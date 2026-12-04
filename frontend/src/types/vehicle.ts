@@ -12,7 +12,7 @@ export interface VehicleCatalogPhoto {
 export interface Vehicle {
   id: string;
   ownerId?: string;
-  vin: string;
+  vin: string | null;
   plate?: string | null;
   make: string;
   model: string;
@@ -27,12 +27,13 @@ export interface Vehicle {
   catalogTrimId?: string | null;
   status: VehicleStatus;
   dataSource: DataSource;
+  isSimulated?: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface CreateVehicleInput {
-  vin: string;
+  vin?: string;
   plate?: string;
   make: string;
   model: string;
@@ -45,6 +46,7 @@ export interface CreateVehicleInput {
 }
 
 export interface UpdateVehicleInput {
+  vin?: string;
   plate?: string;
   make?: string;
   model?: string;

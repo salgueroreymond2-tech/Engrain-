@@ -3,7 +3,7 @@ import { z } from "zod";
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
-  password: z.string().min(8).max(128),
+  password: z.string().min(8).max(128).refine((value) => Buffer.byteLength(value, "utf8") <= 72, "La contraseña no puede superar 72 bytes en UTF-8."),
   role: z.enum(["VEHICLE_OWNER", "WORKSHOP_ADMIN"]).default("VEHICLE_OWNER"),
   workshopName: z.string().trim().min(2).max(160).optional(),
   phone: z.string().trim().min(7).max(40).optional(),

@@ -265,7 +265,7 @@ export const OwnerMaintenanceRecordsPanel: React.FC = () => {
                 {!isSchedule && record.evidences?.length ? <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><FileText className="h-3.5 w-3.5" />{record.evidences.length} archivo{record.evidences.length === 1 ? '' : 's'} privado{record.evidences.length === 1 ? '' : 's'}</p> : null}
                 {record.supersedesId && <p className="mt-2 text-xs text-muted">Corrección trazable. Motivo: {record.correctionReason ?? 'actualización del propietario'}</p>}
               </div></div>
-              <div className="flex shrink-0 flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setDetailsRecord(record)}>Ver detalles</Button>{editable && <Button size="sm" variant="secondary" onClick={() => openEdit(record)}>Corregir</Button>}{isSchedule && record.createdById === user?.id && record.scheduleStatus !== 'COMPLETED' && <Button size="sm" variant="secondary" onClick={() => openScheduleEditor(record)}>Editar recordatorio</Button>}</div>
+              <div className="flex shrink-0 flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setDetailsRecord(record)}>Ver detalles</Button>{editable && <Button size="sm" variant="secondary" onClick={() => openEdit(record)}>Corregir</Button>}{isSchedule && record.createdById === user?.id && <Button size="sm" variant="secondary" onClick={() => openScheduleEditor(record)}>Editar recordatorio</Button>}</div>
             </div>
           </Card>;
         })}

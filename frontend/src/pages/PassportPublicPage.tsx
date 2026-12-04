@@ -116,7 +116,7 @@ export const PassportPublicPage: React.FC = () => {
                 <h2 className="text-lg font-bold text-white">{errorTitle || 'Enlace Revocado'}</h2>
                 <p className="text-xs text-graphite-300 leading-relaxed">{errorMessage}</p>
               </div>
-              <div className="p-3 rounded-lg bg-carbon border border-graphite-700/60 text-[11px] text-graphite-400 font-mono">
+              <div className="break-all p-3 rounded-lg bg-carbon border border-graphite-700/60 text-[11px] text-graphite-400 font-mono">
                 TOKEN CONSULTADO: {token}
               </div>
             </div>
@@ -140,16 +140,16 @@ export const PassportPublicPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-carbon text-platinum flex flex-col">
       {/* Top Bar */}
-      <header className="h-16 border-b border-graphite-700/60 bg-carbon-900/90 backdrop-blur-md sticky top-0 z-30 px-4 sm:px-8 flex items-center justify-between">
-        <BrandLogo />
-        <div className="flex items-center gap-3">
+      <header className="min-h-16 border-b border-graphite-700/60 bg-carbon-900/90 backdrop-blur-md sticky top-0 z-30 px-3 py-2 sm:px-8 flex flex-wrap items-center justify-between gap-2">
+        <BrandLogo className="shrink-0" />
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Button
             size="sm"
             variant="outline"
             onClick={handleShare}
             leftIcon={<Share2 className="w-3.5 h-3.5" />}
           >
-            {copied ? '¡Enlace Copiado!' : 'Compartir Pasaporte'}
+            {copied ? '¡Enlace copiado!' : 'Compartir'}
           </Button>
           <Link to="/login">
             <Button size="sm" variant="secondary">Iniciar Sesión</Button>
@@ -160,14 +160,14 @@ export const PassportPublicPage: React.FC = () => {
       {/* Main Container */}
       <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-8 animate-in fade-in duration-300">
         {/* Verification Banner */}
-        <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-trust/15 via-graphite-800 to-carbon border border-trust/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-automotive">
-          <div className="flex items-center gap-3.5">
+        <div className="p-4 sm:p-6 rounded-2xl bg-primary-50 border border-primary-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-automotive">
+          <div className="flex min-w-0 items-start gap-3.5">
             <div className="w-12 h-12 rounded-xl bg-trust text-white flex items-center justify-center shrink-0 shadow-lg shadow-trust/20">
               <ShieldCheck className="w-7 h-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black font-display text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-black font-display text-ink">
                   Pasaporte vehicular compartido
                 </h1>
                 <Badge variant="success" size="sm" dot>ACTIVO</Badge>
@@ -175,9 +175,6 @@ export const PassportPublicPage: React.FC = () => {
                   <Badge variant="warning" size="sm">Modo demostración</Badge>
                 )}
               </div>
-              <p className="text-xs text-graphite-300 font-mono mt-0.5">
-                TOKEN PÚBLICO: <span className="text-platinum font-bold">{passport.publicToken}</span>
-              </p>
             </div>
           </div>
           <div className="text-left sm:text-right text-xs text-graphite-300">Consulta autorizada · {passport.expiresAt ? `vence ${new Date(passport.expiresAt).toLocaleDateString('es-CR')}` : 'enlace activo'}</div>
@@ -185,8 +182,8 @@ export const PassportPublicPage: React.FC = () => {
 
         {/* Demo Notice Banner if demo mode */}
         {isDemo && (
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2 text-xs text-amber-300">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2 text-xs text-amber-800">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
               <strong>Expediente Demostrativo:</strong> Esta vista contiene datos simulados para validación de arquitectura de interfaz en el hackathon.
             </span>
@@ -208,7 +205,7 @@ export const PassportPublicPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2">
-                <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
+                <div className="min-w-0 p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
                   <span className="text-[10px] font-mono text-graphite-400 uppercase">Kilometraje registrado</span>
                   <p className="text-lg font-bold text-platinum mt-1 flex items-center gap-1.5">
                     <Gauge className="w-4 h-4 text-brand" />
@@ -216,9 +213,9 @@ export const PassportPublicPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
+                <div className="min-w-0 p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
                   <span className="text-[10px] font-mono text-graphite-400 uppercase">Número de Serie (VIN)</span>
-                  <p className="text-xs font-mono font-bold text-platinum mt-1 truncate" title={vehicle.vin}>
+                  <p className="text-xs font-mono font-bold text-platinum mt-1 break-all" title={vehicle.vin}>
                     {vehicle.vin}
                   </p>
                 </div>
@@ -242,7 +239,7 @@ export const PassportPublicPage: React.FC = () => {
         <HistoryCoveragePanel coverage={passport.historyCoverage} />
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold font-display text-white flex items-center gap-2">
+            <h2 className="text-xl font-bold font-display text-ink flex items-center gap-2">
               <Activity className="w-5 h-5 text-brand" />
               Línea de Tiempo y Expediente de Servicio
             </h2>

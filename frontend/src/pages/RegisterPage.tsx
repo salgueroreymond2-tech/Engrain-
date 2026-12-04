@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Lock, User as UserIcon, ArrowRight, Wrench, Shield, Building2, Phone, MapPin } from 'lucide-react';
 import { Input } from '../components/ui/Input';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
@@ -17,7 +18,8 @@ const registerSchema = z.object({
   password: z
     .string()
     .min(8, 'La contraseña debe tener entre 8 y 128 caracteres')
-    .max(128, 'La contraseña no puede exceder 128 caracteres'),
+    .max(128, 'La contraseña no puede exceder 128 caracteres')
+    .refine((value) => new TextEncoder().encode(value).length <= 72, 'La contraseña no puede superar 72 bytes en UTF-8'),
   role: z.enum(['OWNER', 'WORKSHOP_ADMIN']),
   workshopName: z.string().trim().optional(),
   phone: z.string().trim().optional(),
@@ -164,12 +166,11 @@ export const RegisterPage: React.FC = () => {
           <p className="text-xs leading-5 text-graphite-400">Crear la cuenta no verifica la identidad legal ni da acceso a vehículos. Cada propietario autoriza el acceso desde su cuenta.</p>
         </div>}
 
-        <Input
+        <PasswordInput
           label="Contraseña"
-          type="password"
           placeholder="Mínimo 8 caracteres"
           leftIcon={<Lock className="w-4 h-4" />}
-          helperText="Debe contener entre 8 y 128 caracteres."
+          helperText="Debe contener entre 8 y 128 caracteres y no superar 72 bytes UTF-8."
           error={errors.password?.message}
           {...register('password')}
         />

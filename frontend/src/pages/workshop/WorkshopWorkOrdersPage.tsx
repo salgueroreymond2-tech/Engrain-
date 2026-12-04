@@ -3,11 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   CheckCircle2,
-  Clock,
   ShieldCheck,
   Lock,
   Info,
-  ChevronRight,
   Upload,
   FileCheck,
 } from 'lucide-react';

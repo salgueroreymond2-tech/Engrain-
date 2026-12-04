@@ -35,7 +35,7 @@ export type ObdDiagnosticReading = {
 };
 
 export type ObdReadRequest = {
-  vehicleVin: string;
+  vehicleVin?: string;
   scenario?: string;
 };
 

@@ -8,7 +8,9 @@ const globalForPrisma = globalThis as unknown as { prisma?: LegacyPrismaClient; 
 const runtimePrisma = globalForPrisma.prismaSchemaVersion === "service-verification-v1"
   ? globalForPrisma.prisma as unknown as ServiceVerificationPrismaClient
   : new ServiceVerificationPrismaClient({
-    log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"]
+    // Prisma error logs can contain SQL and connection details; request handlers
+    // emit sanitized errors and request IDs in production instead.
+    log: env.NODE_ENV === "development" ? ["warn", "error"] : env.NODE_ENV === "production" ? [] : ["error"]
   });
 
 // The runtime client is generated from the complete current schema. The legacy

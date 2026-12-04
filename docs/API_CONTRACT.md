@@ -40,7 +40,7 @@ El registro público de taller crea en una transacción la organización, la mem
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
+| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |
@@ -767,6 +767,14 @@ Ejemplo: `{ "serviceKey":"cambio-aceite", "name":"Cambio de aceite", "intervalKm
 La declaración de mantenimiento previo reutiliza `POST /vehicles/:id/evidences`, `POST /vehicles/:id/maintenance-records` con `recordSource: OWNER_DECLARED`, `POST /maintenance-records/:id/finalize`; discrepancias usan `POST /maintenance-records/:id/disputes`. Archivo/hash/finalización no son inspección independiente. Vehicle Intelligence comparte cobertura sólo si se seleccionó `HISTORY_COVERAGE`.
 
 La migración `20261122160000_history_coverage_gap_detector` está creada pero no aplicada a Supabase; requiere `prisma migrate deploy`.
+
+## Informes privados de consulta vehicular Egobytes
+
+`GET /vehicles/:id/egobytes-report` requiere sesión y acceso OWNER/MANAGE. Devuelve el último informe guardado para la placa actual o `saved: null`; no genera una consulta al proveedor.
+
+`POST /vehicles/:id/egobytes-report` consulta la placa guardada en el vehículo y recibe `{ "plateClass": "particular" | "CL" | "MOT" }`. Guarda de forma privada la respuesta exitosa. Puede completar un VIN ausente sólo cuando la respuesta del proveedor coincide con la placa y el VIN supera la validación; no reemplaza un VIN ya registrado. La consulta requiere credenciales del proveedor, bucket privado y una clave de cifrado de informes. Puede generar un cargo del proveedor aunque no encuentre información.
+
+`POST /vehicles/:id/egobytes-report/pdf` recibe `{ "reportId": "..." }` y descarga el informe previamente guardado, sin una nueva consulta. Los informes son información registral/proporcionada por Egobytes y estimaciones referenciales; no certifican titularidad, cobertura de fuentes ni estado mecánico. No afirmar consulta directa a Hacienda o COSEVI cuando el dato proviene del proveedor.
 
 
 Los resultados incluyen `metrics.calendarYearsWithoutEngrainEvents`, que identifica años calendario intermedios sin eventos registrados en Engrain. Es un indicador de disponibilidad de datos y no prueba que el vehículo no recibiera servicios en esos años.

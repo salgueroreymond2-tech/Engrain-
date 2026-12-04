@@ -10,7 +10,7 @@ import { mayServiceVehicle } from "../vehicles/vehicle-access.policy";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { vehicleTriageAuditService } from "./vehicle-triage-audit.service";
 import type { VehicleTriageAuditService } from "./vehicle-triage-audit.service";
-import { jevExecutionModeService, type JevExecutionChoice, type JevModeReason } from "./jev-execution-mode.service";
+import { guardTriagePrivacy, jevExecutionModeService, type JevExecutionChoice, type JevModeReason } from "./jev-execution-mode.service";
 import { localDemoDecisionProvider } from "./local-demo-decision.provider";
 import { typeSafeJevProvider, type TriageProviderInput, TypeSafeJevProvider } from "./type-safe-jev.provider";
 import { vehicleTriagePolicyService } from "./vehicle-triage-policy.service";
@@ -65,6 +65,7 @@ const publicModeReason = (reason: string): string => ({
   PROVIDER_NOT_SUPPORTED: "provider_not_supported",
   SIMULATED_INPUT: "simulated_input",
   PROMPT_INJECTION_BLOCKED: "prompt_injection_blocked",
+  PRIVACY_GUARD_BLOCKED: "privacy_guard_blocked",
   JEV_TIMEOUT: "timeout",
   JEV_RATE_LIMITED: "rate_limited",
   JEV_INVALID_CREDENTIALS: "invalid_credentials",
@@ -329,6 +330,9 @@ export class VehicleTriageService {
       isSimulated: context.isSimulated,
       promptInjectionDetected: injectionFlags.length > 0
     });
+    // The report contains arbitrary user text and regex redaction cannot prove
+    // that names or secrets were removed. Respect configured fallback policy.
+    execution = guardTriagePrivacy(execution, this.modeService);
     let providerResult: VehicleDecisionResult | null = null;
     let providerAttempt: { provider: string; status: string; reason?: string } = {
       provider: env.JEV_PROVIDER,

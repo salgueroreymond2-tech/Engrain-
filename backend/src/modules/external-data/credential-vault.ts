@@ -37,8 +37,11 @@ export const decryptProviderSecret = (serialized: string): string => {
     throw new AppError(500, "CREDENTIAL_VAULT_INVALID_PAYLOAD", "Stored provider credential cannot be decrypted.");
   }
   try {
-    const decipher = createDecipheriv(ALGORITHM, encryptionKey(), Buffer.from(ivText, "base64url"));
-    decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+    const iv = Buffer.from(ivText, "base64url");
+    const tag = Buffer.from(tagText, "base64url");
+    if (iv.length !== 12 || tag.length !== 16) throw new Error("Invalid AES-GCM parameters");
+    const decipher = createDecipheriv(ALGORITHM, encryptionKey(), iv);
+    decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(Buffer.from(ciphertextText, "base64url")), decipher.final()]).toString("utf8");
   } catch {
     throw new AppError(500, "CREDENTIAL_VAULT_INVALID_PAYLOAD", "Stored provider credential cannot be decrypted.");
