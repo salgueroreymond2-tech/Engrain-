@@ -12,8 +12,8 @@ import { UserRole } from '../types/auth';
 import { cn } from '../lib/cn';
 
 const registerSchema = z.object({
-  name: z.string().min(2, 'El nombre debe tener al menos 2 caracteres'),
-  email: z.string().email('Ingresa un correo electrónico válido'),
+  name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres'),
+  email: z.string().trim().email('Ingresa un correo electrónico válido'),
   password: z
     .string()
     .min(8, 'La contraseña debe tener entre 8 y 128 caracteres')
@@ -161,6 +161,7 @@ export const RegisterPage: React.FC = () => {
           <Input label="Nombre del taller" placeholder="Ej. Taller Central" leftIcon={<Building2 className="w-4 h-4" />} error={errors.workshopName?.message} {...register('workshopName')} />
           <Input label="Teléfono (opcional)" type="tel" placeholder="8888-8888" leftIcon={<Phone className="w-4 h-4" />} error={errors.phone?.message} {...register('phone')} />
           <Input label="Dirección (opcional)" placeholder="Provincia, cantón y señas" leftIcon={<MapPin className="w-4 h-4" />} error={errors.address?.message} {...register('address')} />
+          <p className="text-xs leading-5 text-graphite-400">Crear la cuenta no verifica la identidad legal ni da acceso a vehículos. Cada propietario autoriza el acceso desde su cuenta.</p>
         </div>}
 
         <Input
