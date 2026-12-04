@@ -9,15 +9,12 @@ import {
   Info,
   ChevronRight,
   Upload,
-  Search,
   FileCheck,
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
-import { Textarea } from '../../components/ui/Textarea';
 import { Select } from '../../components/ui/Select';
 import { Modal } from '../../components/ui/Modal';
 import { workOrderService } from '../../services/workOrderService';
@@ -25,9 +22,9 @@ import { vehicleService } from '../../services/vehicleService';
 import { evidenceService } from '../../services/evidenceService';
 import { WorkOrder, WorkOrderStatus, WorkOrderItem } from '../../types/workshop';
 import { Vehicle } from '../../types/vehicle';
-import { PageLoading } from '../../components/ui/Loading';
 import { useToast } from '../../hooks/useToast';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { CreateWorkOrderDialog, WorkOrderList } from '../../modules/work-orders';
 
 const STEPS = [
   { id: 1, name: 'Recepción' },
@@ -46,8 +43,6 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   // Detail Modal & Step Workflow states
   const [activeOrder, setActiveOrder] = useState<WorkOrder | null>(null);
@@ -316,15 +311,6 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
     CANCELLED: <Badge variant="danger" size="sm">CANCELADA</Badge>,
   };
 
-  const filteredOrders = orders.filter((o) => {
-    const matchesSearch =
-      o.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      o.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      o.description?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || o.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -342,167 +328,25 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
         }
       />
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-4 justify-between">
-        <div className="w-full sm:w-80">
-          <Input
-            aria-label="Buscar órdenes de trabajo"
-            placeholder="Buscar por ID, servicio o síntoma..."
-            leftIcon={<Search className="w-4 h-4" />}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+      <WorkOrderList orders={orders} vehicles={vehicles} isLoading={isLoading} onSelectOrder={handleOpenDetail} />
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1">
-          {['ALL', 'IN_PROGRESS', 'SCHEDULED', 'COMPLETED', 'DRAFT'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              aria-pressed={statusFilter === st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                statusFilter === st
-                  ? 'bg-brand text-white shadow-sm'
-                  : 'bg-graphite-800 text-graphite-400 hover:text-platinum hover:bg-graphite-700'
-              }`}
-            >
-              {st === 'ALL' && 'Todas las Órdenes'}
-              {st === 'IN_PROGRESS' && 'En Curso'}
-              {st === 'SCHEDULED' && 'Programadas'}
-              {st === 'COMPLETED' && 'Completadas'}
-              {st === 'DRAFT' && 'Borrador'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {isLoading ? (
-        <PageLoading message="Cargando órdenes de trabajo..." />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
-          {filteredOrders.map((wo) => {
-            const veh = vehicles.find((v) => v.id === wo.vehicleId);
-            return (
-              <Card
-                key={wo.id}
-                className="min-w-0 hover:border-brand/40 transition-all cursor-pointer flex flex-col justify-between focus-within:ring-2 focus-within:ring-brand"
-                onClick={() => handleOpenDetail(wo)}
-                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleOpenDetail(wo); } }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Gestionar orden ${wo.id}: ${wo.title}`}
-              >
-                <div>
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-brand">{wo.id}</span>
-                      <span className="text-graphite-500">•</span>
-                      <CardTitle className="min-w-0 line-clamp-2 text-sm text-white break-words">{wo.title}</CardTitle>
-                    </div>
-                    {statusBadges[wo.status]}
-                  </CardHeader>
-                  <CardContent className="space-y-3 pt-1">
-                    {veh && (
-                      <div className="flex items-center justify-between text-xs text-graphite-300">
-                        <span>Vehículo:</span>
-                        <span className="min-w-0 text-right font-semibold text-platinum break-words">
-                          {veh.year} {veh.make} {veh.model} ({veh.plate})
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between text-xs text-graphite-400">
-                      <span>Mecánico:</span>
-                      <span className="text-graphite-300">{wo.assignedMechanicName || (isExplicitDemoMode() ? wo.technicianName : undefined) || 'Sin asignar'}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-graphite-400">
-                      <span>Presupuesto:</span>
-                      <span className="font-mono font-bold text-platinum">
-                        {wo.budget ? `${wo.budget.total.toLocaleString()} MXN` : 'Sin presupuesto registrado'}
-                      </span>
-                    </div>
-                    {wo.description && (
-                      <p className="text-xs text-graphite-400 line-clamp-2 pt-1 border-t border-graphite-700/40">
-                        {wo.description}
-                      </p>
-                    )}
-                  </CardContent>
-                </div>
-
-                <div className="p-4 pt-2 border-t border-graphite-700/50 flex items-center justify-between text-xs text-graphite-400">
-                  <span className="flex items-center gap-1 font-mono">
-                    <Clock className="w-3.5 h-3.5" />
-                    Paso {wo.workflowStep || 1}/7
-                  </span>
-                  <span className="text-brand font-semibold flex items-center gap-0.5 whitespace-nowrap">
-                    Gestionar flujo <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* CREATE WORK ORDER MODAL */}
-      <Modal
+      <CreateWorkOrderDialog
         isOpen={isCreateModalOpen}
+        vehicles={vehicles}
+        technicians={[]}
+        vehicleId={newVehicleId}
+        title={newTitle}
+        description={newDescription}
+        mileage={newMileage}
+        technicianId=""
+        onVehicleChange={setNewVehicleId}
+        onTitleChange={setNewTitle}
+        onDescriptionChange={setNewDescription}
+        onMileageChange={setNewMileage}
+        onTechnicianChange={() => undefined}
         onClose={() => setIsCreateModalOpen(false)}
-        title="Aperturar Orden de Trabajo"
-        description="Ingresa los datos iniciales para asignar una bahía de trabajo y técnico responsable."
-        size="lg"
-      >
-        <form onSubmit={handleCreateOrder} className="space-y-4">
-          <Select
-            label="Vehículo en Bahía"
-            value={newVehicleId}
-            onChange={(e) => setNewVehicleId(e.target.value)}
-            placeholder="Selecciona el vehículo..."
-            options={vehicles.map((v) => ({
-              value: v.id,
-              label: `${v.plate} — ${v.year} ${v.make} ${v.model} (${v.mileageKm.toLocaleString()} km)`,
-            }))}
-          />
-
-          <Input
-            label="Título de la Orden de Trabajo"
-            placeholder="Ej. Servicio de Afinación Mayor y Balatas Cerámicas"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-
-          <div className="grid grid-cols-1 gap-4">
-            <Input
-              label="Kilometraje Actual (km)"
-              type="number"
-              value={newMileage}
-              onChange={(e) => setNewMileage(e.target.value)}
-            />
-          </div>
-
-          <Textarea
-            label="Descripción del Trabajo y Síntomas Reportados"
-            placeholder="Indicios del cliente, ruidos o revisiones solicitadas..."
-            value={newDescription}
-            onChange={(e) => setNewDescription(e.target.value)}
-            rows={3}
-          />
-
-          <div className="pt-3 border-t border-graphite-700/60 flex items-center justify-end gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsCreateModalOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              Crear Orden
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCreateOrder}
+      />
 
       {/* DETAILED WORK ORDER FLOW MODAL (7 STEPS) */}
       {activeOrder && (
