@@ -52,6 +52,7 @@ describe("maintenance compatibility controller", () => {
     vi.resetAllMocks();
     vehicleServiceMock.accessFor.mockResolvedValue("OWNER");
     servicePrismaMock.auditLog.create.mockResolvedValue({ id: "audit-1" });
+    servicePrismaMock.maintenanceSchedule.findMany.mockResolvedValue([]);
     servicePrismaMock.$transaction.mockImplementation((callback: (client: typeof servicePrismaMock) => unknown) => callback(servicePrismaMock));
   });
 

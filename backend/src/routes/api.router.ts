@@ -23,6 +23,7 @@ import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.rou
 import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 import { historyCoverageRouter } from "../modules/history-coverage/history-coverage.router";
 import { vehicleVerificationRouter } from "../modules/vehicle-verifications/vehicle-verification.router";
+import { notificationRouter } from "../modules/maintenances/notifications.router";
 
 export const apiRouter = Router();
 
@@ -56,7 +57,7 @@ apiRouter.use("/assistant", assistantRouter);
 apiRouter.use("/rag", ragRouter);
 apiRouter.use("/governance", governanceRouter);
 apiRouter.use("/decisions", decisionRouter);
-apiRouter.use("/notifications", createDeferredResourceRouter("notifications"));
+apiRouter.use("/notifications", notificationRouter);
 apiRouter.use("/evidences", createDeferredResourceRouter("evidences"));
 apiRouter.use("/transfers", transferRouter);
 apiRouter.use("/passports/public", publicPassportRouter);

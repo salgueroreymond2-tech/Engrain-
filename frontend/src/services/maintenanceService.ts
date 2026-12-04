@@ -255,4 +255,11 @@ export const maintenanceService = {
       throw err;
     }
   },
+
+  async notifyReminder(id: string): Promise<{ created: boolean; status: string; reason: string }> {
+    if (isExplicitDemoMode()) {
+      throw new Error('Las notificaciones preventivas requieren el backend activo.');
+    }
+    return apiClient(`/maintenances/${id}/reminder-notification`, { method: 'POST' });
+  },
 };

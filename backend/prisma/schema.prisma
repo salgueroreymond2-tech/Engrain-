@@ -266,6 +266,7 @@ enum MaintenanceScheduleStatus {
   ACTIVE
   PAUSED
   COMPLETED
+  CANCELLED
 }
 
 enum MileageSource {
@@ -1389,6 +1390,12 @@ model MaintenanceSchedule {
   intervalDays     Int?
   nextDueMileageKm Int?
   nextDueAt        DateTime?
+  sourceType       MaintenanceExpectationSource @default(OWNER_CUSTOM)
+  sourceName       String                       @default("Configurado por el propietario") @db.VarChar(160)
+  sourceReference  String?                      @db.VarChar(500)
+  reminderEnabled  Boolean                      @default(false)
+  reminderConsentAt DateTime?
+  postponedUntil   DateTime?
   status           MaintenanceScheduleStatus @default(ACTIVE)
   createdAt        DateTime                  @default(now())
   updatedAt        DateTime                  @updatedAt
@@ -1941,6 +1948,7 @@ model Notification {
   title          String           @db.VarChar(160)
   body           String?          @db.Text
   data           Json?
+  dedupeKey      String?          @unique @db.VarChar(255)
   readAt         DateTime?
   createdAt      DateTime         @default(now())
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
