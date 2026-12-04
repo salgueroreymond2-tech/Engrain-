@@ -24,6 +24,8 @@ import { MOCK_PASSPORT } from '../../services/mockAdapters';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryCoveragePanel';
 import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/VehicleInstitutionalStudyPanel';
+import { vehicleVerificationService } from '../../services/vehicleVerificationService';
+import { getAuthToken } from '../../lib/api-client';
 
 export const OwnerVehicleDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -31,18 +33,21 @@ export const OwnerVehicleDetailPage: React.FC = () => {
   const [maintenances, setMaintenances] = useState<Maintenance[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
+  const [verificationCertificates, setVerificationCertificates] = useState<Array<{ id: string; seriesId: string; version: number; status: string; issuedAt: string | null; revokedAt: string | null; publicToken: string; publicAccessRevokedAt: string | null }>>([]);
 
   useEffect(() => {
     const load = async () => {
       if (!id) return;
       setIsDemo(isExplicitDemoMode());
       try {
-        const [vehData, mntData] = await Promise.all([
+        const [vehData, mntData, certificates] = await Promise.all([
           vehicleService.getVehicleById(id),
           maintenanceService.getMaintenances(id).catch(() => []),
+          vehicleVerificationService.ownerList(id).catch(() => []),
         ]);
         setVehicle(vehData);
         setMaintenances(mntData);
+        setVerificationCertificates(certificates);
       } catch (err) {
         console.error('Error fetching vehicle detail', err);
       } finally {
@@ -96,6 +101,16 @@ export const OwnerVehicleDetailPage: React.FC = () => {
       )}
 
       <VehicleInstitutionalStudyPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} />
+
+      {verificationCertificates.length > 0 && <Card>
+        <CardHeader><CardTitle className="text-base">Constancias de verificación del taller</CardTitle><ShieldCheck className="h-4 w-4 text-brand" /></CardHeader>
+        <CardContent className="space-y-2">
+          {verificationCertificates.map((certificate) => <div key={certificate.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-graphite-700/60 p-3">
+            <div><p className="text-sm font-semibold">{certificate.seriesId} · versión {certificate.version}</p><p className="text-xs text-graphite-400">{certificate.status} · {certificate.issuedAt ? new Date(certificate.issuedAt).toLocaleString() : 'Sin fecha de emisión'}</p></div>
+            <div className="flex gap-2"><Button size="sm" variant="outline" onClick={async () => { const base = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1').replace(/\/+$/, ''); const response = await fetch(`${base}/vehicle-verifications/owner/${certificate.id}/report.pdf`, { headers: { Authorization: `Bearer ${getAuthToken() || ''}` } }); if (!response.ok) return; const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a'); link.href = url; link.download = `engrain-constancia-${certificate.id}.pdf`; link.click(); URL.revokeObjectURL(url); }}>Descargar PDF</Button>{!certificate.publicAccessRevokedAt ? <><a className="rounded-lg border border-graphite-700 px-3 py-1.5 text-xs" href={`/verify-certificate/${certificate.publicToken}`} target="_blank" rel="noreferrer">Validar / compartir</a><Button size="sm" variant="ghost" onClick={async () => { if (!window.confirm('¿Revocar el enlace público de validación? La constancia quedará en tu historial.')) return; await vehicleVerificationService.revokeOwnerPublicAccess(certificate.id); setVerificationCertificates(await vehicleVerificationService.ownerList(vehicle.id)); }}>Revocar enlace</Button></> : <span className="self-center text-xs text-graphite-400">Enlace revocado</span>}</div>
+          </div>)}
+        </CardContent>
+      </Card>}
 
       {/* Tabs View */}
       <Tabs defaultValue="timeline">

@@ -265,6 +265,9 @@ export const WorkshopVehiclesPage: React.FC = () => {
                       >
                         Órdenes
                       </Button>
+                      <Button size="sm" variant="outline" onClick={() => navigate(`/workshop/vehicles/${v.id}/verification`)} className="text-xs">
+                        Verificación
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>

@@ -2,6 +2,16 @@
 
 Base URL: `http://localhost:3000/api/v1`. Todas las fechas son ISO 8601 UTC y todos los IDs internos son CUID. Swagger: `/docs`; especificación JSON: `/docs.json`.
 
+## Constancias de verificación vehicular del taller
+
+Las rutas `POST /vehicle-verifications/vehicles/:vehicleId`, `GET /vehicle-verifications/vehicles/:vehicleId/workspace`, `GET /vehicle-verifications/vehicles/:vehicleId`, `GET /vehicle-verifications/:id`, `PATCH /vehicle-verifications/:id`, `POST /vehicle-verifications/:id/submit`, `POST /vehicle-verifications/:id/issue`, `POST /vehicle-verifications/:id/revisions`, `POST /vehicle-verifications/:id/revoke` y `GET /vehicle-verifications/:id/report.pdf` requieren sesión activa, membresía activa `MECHANIC` o `WORKSHOP_ADMIN`, y un grant vigente `SERVICE` o `MANAGE` para el vehículo y taller exactos. Sólo `WORKSHOP_ADMIN` puede emitir, revocar o iniciar una revisión de versión.
+
+El body al crear requiere `checklist` (1–30 ítems). Cada ítem incluye `key`, `label`, `status`, `method`, `note?` y `evidenceIds?`. Los estados permitidos son `REVIEWED`, `WORKSHOP_RECORDED`, `OWNER_DECLARED`, `INSUFFICIENT_EVIDENCE`, `NOT_REVIEWED` e `INCONSISTENT`; los métodos son `DOCUMENT`, `VISUAL`, `SYSTEM_RECORD`, `OBD2_READ`, `OWNER_DECLARATION` y `NOT_APPLICABLE`. Hallazgos y limitaciones admiten hasta 5.000 caracteres. Las evidencias referidas deben pertenecer al mismo vehículo autorizado; la API no devuelve `storageKey`.
+
+El flujo es `DRAFT` → `PENDING_REVIEW` → `ISSUED`. El revisor emite una copia inmutable de identificación, historial, órdenes, lecturas OBD2, checklist y metadatos de evidencia; la firma HMAC del servidor y SHA-256 detectan alteraciones. Corregir requiere una nueva versión. Revocar conserva la versión y su motivo. `/vehicle-verifications/public/:publicToken` y `/verify-certificate/:token` son de validación pública limitada: muestran taller, fecha, vehículo con placa parcialmente ocultada, checklist y estado, pero no propietario, VIN, notas privadas ni archivos. El propietario actual puede desactivar el enlace con `POST /vehicle-verifications/owner/:id/revoke-public-access`; esto no revoca la constancia, borra el PDF ni la elimina del historial. El acceso privado al PDF requiere ser miembro del taller con grant al vehículo o propietario actual.
+
+La constancia se denomina “Constancia de verificación de información y evidencias vehiculares”. No representa certificación oficial, peritaje, garantía mecánica, ausencia de fallas, verificación legal ni confirmación de que ocurrió un servicio. Las lecturas OBD2 se presentan separadas de mantenimientos y mantienen su marca de simulación. La firma deriva una clave de dominio con `JWT_REFRESH_SECRET` en el servidor; su rotación requiere conservar el secreto histórico o migrar la validación de versiones antiguas a un llavero versionado. Ninguna clave se entrega al cliente.
+
 ## Sobre de respuesta y seguridad
 
 Catalog endpoint details, permissions, JSON examples, validation limits and errors are maintained in [CATALOG_API_CONTRACT.md](CATALOG_API_CONTRACT.md). Swagger UI is at `/docs`; OpenAPI JSON is at `/docs.json` and includes public, admin and registered-vehicle catalog routes.
