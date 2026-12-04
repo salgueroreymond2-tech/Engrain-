@@ -1,4 +1,4 @@
-import type { DiagnosticScanStatus, DiagnosticTroubleCodeSeverity, DiagnosticTroubleCodeStatus } from "@prisma/client";
+import type { DiagnosticScanStatus, DiagnosticTroubleCodeSeverity, DiagnosticTroubleCodeStatus } from "../../generated/prisma/client";
 
 export type ObdJsonValue = null | boolean | number | string | ObdJsonValue[] | { [key: string]: ObdJsonValue };
 
@@ -35,7 +35,7 @@ export type ObdDiagnosticReading = {
 };
 
 export type ObdReadRequest = {
-  vehicleVin: string;
+  vehicleVin?: string;
   scenario?: string;
 };
 

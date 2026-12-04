@@ -24,5 +24,11 @@ describe("provider credential vault", () => {
 
     expect(serialized).not.toContain("partner-secret");
     expect(decryptProviderSecret(serialized)).toBe("partner-secret");
+    expect(encryptProviderSecret("partner-secret")).not.toBe(serialized);
+    const [version, iv, tag, ciphertext] = serialized.split(".");
+    const badTag = Buffer.from(tag, "base64url");
+    badTag[0] ^= 1;
+    expect(() => decryptProviderSecret([version, iv, badTag.toString("base64url"), ciphertext].join("."))).toThrow(AppError);
+    expect(() => decryptProviderSecret([version, "YQ", tag, ciphertext].join("."))).toThrow(AppError);
   });
 });

@@ -38,6 +38,17 @@ describe('diagnosticService', () => {
     expect(scan.recordSource).toBe('SIMULATED');
   });
 
+  it('saves an idempotent simulated reading locally without calling the backend', async () => {
+    setExplicitDemoMode(true);
+    const first = await diagnosticService.saveSimulation('veh-001', 'misfire', 'demo-request-1');
+    const retry = await diagnosticService.saveSimulation('veh-001', 'misfire', 'demo-request-1');
+    expect(first).toMatchObject({ isSimulated: true, physicalConnectionVerified: false, recordSource: 'SIMULATED' });
+    expect(retry.id).toBe(first.id);
+    expect((await diagnosticService.getDiagnostics('veh-001')).filter((scan) => scan.id === first.id)).toHaveLength(1);
+    await expect(diagnosticService.saveSimulation('veh-001', 'cooling', 'demo-request-1')).rejects.toThrow('otro escenario');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('refuses a list request without a vehicle id', async () => {
     await expect(diagnosticService.getDiagnostics('')).rejects.toThrow('Selecciona un vehículo');
     expect(fetch).not.toHaveBeenCalled();

@@ -3,32 +3,26 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   CheckCircle2,
-  Clock,
   ShieldCheck,
   Lock,
   Info,
-  ChevronRight,
   Upload,
-  Search,
   FileCheck,
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
-import { Textarea } from '../../components/ui/Textarea';
 import { Select } from '../../components/ui/Select';
 import { Modal } from '../../components/ui/Modal';
 import { workOrderService } from '../../services/workOrderService';
 import { vehicleService } from '../../services/vehicleService';
-import { maintenanceService } from '../../services/maintenanceService';
 import { evidenceService } from '../../services/evidenceService';
 import { WorkOrder, WorkOrderStatus, WorkOrderItem } from '../../types/workshop';
 import { Vehicle } from '../../types/vehicle';
-import { PageLoading } from '../../components/ui/Loading';
 import { useToast } from '../../hooks/useToast';
-import { MOCK_WORKSHOP_MEMBERS } from '../../services/mockAdapters';
+import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { CreateWorkOrderDialog, WorkOrderList } from '../../modules/work-orders';
 
 const STEPS = [
   { id: 1, name: 'Recepción' },
@@ -47,8 +41,6 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   // Detail Modal & Step Workflow states
   const [activeOrder, setActiveOrder] = useState<WorkOrder | null>(null);
@@ -59,20 +51,30 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
   const [newVehicleId, setNewVehicleId] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
-  const [newMileage, setNewMileage] = useState(45000);
-  const [newTechnician, setNewTechnician] = useState('mem-001');
+  const [newMileage, setNewMileage] = useState('');
+  const [completionMileage, setCompletionMileage] = useState('');
 
   // Evidence upload simulator states
-  const [evidenceCategory, setEvidenceCategory] = useState<'BEFORE' | 'AFTER' | 'INVOICE' | 'DOCUMENT'>('BEFORE');
+  const [evidenceCategory, setEvidenceCategory] = useState<'BEFORE' | 'DURING' | 'AFTER' | 'COMPONENT' | 'PART' | 'FINDING' | 'OTHER'>('BEFORE');
+  const [evidenceWorkOrderItemId, setEvidenceWorkOrderItemId] = useState('');
   const [evidenceNotes, setEvidenceNotes] = useState('');
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string | null>(null);
   const [isUploadingEvidence, setIsUploadingEvidence] = useState(false);
 
   // New Item / Budget procedure states
   const [newItemDesc, setNewItemDesc] = useState('');
+  const [newItemPartNumber, setNewItemPartNumber] = useState('');
   const [newItemType, setNewItemType] = useState<'PROCEDURE' | 'PART' | 'DIAGNOSTIC' | 'SUPPLY'>('PROCEDURE');
   const [newItemQty, setNewItemQty] = useState(1);
   const [newItemPrice, setNewItemPrice] = useState(500);
+
+  useEffect(() => {
+    if (!evidenceFile || !evidenceFile.type.startsWith('image/')) { setEvidencePreviewUrl(null); return; }
+    const previewUrl = URL.createObjectURL(evidenceFile);
+    setEvidencePreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [evidenceFile]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -102,9 +104,23 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
     loadData();
   }, [searchParams]);
 
-  const handleOpenDetail = (order: WorkOrder) => {
-    setActiveOrder(order);
-    setCurrentStep(order.workflowStep || 1);
+  const handleOpenDetail = async (order: WorkOrder) => {
+    try {
+      const fresh = await workOrderService.getWorkOrderById(order.id);
+      const evidences = await Promise.all((fresh.evidences || []).map(async (evidence) => {
+        if (!evidence.mimeType.startsWith('image/')) return evidence;
+        try {
+          const link = await evidenceService.getPrivateLink(evidence.id);
+          return { ...evidence, previewUrl: link.url };
+        } catch { return evidence; }
+      }));
+      const hydrated = { ...fresh, evidences };
+      setActiveOrder(hydrated);
+      setOrders(orders.map((item) => item.id === hydrated.id ? hydrated : item));
+      setCurrentStep(order.workflowStep || 1);
+    } catch (err: any) {
+      toastError('No se pudo abrir la orden', err.message);
+    }
   };
 
   const handleCreateOrder = async (e: React.FormEvent) => {
@@ -115,14 +131,11 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
     }
 
     try {
-      const techMember = MOCK_WORKSHOP_MEMBERS.find((m) => m.id === newTechnician);
       const created = await workOrderService.createWorkOrder({
         vehicleId: newVehicleId,
         title: newTitle,
         description: newDescription,
-        receptionMileageKm: Number(newMileage),
-        technicianId: newTechnician,
-        technicianName: techMember?.name || 'Ing. Roberto Sánchez',
+        ...(newMileage !== '' ? { receptionMileageKm: Number(newMileage) } : {}),
         status: 'IN_PROGRESS',
         workflowStep: 1,
       });
@@ -145,6 +158,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       id: `item-${Date.now()}`,
       type: newItemType,
       description: newItemDesc,
+      ...(newItemPartNumber ? { partNumber: newItemPartNumber } : {}),
       quantity: newItemQty,
       unitPrice: newItemPrice,
       totalPrice: itemTotal,
@@ -171,6 +185,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       setActiveOrder(updated);
       setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
       setNewItemDesc('');
+      setNewItemPartNumber('');
       success('Procedimiento agregado', 'El presupuesto ha sido actualizado.');
     }
   };
@@ -178,6 +193,10 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
   // Step 4: Toggle client approval (Simulated / Contract demo)
   const handleToggleApproval = async (status: 'APPROVED' | 'REJECTED') => {
     if (!activeOrder) return;
+    if (!isExplicitDemoMode()) {
+      warning('Aprobación no disponible', 'La autorización digital del propietario todavía no está conectada en esta instalación.');
+      return;
+    }
     const updated = await workOrderService.updateWorkOrder(activeOrder.id, {
       budget: {
         ...(activeOrder.budget || { subtotal: 0, tax: 0, total: 0 }),
@@ -202,9 +221,12 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
   // Step 5: Toggle procedure completion in execution checklist
   const handleToggleProcedureCompletion = async (itemId: string) => {
     if (!activeOrder || !activeOrder.items) return;
-    const updatedItems = activeOrder.items.map((it) =>
-      it.id === itemId ? { ...it, completed: !it.completed } : it
-    );
+    const updatedItems = activeOrder.items.map((it) => {
+      if (it.id !== itemId) return it;
+      const completed = !it.completed;
+      const status: NonNullable<WorkOrderItem['status']> = it.type === 'PART' || it.type === 'SUPPLY' ? (completed ? 'USED' : 'REQUESTED') : (completed ? 'COMPLETED' : 'PENDING');
+      return { ...it, completed, status };
+    });
     const updated = await workOrderService.updateWorkOrder(activeOrder.id, {
       items: updatedItems,
     });
@@ -212,6 +234,16 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       setActiveOrder(updated);
       setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
     }
+  };
+
+  const handleSetWorkItemStatus = async (itemId: string, status: NonNullable<WorkOrderItem['status']>) => {
+    if (!activeOrder?.items) return;
+    const updatedItems = activeOrder.items.map((item) => item.id === itemId ? { ...item, status, completed: status === 'COMPLETED' || status === 'USED' } : item);
+    try {
+      const updated = await workOrderService.updateWorkOrder(activeOrder.id, { items: updatedItems });
+      setActiveOrder(updated);
+      setOrders(orders.map((order) => order.id === updated.id ? updated : order));
+    } catch (err: any) { toastError('No se pudo actualizar la actividad', err.message); }
   };
 
   // Step 6: Evidence upload handling
@@ -230,29 +262,22 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
 
     setIsUploadingEvidence(true);
     try {
-      const registered = await evidenceService.registerEvidence({
-        workOrderId: activeOrder.id,
-        type: evidenceFile.type.includes('pdf') ? 'PDF' : 'IMAGE',
-        category: evidenceCategory,
-        fileName: evidenceFile.name,
-        mimeType: evidenceFile.type,
-        sizeBytes: evidenceFile.size,
-        previewUrl: URL.createObjectURL(evidenceFile),
-        notes: evidenceNotes,
-      });
-
-      const updatedEvidences = [...(activeOrder.evidences || []), registered];
-      const updated = await workOrderService.updateWorkOrder(activeOrder.id, {
-        evidences: updatedEvidences,
-      });
-
-      if (updated) {
-        setActiveOrder(updated);
-        setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
+      await evidenceService.uploadWorkOrderEvidence(activeOrder.id, evidenceFile, { category: evidenceCategory, description: evidenceNotes, workOrderItemId: evidenceWorkOrderItemId || undefined });
+      const fresh = await workOrderService.getWorkOrderById(activeOrder.id);
+      const evidences = await Promise.all((fresh.evidences || []).map(async (evidence) => {
+        if (!evidence.mimeType.startsWith('image/')) return evidence;
+        try {
+          const link = await evidenceService.getPrivateLink(evidence.id);
+          return { ...evidence, previewUrl: link.url };
+        } catch { return evidence; }
+      }));
+      const updated = { ...fresh, evidences };
+      setActiveOrder(updated);
+      setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
         setEvidenceFile(null);
         setEvidenceNotes('');
+        setEvidenceWorkOrderItemId('');
         success('Evidencia registrada', 'El archivo se integró a la bitácora técnica de la orden.');
-      }
     } catch (err: any) {
       toastError('Error al subir evidencia', err.message);
     } finally {
@@ -266,25 +291,11 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
     try {
       const updated = await workOrderService.updateWorkOrder(activeOrder.id, {
         status: 'COMPLETED',
-        workflowStep: 7,
-        closedAt: new Date().toISOString(),
+        ...(completionMileage !== '' ? { completionMileageKm: Number(completionMileage) } : {}),
       });
-
-      // Create permanent certified maintenance in history
-      await maintenanceService.createMaintenance({
-        vehicleId: activeOrder.vehicleId,
-        status: 'COMPLETED',
-        title: activeOrder.title,
-        description: `${activeOrder.description || ''} • Intervención técnica finalizada en Precision Motors.`,
-        completedAt: new Date().toISOString(),
-        mileageKm: activeOrder.receptionMileageKm || 46200,
-      });
-
-      if (updated) {
-        setActiveOrder(updated);
-        setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
-        success('Orden Finalizada y Sellada', 'El mantenimiento fue incorporado con éxito al historial digital.');
-      }
+      setActiveOrder(updated);
+      setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
+      success('Orden finalizada', updated.maintenanceRecords?.length ? 'La orden y su mantenimiento quedaron registrados en el historial.' : 'La orden fue finalizada.');
     } catch (err: any) {
       toastError('Error al finalizar orden', err.message);
     }
@@ -297,15 +308,6 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
     DRAFT: <Badge variant="outline" size="sm">BORRADOR</Badge>,
     CANCELLED: <Badge variant="danger" size="sm">CANCELADA</Badge>,
   };
-
-  const filteredOrders = orders.filter((o) => {
-    const matchesSearch =
-      o.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      o.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      o.description?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || o.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
 
   return (
     <div className="space-y-6">
@@ -324,176 +326,25 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
         }
       />
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-4 justify-between">
-        <div className="w-full sm:w-80">
-          <Input
-            aria-label="Buscar órdenes de trabajo"
-            placeholder="Buscar por ID, servicio o síntoma..."
-            leftIcon={<Search className="w-4 h-4" />}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+      <WorkOrderList orders={orders} vehicles={vehicles} isLoading={isLoading} onSelectOrder={handleOpenDetail} />
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1">
-          {['ALL', 'IN_PROGRESS', 'SCHEDULED', 'COMPLETED', 'DRAFT'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              aria-pressed={statusFilter === st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                statusFilter === st
-                  ? 'bg-brand text-white shadow-sm'
-                  : 'bg-graphite-800 text-graphite-400 hover:text-platinum hover:bg-graphite-700'
-              }`}
-            >
-              {st === 'ALL' && 'Todas las Órdenes'}
-              {st === 'IN_PROGRESS' && 'En Curso'}
-              {st === 'SCHEDULED' && 'Programadas'}
-              {st === 'COMPLETED' && 'Completadas'}
-              {st === 'DRAFT' && 'Borrador'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {isLoading ? (
-        <PageLoading message="Cargando órdenes de trabajo..." />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
-          {filteredOrders.map((wo) => {
-            const veh = vehicles.find((v) => v.id === wo.vehicleId);
-            return (
-              <Card
-                key={wo.id}
-                className="min-w-0 hover:border-brand/40 transition-all cursor-pointer flex flex-col justify-between focus-within:ring-2 focus-within:ring-brand"
-                onClick={() => handleOpenDetail(wo)}
-                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleOpenDetail(wo); } }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Gestionar orden ${wo.id}: ${wo.title}`}
-              >
-                <div>
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-brand">{wo.id}</span>
-                      <span className="text-graphite-500">•</span>
-                      <CardTitle className="min-w-0 line-clamp-2 text-sm text-white break-words">{wo.title}</CardTitle>
-                    </div>
-                    {statusBadges[wo.status]}
-                  </CardHeader>
-                  <CardContent className="space-y-3 pt-1">
-                    {veh && (
-                      <div className="flex items-center justify-between text-xs text-graphite-300">
-                        <span>Vehículo:</span>
-                        <span className="min-w-0 text-right font-semibold text-platinum break-words">
-                          {veh.year} {veh.make} {veh.model} ({veh.plate})
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between text-xs text-graphite-400">
-                      <span>Mecánico:</span>
-                      <span className="text-graphite-300">{wo.technicianName || 'Sin asignar'}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-graphite-400">
-                      <span>Presupuesto:</span>
-                      <span className="font-mono font-bold text-platinum">
-                        ${wo.budget?.total.toLocaleString() || '0'} MXN
-                      </span>
-                    </div>
-                    {wo.description && (
-                      <p className="text-xs text-graphite-400 line-clamp-2 pt-1 border-t border-graphite-700/40">
-                        {wo.description}
-                      </p>
-                    )}
-                  </CardContent>
-                </div>
-
-                <div className="p-4 pt-2 border-t border-graphite-700/50 flex items-center justify-between text-xs text-graphite-400">
-                  <span className="flex items-center gap-1 font-mono">
-                    <Clock className="w-3.5 h-3.5" />
-                    Paso {wo.workflowStep || 1}/7
-                  </span>
-                  <span className="text-brand font-semibold flex items-center gap-0.5 whitespace-nowrap">
-                    Gestionar flujo <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* CREATE WORK ORDER MODAL */}
-      <Modal
+      <CreateWorkOrderDialog
         isOpen={isCreateModalOpen}
+        vehicles={vehicles}
+        technicians={[]}
+        vehicleId={newVehicleId}
+        title={newTitle}
+        description={newDescription}
+        mileage={newMileage}
+        technicianId=""
+        onVehicleChange={setNewVehicleId}
+        onTitleChange={setNewTitle}
+        onDescriptionChange={setNewDescription}
+        onMileageChange={setNewMileage}
+        onTechnicianChange={() => undefined}
         onClose={() => setIsCreateModalOpen(false)}
-        title="Aperturar Orden de Trabajo"
-        description="Ingresa los datos iniciales para asignar una bahía de trabajo y técnico responsable."
-        size="lg"
-      >
-        <form onSubmit={handleCreateOrder} className="space-y-4">
-          <Select
-            label="Vehículo en Bahía"
-            value={newVehicleId}
-            onChange={(e) => setNewVehicleId(e.target.value)}
-            placeholder="Selecciona el vehículo..."
-            options={vehicles.map((v) => ({
-              value: v.id,
-              label: `${v.plate} — ${v.year} ${v.make} ${v.model} (${v.mileageKm.toLocaleString()} km)`,
-            }))}
-          />
-
-          <Input
-            label="Título de la Orden de Trabajo"
-            placeholder="Ej. Servicio de Afinación Mayor y Balatas Cerámicas"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Kilometraje Actual (km)"
-              type="number"
-              value={newMileage}
-              onChange={(e) => setNewMileage(Number(e.target.value))}
-            />
-            <Select
-              label="Técnico Responsable Asignado"
-              value={newTechnician}
-              onChange={(e) => setNewTechnician(e.target.value)}
-              options={MOCK_WORKSHOP_MEMBERS.map((m) => ({
-                value: m.id,
-                label: `${m.name} (${m.role})`,
-              }))}
-            />
-          </div>
-
-          <Textarea
-            label="Descripción del Trabajo y Síntomas Reportados"
-            placeholder="Indicios del cliente, ruidos o revisiones solicitadas..."
-            value={newDescription}
-            onChange={(e) => setNewDescription(e.target.value)}
-            rows={3}
-          />
-
-          <div className="pt-3 border-t border-graphite-700/60 flex items-center justify-end gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsCreateModalOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              Crear Orden
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCreateOrder}
+      />
 
       {/* DETAILED WORK ORDER FLOW MODAL (7 STEPS) */}
       {activeOrder && (
@@ -507,7 +358,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
             <div className="flex items-center justify-between w-full text-xs">
               <div className="flex items-center gap-2">
                 {activeOrder.status === 'COMPLETED' ? (
-                  <Badge variant="success" size="sm" dot>ORDEN FINALIZADA Y SELLADA</Badge>
+                  <Badge variant="success" size="sm" dot>ORDEN FINALIZADA</Badge>
                 ) : (
                   <Badge variant="warning" size="sm" dot>ORDEN ACTIVA EN BAHÍA</Badge>
                 )}
@@ -543,7 +394,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       onClick={handleFinalizeWorkOrder}
                       leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
                     >
-                      Finalizar y Sellar Orden
+                      Finalizar orden
                     </Button>
                   )
                 )}
@@ -584,13 +435,13 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                   <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
                     <span className="text-graphite-400 block">Kilometraje al Recibir:</span>
                     <span className="font-mono font-bold text-base text-platinum">
-                      {activeOrder.receptionMileageKm?.toLocaleString() || 46200} km
+                      {activeOrder.receptionMileageKm !== undefined ? `${activeOrder.receptionMileageKm.toLocaleString()} km` : 'No registrado'}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60">
                     <span className="text-graphite-400 block">Técnico Asignado:</span>
                     <span className="font-bold text-sm text-platinum">
-                      {activeOrder.technicianName || 'Ing. Roberto Sánchez'}
+                      {activeOrder.assignedMechanicName || (isExplicitDemoMode() ? activeOrder.technicianName : undefined) || 'No asignado'}
                     </span>
                   </div>
                 </div>
@@ -627,7 +478,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                     </div>
                   ) : (
                     <p className="text-xs text-trust flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4" /> Línea CAN Bus limpia.
+                      <Info className="w-4 h-4" /> No hay una lectura de diagnóstico asociada a esta orden.
                     </p>
                   )}
                   <div className="pt-2 border-t border-graphite-700/60">
@@ -676,7 +527,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                 </div>
 
                 {/* Financial Summary */}
-                <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60 flex justify-end">
+                {activeOrder.budget ? <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60 flex justify-end">
                   <div className="w-64 space-y-1 text-xs">
                     <div className="flex justify-between text-graphite-400">
                       <span>Subtotal:</span>
@@ -691,7 +542,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       <span className="font-mono text-brand">${activeOrder.budget?.total.toLocaleString() || 0} MXN</span>
                     </div>
                   </div>
-                </div>
+                </div> : <p className="text-xs text-graphite-400">No hay un presupuesto persistido para esta orden.</p>}
 
                 {/* Add procedure form */}
                 {activeOrder.status !== 'COMPLETED' && (
@@ -735,6 +586,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         </Button>
                       </div>
                     </div>
+                    {(newItemType === 'PART' || newItemType === 'SUPPLY') && <Input label="Número de pieza (opcional)" value={newItemPartNumber} onChange={(event) => setNewItemPartNumber(event.target.value)} className="text-xs" />}
                   </div>
                 )}
               </div>
@@ -760,14 +612,12 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       }
                       size="sm"
                     >
-                      {activeOrder.budget?.status || 'PENDIENTE DE APROBACIÓN'}
+                      {activeOrder.budget?.status || 'SIN PRESUPUESTO'}
                     </Badge>
                   </div>
 
                   <p className="text-xs text-graphite-400 leading-relaxed">
-                    Total a pagar:{' '}
-                    <strong className="text-brand font-mono">${activeOrder.budget?.total.toLocaleString() || 0} MXN</strong>
-                    . El propietario recibe el desglose en su app Engrain Owner antes de autorizar la apertura de refacciones.
+                    {activeOrder.budget ? <>Total informativo: <strong className="text-brand font-mono">${activeOrder.budget.total.toLocaleString()} MXN</strong>.</> : 'No hay total de presupuesto registrado. La aprobación digital del propietario no está disponible en esta instalación.'}
                   </p>
 
                   <div className="p-3 rounded-lg bg-carbon border border-graphite-700/50 text-[11px] text-graphite-400">
@@ -781,6 +631,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         size="sm"
                         variant="success"
                         onClick={() => handleToggleApproval('APPROVED')}
+                        disabled={!isExplicitDemoMode()}
                       >
                         Registrar Aprobación de Cliente
                       </Button>
@@ -788,6 +639,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         size="sm"
                         variant="danger"
                         onClick={() => handleToggleApproval('REJECTED')}
+                        disabled={!isExplicitDemoMode()}
                       >
                         Marcar como Rechazado
                       </Button>
@@ -834,8 +686,11 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         </div>
                       </div>
                       <Badge variant={it.completed ? 'success' : 'outline'} size="sm">
-                        {it.completed ? 'COMPLETADO' : 'PENDIENTE'}
+                        {it.status || (it.completed ? 'COMPLETED' : it.type === 'PART' || it.type === 'SUPPLY' ? 'REQUESTED' : 'PENDING')}
                       </Badge>
+                      <select aria-label={`Estado de ${it.description}`} value={it.status || (it.completed ? (it.type === 'PART' || it.type === 'SUPPLY' ? 'USED' : 'COMPLETED') : (it.type === 'PART' || it.type === 'SUPPLY' ? 'REQUESTED' : 'PENDING'))} onClick={(event) => event.stopPropagation()} onChange={(event) => handleSetWorkItemStatus(it.id, event.target.value as NonNullable<WorkOrderItem['status']>)} className="rounded border border-graphite-600 bg-carbon px-2 py-1 text-[10px] text-platinum">
+                        {(it.type === 'PART' || it.type === 'SUPPLY' ? ['REQUESTED', 'RESERVED', 'USED', 'RETURNED'] : ['PENDING', 'COMPLETED', 'CANCELLED']).map((status) => <option key={status} value={status}>{status}</option>)}
+                      </select>
                     </div>
                   ))}
                 </div>
@@ -851,7 +706,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
 
                 <div className="p-3 rounded-xl bg-carbon-900 border border-brand/30 text-xs text-graphite-300">
                   <Info className="w-3.5 h-3.5 text-brand inline mr-1" />
-                  <strong>Certificación Inmutable:</strong> Las fotos antes/después y facturas respaldan el pasaporte vehicular. No se guardan documentos en servidores públicos sin cifrado.
+                  Los archivos se guardan de forma privada y sólo se muestran con acceso vigente. El hash acredita que el archivo no cambió desde su carga, no demuestra por sí solo que el trabajo se realizó.
                 </div>
 
                 {/* Evidence Gallery */}
@@ -877,6 +732,8 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       )}
                       <p className="text-xs font-semibold text-platinum truncate">{evi.fileName}</p>
                       {evi.notes && <p className="text-[11px] text-graphite-400 line-clamp-1">{evi.notes}</p>}
+                      <p className="text-[10px] text-graphite-400">Subida {new Date(evi.createdAt).toLocaleString()} · {evi.uploadedBy?.name || evi.uploadedByUserId || 'Responsable no disponible'}</p>
+                      {evi.workOrderLineItemId && <p className="text-[10px] text-graphite-400">Actividad: {activeOrder.items?.find((item) => item.id === evi.workOrderLineItemId)?.description || 'Actividad vinculada'}</p>}
                     </div>
                   ))}
                 </div>
@@ -893,8 +750,11 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         options={[
                           { value: 'BEFORE', label: 'Fotografía Antes' },
                           { value: 'AFTER', label: 'Fotografía Después' },
-                          { value: 'INVOICE', label: 'Factura / Nota Fiscal' },
-                          { value: 'DOCUMENT', label: 'Reporte Técnico PDF' },
+                          { value: 'DURING', label: 'Fotografía durante el trabajo' },
+                          { value: 'COMPONENT', label: 'Componente' },
+                          { value: 'PART', label: 'Pieza' },
+                          { value: 'FINDING', label: 'Hallazgo adicional' },
+                          { value: 'OTHER', label: 'Otro documento' },
                         ]}
                       />
                       <div className="sm:col-span-2">
@@ -907,13 +767,12 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       </div>
                     </div>
 
+                    {!!activeOrder.items?.length && <Select label="Asociar a actividad (opcional)" value={evidenceWorkOrderItemId} onChange={(event) => setEvidenceWorkOrderItemId(event.target.value)} options={[{ value: '', label: 'Evidencia general de la orden' }, ...activeOrder.items.map((item) => ({ value: item.id, label: item.description }))]} />}
+
+                    {evidenceFile && <div className="flex items-center gap-3 rounded-lg border border-graphite-700 p-2">{evidencePreviewUrl && <img src={evidencePreviewUrl} alt="Vista previa local de evidencia" className="h-20 w-28 rounded object-cover" />}<span className="text-xs text-graphite-300">{evidencePreviewUrl ? 'Vista previa local.' : evidenceFile.name} El archivo se guarda únicamente cuando lo registras.</span><Button type="button" size="sm" variant="ghost" onClick={() => setEvidenceFile(null)}>Quitar archivo</Button></div>}
+
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,application/pdf"
-                        onChange={(e) => e.target.files?.[0] && setEvidenceFile(e.target.files[0])}
-                        className="text-xs text-graphite-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-graphite-700 file:text-platinum hover:file:bg-graphite-600"
-                      />
+                      <div className="flex flex-wrap items-center gap-3"><label className="text-xs text-graphite-300">Elegir fotografía o PDF<input type="file" accept="image/*,application/pdf" onChange={(e) => e.target.files?.[0] && setEvidenceFile(e.target.files[0])} className="mt-1 block max-w-56 text-xs" /></label><label className="text-xs text-graphite-300">Tomar foto<input type="file" accept="image/*" capture="environment" onChange={(e) => e.target.files?.[0] && setEvidenceFile(e.target.files[0])} className="mt-1 block max-w-56 text-xs" /></label></div>
                       <Button
                         type="submit"
                         size="sm"
@@ -921,7 +780,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                         isLoading={isUploadingEvidence}
                         leftIcon={<Upload className="w-3.5 h-3.5" />}
                       >
-                        Registrar Evidencia
+                        Agregar evidencia
                       </Button>
                     </div>
                   </form>
@@ -947,43 +806,47 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div>
-                      <span className="text-graphite-400 block">Técnico Acreditado:</span>
-                      <span className="font-semibold text-platinum">{activeOrder.technicianName}</span>
+                      <span className="text-graphite-400 block">Responsable registrado:</span>
+                    <span className="font-semibold text-platinum">{activeOrder.assignedMechanicName || activeOrder.closedByName || (isExplicitDemoMode() ? activeOrder.technicianName : undefined) || 'No identificado'}</span>
                     </div>
                     <div>
                       <span className="text-graphite-400 block">Kilometraje Final:</span>
                       <span className="font-mono font-semibold text-platinum">
-                        {activeOrder.receptionMileageKm?.toLocaleString()} km
+                          {activeOrder.completionMileageKm?.toLocaleString() || 'No registrado'} km
                       </span>
                     </div>
                     <div>
                       <span className="text-graphite-400 block">Evidencias Adjuntas:</span>
-                      <span className="font-semibold text-trust">{activeOrder.evidences?.length || 0} certificadas</span>
+                      <span className="font-semibold text-trust">{activeOrder.evidences?.length || 0} guardadas</span>
                     </div>
                     <div>
                       <span className="text-graphite-400 block">Importe Facturado:</span>
-                      <span className="font-mono font-bold text-brand">${activeOrder.budget?.total.toLocaleString() || 0} MXN</span>
+                      <span className="font-mono font-bold text-brand">{activeOrder.budget ? `$${activeOrder.budget.total.toLocaleString()} MXN` : 'No registrado'}</span>
                     </div>
                   </div>
+
+                  {!!activeOrder.items?.length && <div className="space-y-1 border-t border-graphite-700/60 pt-3"><p className="font-semibold text-graphite-300">Servicios y piezas de la orden</p>{activeOrder.items.map((item) => <p key={item.id} className="flex justify-between gap-3 text-graphite-300"><span>{item.description} {item.partNumber ? `(${item.partNumber})` : ''}</span><span>{item.status || (item.completed ? 'COMPLETED' : item.type === 'PART' || item.type === 'SUPPLY' ? 'REQUESTED' : 'PENDING')}</span></p>)}</div>}
+                  {!activeOrder.evidences?.length && <p className="text-xs text-warning">No se adjuntó evidencia fotográfica a esta orden.</p>}
 
                   {activeOrder.status === 'COMPLETED' ? (
                     <div className="p-3.5 rounded-xl bg-trust/10 border border-trust/40 flex items-center gap-3 text-trust">
                       <ShieldCheck className="w-6 h-6 shrink-0" />
                       <div>
-                        <p className="font-bold">Mantenimiento Sellado e Incorporado</p>
+                        <p className="font-bold">Trabajo registrado en el historial</p>
                         <p className="text-[11px] text-graphite-300">
-                          Este evento técnico ya forma parte permanente del Pasaporte Digital del vehículo y cuenta con respaldo contra manipulación.
+                          La orden y el mantenimiento asociado se guardaron juntos. El hash verifica la integridad de datos, no certifica la reparación.
                         </p>
                       </div>
                     </div>
                   ) : (
                     <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 flex items-center justify-between gap-3">
                       <div>
-                        <p className="font-bold text-platinum">Listo para Finalizar</p>
+                        <p className="font-bold text-platinum">Revisa el trabajo completado antes de cerrar</p>
                         <p className="text-[11px] text-graphite-400">
-                          Al presionar finalizar, la orden se marcará como COMPLETADA y se transmitirá al historial del automóvil.
+                          Se requiere una actividad completada o una pieza marcada como usada. El cierre guarda el mantenimiento en el historial.
                         </p>
                       </div>
+                      <Input label="Kilometraje final (opcional)" type="number" min={0} value={completionMileage} onChange={(event) => setCompletionMileage(event.target.value)} />
                       <Button
                         size="sm"
                         variant="success"

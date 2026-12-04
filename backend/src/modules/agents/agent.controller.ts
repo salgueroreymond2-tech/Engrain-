@@ -3,9 +3,24 @@ import type { RequestHandler } from "express";
 import { AppError } from "../../shared/errors/app-error";
 import { asyncHandler } from "../../shared/utils/async-handler";
 import { agentOrchestratorService } from "./agent-orchestrator.service";
+import { plannedAgentsFor } from "./agent.roadmap";
+import { workflowCatalog } from "./workflow.catalog";
+import { executeAgent } from "./agent.execution";
+import { agentExecutionParamsSchema, agentExecutionSchema } from "./agent.schemas";
 
 export const listAgents: RequestHandler = asyncHandler(async (_request, response) => {
-  response.status(200).json({ success: true, data: { agents: agentOrchestratorService.listAgents(response.locals.auth!) } });
+  response.status(200).json({ success: true, data: { agents: agentOrchestratorService.listAgents(response.locals.auth!), plannedAgents: plannedAgentsFor(response.locals.auth!.role) } });
+});
+
+export const listWorkflows: RequestHandler = asyncHandler(async (_request, response) => {
+  response.status(200).json({ success: true, data: { workflows: workflowCatalog } });
+});
+
+export const executeRegisteredAgent: RequestHandler = asyncHandler(async (request, response) => {
+  const { id } = agentExecutionParamsSchema.parse(request.params);
+  const input = agentExecutionSchema.parse(request.body);
+  const result = await executeAgent(id, input, response.locals.auth!, response.locals.requestId as string | undefined);
+  response.status(200).json({ success: true, data: result });
 });
 
 export const chatWithAgent: RequestHandler = asyncHandler(async (request, response) => {

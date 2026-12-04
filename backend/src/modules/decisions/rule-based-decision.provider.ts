@@ -1,4 +1,4 @@
-import type { DecisionCategory, DecisionDepartment, DecisionPriority } from "@prisma/client";
+import type { DecisionCategory, DecisionDepartment, DecisionPriority } from "../../generated/prisma/client";
 
 import type { DecisionContext, DecisionProvider, DecisionProviderResult } from "./decision.types";
 

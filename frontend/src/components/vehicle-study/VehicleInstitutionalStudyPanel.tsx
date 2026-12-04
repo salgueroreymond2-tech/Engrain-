@@ -108,7 +108,7 @@ export const VehicleInstitutionalStudyPanel: React.FC<Props> = ({ vehicleId, pla
 
         <div className="flex flex-col gap-3 rounded-xl border border-info/20 bg-info/5 p-3 text-xs text-graphite-300 sm:flex-row sm:items-start">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" />
-          <p>Engrain no automatiza consultas institucionales por placa. Un estado pendiente o sin datos no significa que el vehículo esté libre de multas, pagos pendientes o defectos. Usa el portal oficial y conserva el comprobante para documentarlo.</p>
+          <p>Engrain no consulta directamente estas instituciones por placa. Un estado pendiente o sin datos no significa que el vehículo esté libre de multas, pagos pendientes o defectos. Usa el portal oficial y conserva el comprobante para documentarlo.</p>
         </div>
 
         {isDemo ? (

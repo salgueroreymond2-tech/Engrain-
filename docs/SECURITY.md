@@ -1,5 +1,11 @@
 # Seguridad
 
+## Preparación de release
+
+`GET /health` y `/api/v1/health` comprueban el proceso; `/api/v1/health/ready` verifica una consulta mínima de base sin publicar errores. Las consultas de readiness concurrentes se agrupan y se cachean brevemente. No equivalen a monitoreo continuo ni comprueban Storage o proveedores externos. Las solicitudes de login y pasaportes utilizan límites en memoria; no son adecuados para múltiples réplicas sin un mecanismo coordinado. `TRUST_PROXY_HOPS` es cero por defecto y debe configurarse únicamente tras comprobar la cadena real de proxies y que no exista acceso directo que permita falsificar IP.
+
+La cuenta pública se crea como propietario; la selección de taller y la recuperación de contraseña se muestran como no disponibles mientras no haya procesos verificados. Un build web de release requiere `VITE_API_BASE_URL` HTTPS sin credenciales; no implica que la API haya sido desplegada o probada. Consultar los bloqueos en `PRODUCTION_AUDIT.md`.
+
 ## Engrain Trust Center
 
 - `AIModelRegistry`, `AIDecisionLog`, `AIHumanReview`, riesgos, inventario y políticas viven en PostgreSQL/Supabase; no se agrega una base de datos de IA adicional.
@@ -21,14 +27,14 @@
 - Toda ingesta y recuperación RAG verifica JWT y, antes de leer contexto, alcance de plataforma, membresía organizacional o acceso vigente al vehículo.
 - Los documentos se consideran datos no confiables como instrucciones. Se detectan y excluyen de contexto intentos de sobrescribir instrucciones, revelar secretos, personificar roles o ejecutar herramientas; el sistema conserva el conteo filtrado, no ejecuta el contenido.
 - Las respuestas guardan citas y el log de consulta conserva hash de la pregunta, proveedor, conteos y latencia; no hay endpoint RAG que modifique historial técnico.
-- `DEEPSEEK_API_KEY` es exclusivamente servidor. DeepSeek recibe solamente extractos autorizados y filtrados; sin clave o ante error se utiliza `LOCAL_EVIDENCE`.
+- `DEEPSEEK_API_KEY` es exclusivamente servidor. Las consultas RAG de texto libre usan `LOCAL_EVIDENCE`: no se envían preguntas ni extractos a DeepSeek mientras no exista una minimización verificable.
 
 ## Engrain AI Agents
 
 - `POST /ai/chat` exige JWT, sesión activa y permiso vigente sobre el vehículo indicado; para el agente de taller exige rol admitido y membresía activa en una organización de tipo `WORKSHOP`.
 - Cada herramienta tiene un esquema de argumentos Zod, una allowlist asociada al agente y vuelve a comprobar permisos antes de leer. No recibe SQL, Prisma, tokens, grants, binarios ni claves de almacenamiento del modelo.
 - El vehículo se vincula desde el request autenticado, no desde un ID que el modelo pueda inventar. El taller sólo ve órdenes de sus organizaciones activas.
-- VIN, placa, correo y teléfono se minimizan antes de enviar pregunta y extractos al proveedor; no se envían nombres de propietario, sesión, identidad, archivos ni `storageKey`. El texto recuperado se trata como dato no confiable y una señal de inyección bloquea DeepSeek.
+- El chat de agentes procesa localmente preguntas y fuentes libres para evitar enviar datos personales no detectables por expresiones regulares. El resultado indica `LOCAL_EVIDENCE` y `AI_PRIVACY_GUARD` cuando DeepSeek está configurado.
 - El modelo sólo puede proponer llamadas a herramientas registradas. El backend valida nombre, JSON y argumentos, ejecuta lecturas acotadas y limita llamadas, tokens de salida, contexto y rate.
 - Las respuestas requieren claves de cita existentes en el resultado recuperado. Una cita desconocida o una conclusión absoluta sobre multas, gravámenes, reparaciones o estado mecánico se sustituye por una respuesta de evidencia insuficiente.
 - El stream no entrega texto de modelo hasta validar respuesta y fuentes. `AIMessage` guarda el texto del usuario minimizado y la salida final; auditoría guarda herramientas, referencias, uso de tokens, errores y revisión humana, nunca razonamiento interno.
@@ -36,7 +42,9 @@
 
 ## Vehicle Triage
 
-El triage exige JWT/sesión y verifica titularidad, grant de servicio, membresía y organización antes de guardar o consultar. Las herramientas de agentes revalidan permisos en ejecución. El reporte se guarda en Supabase; gobernanza registra hashes/metadatos, no texto crudo. Se minimiza texto antes de cualquier llamada externa; prompt injection y SIMULATED bloquean Jev. El modelo requiere ACTIVE en Trust Center además de credencial y bandera. Toda clasificación requiere revisión humana y nunca certifica mecánica o autoriza conducir.
+El triage exige JWT/sesión y verifica titularidad, grant de servicio, membresía y organización antes de guardar o consultar. El reporte se guarda en Supabase; gobernanza registra hashes/metadatos. Debido a que el reporte admite texto libre, la protección de privacidad bloquea temporalmente Jev real, aunque tenga credenciales y aprobación. En modo `auto` sólo usa reglas demo si están autorizadas; en modo `real` queda `UNAVAILABLE`. Toda evaluación requiere revisión humana.
+
+La verificación de consistencia puede utilizar DeepSeek con un conjunto estructurado limitado a fechas, kilometraje, cantidades y códigos de reglas. Clef recibe datos estructurados y códigos OBD válidos, sin descripciones ni extractos. El adaptador compatible de análisis histórico conserva un resultado local hasta revisar su contrato de minimización. Estas medidas limitan el contexto disponible y no demuestran el funcionamiento de servicios externos sin una prueba real.
 
 ## Controles incluidos
 

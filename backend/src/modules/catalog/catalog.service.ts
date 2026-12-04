@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -266,7 +266,7 @@ export const catalogService = {
         requiresHumanConfirmation: true
       };
     }).filter(match => match.matchScore > 20).sort((a, b) => b.matchScore - a.matchScore).slice(0, 10);
-    return { vehicleId: vehicle.id, vinMasked: `${vehicle.vin.slice(0, 3)}**********${vehicle.vin.slice(-4)}`, year: vehicle.year, matches, canRequestCatalogEntry: matches.length === 0 || matches.every(match => match.confidenceLabel === "LOW_CONFIDENCE") };
+    return { vehicleId: vehicle.id, vinMasked: vehicle.vin ? `${vehicle.vin.slice(0, 3)}**********${vehicle.vin.slice(-4)}` : null, year: vehicle.year, matches, canRequestCatalogEntry: matches.length === 0 || matches.every(match => match.confidenceLabel === "LOW_CONFIDENCE") };
   },
 
   async linkRegisteredVehicle(vehicleId: string, actor: Actor, rawInput: unknown, requestId?: string) {

@@ -14,9 +14,14 @@ export const createMileageLogSchema = z.object({
 
 const maintenanceFields = {
   title: z.string().trim().min(3).max(160),
+  category: z.enum(["OIL_CHANGE", "FILTER_CHANGE", "BRAKES", "BATTERY", "TIRES", "TRANSMISSION", "SUSPENSION", "COOLING", "GENERAL_INSPECTION", "MECHANICAL_REPAIR", "ELECTRICAL_REPAIR", "OTHER"]).optional(),
   description: z.string().trim().min(3).max(10_000).optional(),
   performedAt: z.coerce.date().optional(),
   mileageKm: z.coerce.number().int().min(0).max(5_000_000).optional(),
+  responsibleType: z.enum(["OWNER", "WORKSHOP_DECLARED", "MECHANIC_DECLARED", "UNSPECIFIED"]).optional(),
+  responsibleLabel: z.string().trim().max(160).optional(),
+  laborCostCents: z.number().int().min(0).max(100_000_000).optional(),
+  currency: z.enum(["CRC", "USD"]).optional(),
   workOrderId: z.string().cuid().optional(),
   workshopId: z.string().cuid().optional(),
   organizationId: z.string().cuid().optional(),
@@ -42,9 +47,14 @@ export const createMaintenanceSchema = z.object(maintenanceFields).superRefine((
 export const correctionSchema = z.object({
   correctionReason: z.string().trim().min(10).max(2_000),
   title: maintenanceFields.title.optional(),
-  description: maintenanceFields.description,
+  category: maintenanceFields.category,
+  description: z.string().trim().max(10_000).optional(),
   performedAt: maintenanceFields.performedAt,
   mileageKm: maintenanceFields.mileageKm,
+  responsibleType: maintenanceFields.responsibleType,
+  responsibleLabel: z.string().trim().max(160).optional(),
+  laborCostCents: maintenanceFields.laborCostCents.nullable().optional(),
+  currency: maintenanceFields.currency.nullable().optional(),
   recordSource: source.optional(),
   evidenceIds: z.array(z.string().cuid()).max(12).default([]),
   parts: z.array(z.object({

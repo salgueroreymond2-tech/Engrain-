@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DecisionRecord, DecisionSubjectType, UserRole } from "@prisma/client";
+import type { DecisionRecord, DecisionSubjectType, UserRole } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

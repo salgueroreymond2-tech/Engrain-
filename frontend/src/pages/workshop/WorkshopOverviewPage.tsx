@@ -36,12 +36,14 @@ import { Vehicle } from '../../types/vehicle';
 
 import { PageLoading } from '../../components/ui/Loading';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { MobileHome } from '../../components/mobile/MobileHome';
 
 export const WorkshopOverviewPage: React.FC = () => {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     const loadData = async () => {
@@ -54,6 +56,7 @@ export const WorkshopOverviewPage: React.FC = () => {
         setVehicles(veh);
       } catch (err) {
         console.error('Error loading workshop overview data', err);
+        setLoadError('No se pudieron consultar los datos del taller.');
       } finally {
         setIsLoading(false);
       }
@@ -64,6 +67,7 @@ export const WorkshopOverviewPage: React.FC = () => {
   if (isLoading) {
     return <PageLoading message="Cargando panel de control de taller..." />;
   }
+  if (loadError) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</p>;
 
   // Metrics calculations
   const activeOrders = orders.filter((o) => o.status === 'IN_PROGRESS');
@@ -106,7 +110,9 @@ export const WorkshopOverviewPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <>
+    <MobileHome type="workshop" vehicles={vehicles} orders={orders} />
+    <div className="hidden space-y-6 md:block">
       {isDemo && <div className="p-3 rounded-xl bg-graphite-800/80 border border-brand/30 flex items-center justify-between text-xs text-graphite-300">
         <div className="flex items-center gap-2">
           <Info className="w-4 h-4 text-brand shrink-0" />
@@ -363,5 +369,6 @@ export const WorkshopOverviewPage: React.FC = () => {
         </div>
       </div>
     </div>
+    </>
   );
 };

@@ -98,16 +98,14 @@ export const workOrderService = {
       if (input.workshopId) payload.workshopId = input.workshopId;
       if (input.description !== undefined) payload.description = input.description;
       if (input.status !== undefined) payload.status = input.status;
+      if (input.receptionMileageKm !== undefined) payload.receptionMileageKm = input.receptionMileageKm;
 
       const serverRes = await apiClient<WorkOrder>('/work-orders', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
 
-      return {
-        ...serverRes,
-        ...input,
-      };
+      return serverRes;
     } catch (err: any) {
       throw err;
     }
@@ -132,22 +130,29 @@ export const workOrderService = {
     }
 
     try {
+      const allowed = new Set(['status', 'title', 'description', 'closedAt']);
+      if (Object.entries(updates).some(([key, value]) => value !== undefined && !allowed.has(key))) {
+        throw new Error('Esta modificación de la orden todavía no está disponible en modo real.');
+      }
       // Filtrar campos estrictos permitidos por el backend (updateWorkOrderSchema.strict())
       const payload: Record<string, any> = {};
       if (updates.status !== undefined) payload.status = updates.status;
       if (updates.title !== undefined) payload.title = updates.title;
       if (updates.description !== undefined) payload.description = updates.description;
-      if (updates.closedAt !== undefined) payload.closedAt = updates.closedAt;
+      if (updates.receptionMileageKm !== undefined) payload.receptionMileageKm = updates.receptionMileageKm;
+      if (updates.completionMileageKm !== undefined) payload.completionMileageKm = updates.completionMileageKm;
+      if (updates.items !== undefined) payload.items = updates.items.map(({ id, type, description, quantity, unitPrice, completed, partNumber, status }) => ({
+        ...(id && !id.startsWith('item-') ? { id } : {}), type, description, quantity, unitPrice, completed, partNumber, status,
+      }));
+
+      if (Object.keys(payload).length === 0) throw new Error('No hay cambios persistibles en esta orden.');
 
       const serverRes = await apiClient<WorkOrder>(`/work-orders/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
 
-      return {
-        ...serverRes,
-        ...updates,
-      };
+      return serverRes;
     } catch (err: any) {
       throw err;
     }

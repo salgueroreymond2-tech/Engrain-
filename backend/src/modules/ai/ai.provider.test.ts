@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { LocalDiagnosticAIProvider } from "./ai.provider";
+import { env } from "../../config/env";
+import { configuredAiProvider, LocalDiagnosticAIProvider } from "./ai.provider";
 
 describe("LocalDiagnosticAIProvider", () => {
   it("interprets demo DTCs without certifying a repair or mechanical condition", async () => {
@@ -33,4 +34,24 @@ describe("LocalDiagnosticAIProvider", () => {
     expect(JSON.stringify(result).toLowerCase()).not.toContain("fraud");
     expect(result.recommendations.join(" ").toLowerCase()).toContain("revisión");
   });
+});
+
+it("blocks the legacy remote adapter before sending free-form history", async () => {
+  const original = { provider: env.AI_PROVIDER, url: env.AI_API_BASE_URL, key: env.AI_API_KEY };
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    env.AI_PROVIDER = "openai-compatible";
+    env.AI_API_BASE_URL = "https://example.com";
+    env.AI_API_KEY = "test-only-key";
+    const provider = configuredAiProvider();
+    expect(provider).toBeDefined();
+    await expect(provider!.analyze({ kind: "HISTORY_QUESTION", question: "Datos personales", vehicle: { id: "1", make: "X", model: "Y", year: 2020, mileageKm: 1 }, diagnostics: [], maintenances: [], schedules: [], mileageLogs: [] })).rejects.toThrow("AI_PRIVACY_GUARD");
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    env.AI_PROVIDER = original.provider;
+    env.AI_API_BASE_URL = original.url;
+    env.AI_API_KEY = original.key;
+    vi.unstubAllGlobals();
+  }
 });

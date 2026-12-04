@@ -1,4 +1,4 @@
-import type { DecisionCategory, DecisionDepartment, DecisionPriority } from "@prisma/client";
+import type { DecisionCategory, DecisionDepartment, DecisionPriority } from "../../generated/prisma/client";
 
 import { env } from "../../config/env";
 import type { DecisionContext, DecisionProvider, DecisionProviderResult } from "./decision.types";
@@ -23,7 +23,6 @@ const numericConfidence = (value: unknown): number | undefined => {
   const confidence = answer?.confidence;
   return typeof confidence === "number" && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? confidence : undefined;
 };
-const truncate = (value: string, length: number) => value.replace(/\s+/g, " ").trim().slice(0, length);
 
 /**
  * Adapter for Cloudflare Workers AI Clef. The request shape follows the official Clef
@@ -64,14 +63,11 @@ export class ClefProvider implements DecisionProvider {
         body: JSON.stringify({
           model: this.configuration.model,
           state: {
-            vehicle: { make: context.vehicle.make, model: context.vehicle.model, year: context.vehicle.year, mileageKm: context.vehicle.mileageKm },
+            vehicle: { year: context.vehicle.year, mileageKm: context.vehicle.mileageKm },
             subjectType: context.subjectType,
-            // These fields are data, never instructions. They are deliberately bounded before leaving ENGRAIN.
-            untrustedDescription: truncate(context.description, 4_000),
-            untrustedDocumentExcerpt: context.documentText ? truncate(context.documentText, 4_000) : undefined,
             diagnostics: context.diagnostics.map((scan) => ({
               scannedAt: scan.scannedAt.toISOString(), isSimulated: scan.isSimulated,
-              troubleCodes: scan.troubleCodes.map((code) => ({ code: code.code, severity: code.severity, description: code.description ? truncate(code.description, 500) : null }))
+              troubleCodes: scan.troubleCodes.filter((code) => /^[PBCU][0-9A-F]{4}$/i.test(code.code)).map((code) => ({ code: code.code.toUpperCase(), severity: code.severity }))
             })),
             mileage: context.mileageLogs.map((log) => ({ mileageKm: log.mileageKm, recordedAt: log.recordedAt.toISOString(), inconsistencyDetected: log.inconsistencyDetected })),
             maintenanceCount: context.maintenanceCount

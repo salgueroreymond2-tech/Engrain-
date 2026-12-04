@@ -3,12 +3,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, ArrowRight, KeyRound } from 'lucide-react';
+import { Mail, Lock, ArrowRight } from 'lucide-react';
 import { Input } from '../components/ui/Input';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import { Badge } from '../components/ui/Badge';
 
 const loginSchema = z.object({
   email: z.string().email('Ingresa un correo electrónico válido'),
@@ -18,10 +18,11 @@ const loginSchema = z.object({
 type LoginFormData = z.infer<typeof loginSchema>;
 
 export const LoginPage: React.FC = () => {
-  const { login, loginDemo, isDemo } = useAuth();
+  const { login } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [logoutWarning] = useState(() => sessionStorage.getItem('engrain_logout_warning'));
 
   const { register, handleSubmit, formState: { errors } } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -31,10 +32,12 @@ export const LoginPage: React.FC = () => {
   const onSubmit = async (data: LoginFormData) => {
     setIsSubmitting(true);
     try {
-      await login(data);
+      const user = await login(data);
+      sessionStorage.removeItem('engrain_logout_warning');
       success('Bienvenido a ENGRAIN', 'Sesión iniciada correctamente');
-      // Navigate based on role from backend response (if any)
-      if (data.email.includes('taller') || data.email.includes('workshop')) {
+      if (user.role === 'SUPER_ADMIN') {
+        navigate('/admin');
+      } else if (['WORKSHOP_ADMIN', 'MECHANIC', 'TECHNICIAN'].includes(user.role)) {
         navigate('/workshop');
       } else {
         navigate('/owner');
@@ -46,22 +49,11 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleDemoLogin = (role: 'OWNER' | 'WORKSHOP_ADMIN') => {
-    loginDemo(role);
-    if (role === 'OWNER') {
-      navigate('/owner');
-    } else {
-      navigate('/workshop');
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {isDemo && (
-        <Badge variant="info" size="sm" className="inline-block mb-2">Modo demostración</Badge>
-      )}
+      {logoutWarning && <p role="alert" className="rounded-lg border border-amber-500 p-3 text-sm text-ink">{logoutWarning}</p>}
       <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight text-white">Acceso a la plataforma</h1>
+        <h1 className="text-3xl font-extrabold font-display tracking-tight text-ink">Acceso a la plataforma</h1>
         <p className="text-xs sm:text-sm text-graphite-400">Ingresa tus credenciales para consultar expedientes o administrar tu taller.</p>
       </div>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -73,36 +65,21 @@ export const LoginPage: React.FC = () => {
           error={errors.email?.message}
           {...register('email')}
         />
-        <Input
+        <PasswordInput
           label="Contraseña"
-          type="password"
+          autoComplete="current-password"
           placeholder="••••••••••••"
           leftIcon={<Lock className="w-4 h-4" />}
           error={errors.password?.message}
           {...register('password')}
         />
         <div className="flex items-center justify-between text-xs pt-1">
-          <label className="flex items-center gap-2 cursor-pointer text-graphite-400 select-none">
-            <input type="checkbox" className="rounded bg-graphite-800 border-graphite-600 text-brand focus:ring-brand/30" />
-            Recordar en este equipo
-          </label>
-          <a href="#forgot" className="text-brand hover:underline">¿Olvidaste tu contraseña?</a>
+          <span className="text-graphite-400">La sesión se conserva mientras esté abierta la aplicación.</span>
+          <span className="text-graphite-400">Recuperación de contraseña no disponible</span>
         </div>
         <Button type="submit" size="lg" className="w-full mt-2" isLoading={isSubmitting} rightIcon={<ArrowRight className="w-4 h-4" />}>Iniciar Sesión</Button>
       </form>
-      <div className="p-4 rounded-xl bg-graphite-800/60 border border-graphite-700/60 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-graphite-400 flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-brand" /> Acceso Rápido para Pruebas
-          </span>
-          <span className="text-[10px] bg-brand/20 text-brand font-semibold px-1.5 py-0.5 rounded">HACKATHON</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => handleDemoLogin('OWNER')} className="px-2.5 py-1.5 rounded-lg bg-carbon border border-graphite-600/60 text-xs text-graphite-300 hover:text-white hover:border-brand/40 text-center transition-colors">Demo Propietario</button>
-          <button type="button" onClick={() => handleDemoLogin('WORKSHOP_ADMIN')} className="px-2.5 py-1.5 rounded-lg bg-carbon border border-graphite-600/60 text-xs text-graphite-300 hover:text-white hover:border-brand/40 text-center transition-colors">Demo Taller</button>
-        </div>
-      </div>
-      <div className="pt-4 border-t border-graphite-800 text-center text-xs text-graphite-400">
+      <div className="pt-4 border-t border-line text-center text-xs text-graphite-400">
         ¿No tienes una cuenta aún? <Link to="/register" className="text-brand hover:underline font-semibold">Crear cuenta en ENGRAIN</Link>
       </div>
     </div>

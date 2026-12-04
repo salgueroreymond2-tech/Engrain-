@@ -12,10 +12,12 @@ import {
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { vehicleService } from '../../services/vehicleService';
 import { maintenanceService } from '../../services/maintenanceService';
+import { evidenceService } from '../../services/evidenceService';
 import { Vehicle } from '../../types/vehicle';
 import { Maintenance } from '../../types/maintenance';
 import { PageLoading } from '../../components/ui/Loading';
@@ -24,6 +26,9 @@ import { MOCK_PASSPORT } from '../../services/mockAdapters';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryCoveragePanel';
 import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/VehicleInstitutionalStudyPanel';
+import { vehicleVerificationService } from '../../services/vehicleVerificationService';
+import { getAuthToken } from '../../lib/api-client';
+import { EgobytesReportPanel } from '../../components/vehicle-study/EgobytesReportPanel';
 
 export const OwnerVehicleDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -31,18 +36,39 @@ export const OwnerVehicleDetailPage: React.FC = () => {
   const [maintenances, setMaintenances] = useState<Maintenance[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
+  const [verificationCertificates, setVerificationCertificates] = useState<Array<{ id: string; seriesId: string; version: number; status: string; issuedAt: string | null; revokedAt: string | null; publicToken: string; publicAccessRevokedAt: string | null }>>([]);
+  const [openingEvidenceId, setOpeningEvidenceId] = useState<string | null>(null);
+
+  const openEvidence = async (evidenceId: string) => {
+    setOpeningEvidenceId(evidenceId);
+    const evidenceWindow = window.open('about:blank', '_blank');
+    if (evidenceWindow) evidenceWindow.opener = null;
+    try {
+      const link = await evidenceService.getPrivateLink(evidenceId);
+      if (evidenceWindow) evidenceWindow.location.href = link.url;
+    } catch (error) {
+      console.error('Unable to open private evidence', error);
+    } finally {
+      setOpeningEvidenceId(null);
+    }
+  };
+  const [vinDraft, setVinDraft] = useState('');
+  const [vinError, setVinError] = useState('');
+  const [savingVin, setSavingVin] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       if (!id) return;
       setIsDemo(isExplicitDemoMode());
       try {
-        const [vehData, mntData] = await Promise.all([
+        const [vehData, mntData, certificates] = await Promise.all([
           vehicleService.getVehicleById(id),
           maintenanceService.getMaintenances(id).catch(() => []),
+          vehicleVerificationService.ownerList(id).catch(() => []),
         ]);
         setVehicle(vehData);
         setMaintenances(mntData);
+        setVerificationCertificates(certificates);
       } catch (err) {
         console.error('Error fetching vehicle detail', err);
       } finally {
@@ -69,7 +95,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
-        description={`Placas: ${vehicle.plate} • Número de Serie: ${vehicle.vin}`}
+        description={`Placas: ${vehicle.plate || 'No indicada'} • VIN: ${vehicle.vin || 'Pendiente'}`}
         breadcrumbs={[
           { label: 'Mis Vehículos', href: '/owner/garage' },
           { label: `${vehicle.make} ${vehicle.model}` },
@@ -95,7 +121,35 @@ export const OwnerVehicleDetailPage: React.FC = () => {
         </div>
       )}
 
+      {!vehicle.vin && (
+        <form className="space-y-3 rounded-xl border border-line bg-white p-4" onSubmit={async (event) => {
+          event.preventDefault();
+          const vin = vinDraft.trim().toUpperCase();
+          if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) { setVinError('El VIN debe tener 17 caracteres válidos.'); return; }
+          setVinError('');
+          setSavingVin(true);
+          try { setVehicle(await vehicleService.updateVehicle(vehicle.id, { vin })); }
+          catch (error) { setVinError(error instanceof Error ? error.message : 'No se pudo guardar el VIN.'); }
+          finally { setSavingVin(false); }
+        }}>
+          <p className="text-sm text-ink">El VIN está pendiente. Puedes añadirlo cuando lo tengas; guardarlo no verifica la titularidad legal.</p>
+          <Input label="VIN" value={vinDraft} onChange={(event) => setVinDraft(event.target.value.toUpperCase())} maxLength={17} error={vinError} />
+          <Button type="submit" size="sm" isLoading={savingVin}>Guardar VIN</Button>
+        </form>
+      )}
+
+      <EgobytesReportPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} onVinSaved={(vin) => setVehicle((current) => current ? { ...current, vin } : current)} />
       <VehicleInstitutionalStudyPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} />
+
+      {verificationCertificates.length > 0 && <Card>
+        <CardHeader><CardTitle className="text-base">Constancias de verificación del taller</CardTitle><ShieldCheck className="h-4 w-4 text-brand" /></CardHeader>
+        <CardContent className="space-y-2">
+          {verificationCertificates.map((certificate) => <div key={certificate.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-graphite-700/60 p-3">
+            <div><p className="text-sm font-semibold">{certificate.seriesId} · versión {certificate.version}</p><p className="text-xs text-graphite-400">{certificate.status} · {certificate.issuedAt ? new Date(certificate.issuedAt).toLocaleString() : 'Sin fecha de emisión'}</p></div>
+            <div className="flex gap-2"><Button size="sm" variant="outline" onClick={async () => { const base = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1').replace(/\/+$/, ''); const response = await fetch(`${base}/vehicle-verifications/owner/${certificate.id}/report.pdf`, { headers: { Authorization: `Bearer ${getAuthToken() || ''}` } }); if (!response.ok) return; const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a'); link.href = url; link.download = `engrain-constancia-${certificate.id}.pdf`; link.click(); URL.revokeObjectURL(url); }}>Descargar PDF</Button>{!certificate.publicAccessRevokedAt ? <><a className="rounded-lg border border-graphite-700 px-3 py-1.5 text-xs" href={`/verify-certificate/${certificate.publicToken}`} target="_blank" rel="noreferrer">Validar / compartir</a><Button size="sm" variant="ghost" onClick={async () => { if (!window.confirm('¿Revocar el enlace público de validación? La constancia quedará en tu historial.')) return; await vehicleVerificationService.revokeOwnerPublicAccess(certificate.id); setVerificationCertificates(await vehicleVerificationService.ownerList(vehicle.id)); }}>Revocar enlace</Button></> : <span className="self-center text-xs text-graphite-400">Enlace revocado</span>}</div>
+          </div>)}
+        </CardContent>
+      </Card>}
 
       {/* Tabs View */}
       <Tabs defaultValue="timeline">
@@ -134,9 +188,16 @@ export const OwnerVehicleDetailPage: React.FC = () => {
                             </Badge>
                           </div>
                           <p className="text-xs text-graphite-400 mt-0.5">
-                            Procedencia: Taller ENGRAIN • <span className="font-mono text-platinum">{m.mileageKm ? `${m.mileageKm.toLocaleString()} km` : 'Kilometraje al día'}</span>
+                            Procedencia: {m.recordSource === 'WORKSHOP_RECORDED' ? (m.workshopName || 'Taller identificado') : m.recordSource || 'Origen no disponible'} • <span className="font-mono text-platinum">{m.mileageKm != null ? `${m.mileageKm.toLocaleString()} km` : 'Kilometraje no registrado'}</span>
                           </p>
                           {m.description && <p className="text-xs text-graphite-400 mt-1">{m.description}</p>}
+                          {m.workOrder && <p className="text-xs text-graphite-400 mt-1">Orden vinculada: <span className="font-mono">{m.workOrder.reference}</span> · Cerrada {m.workOrder.closedAt ? new Date(m.workOrder.closedAt).toLocaleString() : 'fecha no disponible'}</p>}
+                          {m.workOrder?.items.map((item) => <p key={item.id} className="text-xs text-graphite-400 mt-1">{item.description} · {item.status}</p>)}
+                          {m.createdByName && <p className="text-xs text-graphite-400 mt-1">Registrado por: {m.createdByName}</p>}
+                          {!!m.procedures?.length && <div className="mt-2 text-xs"><span className="font-semibold text-graphite-300">Trabajos:</span> {m.procedures.map((procedure) => procedure.name).join(' · ')}</div>}
+                          {!!m.parts?.length && <div className="mt-1 text-xs"><span className="font-semibold text-graphite-300">Piezas usadas:</span> {m.parts.map((part) => `${part.name} × ${part.quantity}`).join(' · ')}</div>}
+                          {!!m.evidences?.length && <div className="mt-2 flex flex-wrap gap-2">{m.evidences.map((evidence) => <div key={evidence.id} className="flex flex-col"><Button size="sm" variant="outline" disabled={openingEvidenceId === evidence.id} onClick={() => openEvidence(evidence.id)}>{openingEvidenceId === evidence.id ? 'Abriendo…' : `Abrir ${evidence.fileName}`}</Button><span className="text-[10px] text-graphite-400">{evidence.category} · {new Date(evidence.createdAt).toLocaleString()} · {evidence.uploadedBy?.name || 'Usuario autorizado'}</span>{evidence.workOrderLineItemId && <span className="text-[10px] text-graphite-400">Actividad: {m.workOrder?.items.find((item) => item.id === evidence.workOrderLineItemId)?.description || 'Actividad vinculada'}</span>}</div>)}</div>}
+                          {m.isSimulated && <Badge variant="warning" size="sm">SIMULADO</Badge>}
                         </div>
                       </div>
                       <span className="text-xs font-mono text-graphite-500 shrink-0 flex items-center gap-1">
@@ -249,7 +310,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
               </div>
               <div className="col-span-2">
                 <span className="text-graphite-400">Número de Identificación Vehicular (VIN):</span>
-                <p className="font-mono font-bold text-platinum">{vehicle.vin}</p>
+                <p className="font-mono font-bold text-platinum">{vehicle.vin || 'Pendiente'}</p>
               </div>
               <div className="col-span-2">
                 <span className="text-graphite-400">Origen de Datos:</span>

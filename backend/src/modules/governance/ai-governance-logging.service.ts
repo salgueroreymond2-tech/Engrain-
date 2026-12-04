@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AIDecisionLogType, AIProviderType, DecisionRecord } from "@prisma/client";
+import type { AIDecisionLogType, AIProviderType, DecisionRecord } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { governanceBootstrapService } from "./governance-bootstrap.service";

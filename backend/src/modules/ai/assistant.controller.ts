@@ -10,11 +10,11 @@ const analysisHandler = (kind: "DTC_INTERPRETATION" | "DIAGNOSTIC_EXPLANATION" |
   response.status(200).json({ success: true, data: analysis });
 });
 
-export const interpretDtcs = analysisHandler("DTC_INTERPRETATION");
-export const explainDiagnostics = analysisHandler("DIAGNOSTIC_EXPLANATION");
-export const analyzeMaintenance = analysisHandler("MAINTENANCE_ANALYSIS");
-export const recommendReviews = analysisHandler("RECOMMENDATIONS");
-export const detectInconsistencies = analysisHandler("INCONSISTENCIES");
+export const interpretDtcs: RequestHandler = analysisHandler("DTC_INTERPRETATION");
+export const explainDiagnostics: RequestHandler = analysisHandler("DIAGNOSTIC_EXPLANATION");
+export const analyzeMaintenance: RequestHandler = analysisHandler("MAINTENANCE_ANALYSIS");
+export const recommendReviews: RequestHandler = analysisHandler("RECOMMENDATIONS");
+export const detectInconsistencies: RequestHandler = analysisHandler("INCONSISTENCIES");
 
 export const answerHistoryQuestion: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };

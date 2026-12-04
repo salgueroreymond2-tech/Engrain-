@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 
 import { asyncHandler } from "../../shared/utils/async-handler";
 import { trustService } from "./trust.service";
+import { recalculateSchedulesForCompletedService } from "../maintenances/preventive-reminders";
 
 export const recordMileage: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
@@ -18,6 +19,10 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
 export const finalizeMaintenance: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   const maintenance = await trustService.finalizeMaintenance(id, response.locals.auth!, response.locals.requestId);
+  await recalculateSchedulesForCompletedService({
+    vehicleId: maintenance.vehicleId, title: maintenance.title, performedAt: maintenance.performedAt, mileageKm: maintenance.mileageKm,
+    actorUserId: response.locals.auth!.id, requestId: response.locals.requestId
+  });
   response.status(200).json({ success: true, data: { maintenance } });
 });
 

@@ -1,6 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
-import type { User, UserRole } from "@prisma/client";
+import type { User, UserRole } from "../../generated/prisma/client";
 import jwt, { type JwtPayload, type SignOptions } from "jsonwebtoken";
 
 import { env } from "../../config/env";
@@ -34,6 +34,8 @@ const sign = (user: Pick<User, "id" | "role">, sessionId: string, type: TokenTyp
   const ttl = isAccess ? env.JWT_ACCESS_TTL : env.JWT_REFRESH_TTL;
 
   return jwt.sign({ role: user.role, sessionId, type }, secret, {
+    algorithm: "HS256",
+    jwtid: randomUUID(),
     subject: user.id,
     expiresIn: ttl as SignOptions["expiresIn"]
   });
@@ -51,7 +53,7 @@ const verify = (token: string, expectedType: TokenType): SessionTokenClaims => {
   const secret = expectedType === "access" ? env.JWT_ACCESS_SECRET : env.JWT_REFRESH_SECRET;
 
   try {
-    const payload = jwt.verify(token, secret) as JwtPayload & {
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload & {
       role?: unknown;
       sessionId?: unknown;
       type?: unknown;

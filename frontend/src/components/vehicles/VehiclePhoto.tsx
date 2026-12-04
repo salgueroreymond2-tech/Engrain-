@@ -4,7 +4,7 @@ import { vehicleService } from '../../services/vehicleService';
 import { catalogService, type CatalogVehicleImage } from '../../services/catalogService';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { cn } from '../../lib/cn';
-import { MaterialSymbol } from '../ui/MaterialSymbol';
+import { CarFront } from 'lucide-react';
 
 interface VehiclePhotoProps {
   vehicle: Vehicle;
@@ -48,11 +48,11 @@ export const VehiclePhoto: React.FC<VehiclePhotoProps> = ({ vehicle, className, 
         <img src={src} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} className={cn('h-full w-full object-cover', imageClassName)} loading="lazy" onError={() => setSrc(null)} />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-graphite-500" aria-label="No hay una fotografía personal del vehículo">
-          <MaterialSymbol name="directions_car" className="text-5xl" />
+          <CarFront size={44} aria-hidden="true" />
           <span className="text-[10px] font-medium uppercase tracking-widest">Sin fotografía</span>
         </div>
       )}
-      {(vehicle.hasPhoto || vehicle.photoDataUrl || catalogImage || vehicle.catalogPhoto) && (
+      {src && (vehicle.hasPhoto || vehicle.photoDataUrl || catalogImage || vehicle.catalogPhoto) && (
         <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg bg-carbon-950/95 px-2.5 py-1 text-[10px] font-medium text-platinum">
           {vehicle.catalogPhoto && !vehicle.photoDataUrl && !vehicle.hasPhoto ? <>
             <a href={vehicle.catalogPhoto.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">Imagen ilustrativa · {vehicle.catalogPhoto.author}</a>

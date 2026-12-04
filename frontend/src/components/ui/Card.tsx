@@ -9,19 +9,19 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
   ({ className, variant = 'default', children, ...props }, ref) => {
     const variants = {
       default:
-        'bg-graphite-800/80 border border-graphite-600/50 shadow-automotive backdrop-blur-sm',
+        'bg-white border border-graphite-600/80 shadow-automotive',
       flat:
-        'bg-graphite-800/40 border border-graphite-700/40',
+        'bg-carbon-800 border border-graphite-600/60',
       interactive:
-        'bg-graphite-800/80 border border-graphite-600/50 shadow-automotive hover:border-brand/50 hover:shadow-brand-glow transition-all duration-200 cursor-pointer',
+        'bg-white border border-graphite-600/80 shadow-automotive hover:border-brand/50 hover:shadow-brand-glow transition-all duration-200 cursor-pointer',
       accent:
-        'bg-gradient-to-br from-graphite-800 to-carbon border border-brand/30 shadow-brand-glow',
+        'bg-gradient-to-br from-white to-primary-50 border border-brand/30 shadow-brand-glow',
     };
 
     return (
       <div
         ref={ref}
-        className={cn('rounded-2xl p-5 text-platinum', variants[variant], className)}
+        className={cn('rounded-2xl p-5 text-ink', variants[variant], className)}
         {...props}
       >
         {children}
@@ -37,7 +37,7 @@ export const CardHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   children,
   ...props
 }) => (
-  <div className={cn('flex items-center justify-between gap-4 mb-4 pb-3 border-b border-graphite-700/50', className)} {...props}>
+  <div className={cn('flex items-center justify-between gap-4 mb-4 pb-3 border-b border-graphite-600/70', className)} {...props}>
     {children}
   </div>
 );
@@ -47,7 +47,7 @@ export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
   children,
   ...props
 }) => (
-  <h3 className={cn('text-lg font-bold font-display tracking-tight text-platinum', className)} {...props}>
+  <h3 className={cn('text-lg font-bold font-display tracking-tight !text-ink', className)} {...props}>
     {children}
   </h3>
 );
@@ -73,7 +73,7 @@ export const CardFooter: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   children,
   ...props
 }) => (
-  <div className={cn('mt-5 pt-3 border-t border-graphite-700/50 flex items-center justify-end gap-3', className)} {...props}>
+  <div className={cn('mt-5 pt-3 border-t border-graphite-600/70 flex items-center justify-end gap-3', className)} {...props}>
     {children}
   </div>
 );

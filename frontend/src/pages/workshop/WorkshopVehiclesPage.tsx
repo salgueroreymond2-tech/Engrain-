@@ -30,17 +30,17 @@ import { useToast } from '../../hooks/useToast';
 const vehicleReceptionSchema = z.object({
   vin: z
     .string()
-    .length(17, 'El VIN debe tener exactamente 17 caracteres alfanuméricos')
-    .regex(/^[A-HJ-NPR-Z0-9]{17}$/i, 'Formato VIN estándar no válido (no admite I, O ni Q)'),
+    .trim()
+    .refine((value) => !value || /^[A-HJ-NPR-Z0-9]{17}$/i.test(value), 'El VIN debe tener 17 caracteres válidos (sin I, O ni Q)'),
   plate: z.string().min(3, 'Ingresa una placa válida').max(10, 'Placa demasiado larga'),
   make: z.string().min(2, 'La marca es obligatoria'),
   model: z.string().min(1, 'El modelo es obligatorio'),
   year: z
-    .number({ invalid_type_error: 'Año inválido' })
+    .number({ message: 'Año inválido' })
     .min(1980, 'Año mínimo 1980')
     .max(2027, 'Año máximo 2027'),
   mileageKm: z
-    .number({ invalid_type_error: 'Kilometraje numérico requerido' })
+    .number({ message: 'Kilometraje numérico requerido' })
     .min(0, 'El kilometraje no puede ser negativo')
     .max(1000000, 'Kilometraje excede rango'),
   reason: z.string().min(5, 'Especifica el motivo de ingreso o síntoma del cliente'),
@@ -103,7 +103,7 @@ export const WorkshopVehiclesPage: React.FC = () => {
     try {
       // 1. Create/register vehicle in system
       const newVeh = await vehicleService.createVehicle({
-        vin: data.vin.toUpperCase(),
+        vin: data.vin.toUpperCase() || undefined,
         plate: data.plate.toUpperCase(),
         make: data.make,
         model: data.model,
@@ -136,7 +136,7 @@ export const WorkshopVehiclesPage: React.FC = () => {
       v.make.toLowerCase().includes(searchTerm.toLowerCase()) ||
       v.model.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (v.plate ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      v.vin.toLowerCase().includes(searchTerm.toLowerCase());
+      (v.vin ?? '').toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesSource = sourceFilter === 'ALL' || v.dataSource === sourceFilter;
     return matchesSearch && matchesSource;
@@ -229,7 +229,7 @@ export const WorkshopVehiclesPage: React.FC = () => {
                     </span>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-graphite-300">
-                    {v.vin}
+                    {v.vin || 'Pendiente'}
                   </TableCell>
                   <TableCell>
                     <span className="font-mono text-xs text-platinum font-semibold flex items-center gap-1">
@@ -265,6 +265,9 @@ export const WorkshopVehiclesPage: React.FC = () => {
                       >
                         Órdenes
                       </Button>
+                      <Button size="sm" variant="outline" onClick={() => navigate(`/workshop/vehicles/${v.id}/verification`)} className="text-xs">
+                        Verificación
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -284,8 +287,9 @@ export const WorkshopVehiclesPage: React.FC = () => {
       >
         <form onSubmit={handleSubmit(handleReceptionSubmit)} className="space-y-4">
           <Input
-            label="Número de Serie (VIN - 17 Caracteres)"
+            label="VIN (opcional)"
             placeholder="Ej. 3N1AB7AP6HY218940"
+            helperText="Si no se conoce, puede añadirse después. Engrain aún no lo obtiene automáticamente."
             error={errors.vin?.message}
             {...register('vin')}
           />
@@ -415,7 +419,7 @@ export const WorkshopVehiclesPage: React.FC = () => {
               </div>
               <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60 col-span-2">
                 <span className="text-[10px] font-mono text-graphite-400 uppercase">VIN (Serie)</span>
-                <p className="text-xs font-mono font-bold text-platinum mt-0.5 truncate">{selectedVehicleForDetail.vin}</p>
+                <p className="text-xs font-mono font-bold text-platinum mt-0.5 truncate">{selectedVehicleForDetail.vin || 'Pendiente'}</p>
               </div>
             </div>
 

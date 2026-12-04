@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { assistantRouter } from "../modules/ai/assistant.router";
+import { adminRouter } from "../modules/admin/admin.router";
 import { catalogRouter, catalogVehicleRouter } from "../modules/catalog/catalog.router";
 import { authRouter } from "../modules/auth/auth.router";
 import { agentRouter } from "../modules/agents/agent.router";
@@ -22,12 +23,15 @@ import { maintenanceRouter } from "../modules/maintenances/maintenance.router";
 import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
 import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 import { historyCoverageRouter } from "../modules/history-coverage/history-coverage.router";
+import { vehicleVerificationRouter } from "../modules/vehicle-verifications/vehicle-verification.router";
+import { notificationRouter } from "../modules/maintenances/notifications.router";
 
 export const apiRouter = Router();
 
 apiRouter.use("/health", healthRouter);
 apiRouter.use("/catalog", catalogRouter);
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/admin", adminRouter);
 apiRouter.use("/ai", agentRouter);
 apiRouter.use("/organizations", organizationRouter);
 apiRouter.use("/vehicles", vehicleRouter);
@@ -42,6 +46,7 @@ apiRouter.use("/vehicles", vehicleExternalQueryRouter);
 apiRouter.use("/vehicles", vehicleRagRouter);
 apiRouter.use("/vehicles", vehicleDecisionRouter);
 apiRouter.use("/vehicle-studies", vehicleStudyRouter);
+apiRouter.use("/vehicle-verifications", vehicleVerificationRouter);
 apiRouter.use("/triage-vehicular", vehicleTriageRouter);
 apiRouter.use("/maintenance-records", maintenanceTrustRouter);
 apiRouter.use("/workshops", workshopRouter);
@@ -54,7 +59,7 @@ apiRouter.use("/assistant", assistantRouter);
 apiRouter.use("/rag", ragRouter);
 apiRouter.use("/governance", governanceRouter);
 apiRouter.use("/decisions", decisionRouter);
-apiRouter.use("/notifications", createDeferredResourceRouter("notifications"));
+apiRouter.use("/notifications", notificationRouter);
 apiRouter.use("/evidences", createDeferredResourceRouter("evidences"));
 apiRouter.use("/transfers", transferRouter);
 apiRouter.use("/passports/public", publicPassportRouter);

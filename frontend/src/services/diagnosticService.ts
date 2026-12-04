@@ -2,6 +2,7 @@ import { apiClient } from '../lib/api-client';
 import { isExplicitDemoMode } from '../lib/demo-mode';
 import { Diagnostic } from '../types/diagnostic';
 import { MOCK_DIAGNOSTICS } from './mockAdapters';
+import { readDemoScannerRecords, saveDemoScannerRecord } from './demoScannerStore';
 
 type ApiScan = Record<string, any>;
 
@@ -31,10 +32,16 @@ const normalizeScan = (scan: ApiScan): Diagnostic => ({
 });
 
 export const diagnosticService = {
+  async saveSimulation(vehicleId: string, scenario: 'healthy' | 'misfire' | 'catalyst' | 'cooling', idempotencyKey: string): Promise<Diagnostic> {
+    if (!vehicleId) throw new Error('Selecciona un vehículo de demostración.');
+    if (isExplicitDemoMode()) return saveDemoScannerRecord(vehicleId, scenario, idempotencyKey);
+    const response = await apiClient<{ diagnostic: ApiScan }>(`/vehicles/${vehicleId}/diagnostics/simulations`, { method: 'POST', body: JSON.stringify({ scenario, idempotencyKey }) });
+    return normalizeScan(response.diagnostic);
+  },
   async getDiagnostics(vehicleId: string): Promise<Diagnostic[]> {
     if (!vehicleId) throw new Error('Selecciona un vehículo para consultar sus diagnósticos.');
     if (isExplicitDemoMode()) {
-      return MOCK_DIAGNOSTICS
+      return [...readDemoScannerRecords(), ...MOCK_DIAGNOSTICS]
         .filter((item) => item.vehicleId === vehicleId)
         .map((item) => ({ ...item, isSimulated: true, recordSource: 'SIMULATED', physicalConnectionVerified: false }));
     }
@@ -44,6 +51,11 @@ export const diagnosticService = {
   },
 
   async getDiagnostic(scanId: string): Promise<Diagnostic> {
+    if (isExplicitDemoMode()) {
+      const scan = [...readDemoScannerRecords(), ...MOCK_DIAGNOSTICS].find((item) => item.id === scanId);
+      if (!scan) throw new Error('El diagnóstico de demostración no está disponible.');
+      return { ...scan, isSimulated: true, recordSource: 'SIMULATED', physicalConnectionVerified: false };
+    }
     const response = await apiClient<{ diagnostic: ApiScan }>(`/diagnostics/${scanId}`);
     return normalizeScan(response.diagnostic);
   },

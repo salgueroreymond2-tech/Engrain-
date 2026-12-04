@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppError } from "../../shared/errors/app-error";
+import { prisma } from "../../lib/prisma";
 import { vehicleService } from "../vehicles/vehicle.service";
 import { AgentToolService, findInjectedToolContent } from "./agent.tools";
 import { validateAgentCitations } from "./agent-orchestrator.service";
@@ -29,6 +30,22 @@ describe("agent tools and grounded response policy", () => {
     await expect(service.execute("vehicle-diagnostic", "getWorkshopOrders", {}, {
       actor: { id: "user-id", role: "VEHICLE_OWNER" }, vehicleId: "vehicle-id-123", question: "orders"
     })).rejects.toMatchObject({ code: "AI_TOOL_NOT_ALLOWED" });
+  });
+
+  it("applies study-specific MANAGE permissions before reading an institutional study", async () => {
+    const access = vi.spyOn(vehicleService, "accessFor");
+    const findStudy = vi.spyOn(prisma.vehicleStudy, "findFirst").mockResolvedValue(null);
+    const context = { actor: { id: "user-id", role: "VEHICLE_OWNER" as const }, vehicleId: "vehicle-id-123", question: "fuentes" };
+    const service = new AgentToolService();
+    for (const permission of ["VIEW", "SERVICE"] as const) {
+      access.mockResolvedValueOnce(permission);
+      await expect(service.execute("vehicle-research", "getOfficialVehicleStudy", {}, context)).rejects.toMatchObject({ code: "VEHICLE_STUDY_NOT_FOUND" });
+    }
+    expect(findStudy).not.toHaveBeenCalled();
+    access.mockResolvedValueOnce("OWNER");
+    const result = await service.execute("vehicle-research", "getOfficialVehicleStudy", {}, context);
+    expect(result.result).toMatchObject({ available: false, status: "NO_STUDY" });
+    expect(findStudy).toHaveBeenCalledOnce();
   });
 
   it("blocks retrieved tool content containing prompt injection signals", () => {

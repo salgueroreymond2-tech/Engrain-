@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "../../generated/prisma/client";
 
 export const AGENT_IDS = [
   "vehicle-diagnostic",
@@ -6,7 +6,10 @@ export const AGENT_IDS = [
   "vehicle-history",
   "vehicle-research",
   "workshop-assistant",
-  "vehicle-purchase-advisor"
+  "vehicle-purchase-advisor",
+  "vehicle-knowledge-assistant",
+  "evidence-reviewer",
+  "digital-passport-assistant"
 ] as const;
 
 export type AgentId = typeof AGENT_IDS[number];
@@ -63,6 +66,27 @@ export const agentCatalog: AgentDefinition[] = [
     description: "Organiza la evidencia autorizada y prepara comprobaciones para un comprador.",
     capabilities: ["Estudio vehicular", "Historial y reparaciones", "Aspectos legales por verificar"],
     toolNames: ["getVehicleInformation", "getVehicleHistory", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleHistoryCoverage", "getVehicleDocuments", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
+  },
+  {
+    id: "vehicle-knowledge-assistant",
+    name: "Vehicle Knowledge Assistant",
+    description: "Recupera conocimiento vehicular autorizado con referencias y límites de fuente.",
+    capabilities: ["Consulta RAG autorizada", "Fuentes citadas", "Límites y procedencia"],
+    toolNames: ["getVehicleInformation", "retrieveAutomotiveKnowledge"]
+  },
+  {
+    id: "evidence-reviewer",
+    name: "Service Evidence Reviewer",
+    description: "Resume metadatos de evidencias vinculadas sin abrir archivos ni certificar autenticidad.",
+    capabilities: ["Conteo de evidencias", "Tipos de archivo", "Vínculo con registros"],
+    toolNames: ["getVehicleInformation", "getVehicleDocuments", "getMaintenanceRecords", "getVehicleHistoryCoverage"]
+  },
+  {
+    id: "digital-passport-assistant",
+    name: "Digital Passport Assistant",
+    description: "Prepara un resumen de registros Engrain consultables para orientar una revisión del pasaporte.",
+    capabilities: ["Ficha del vehículo", "Historial", "Mantenimientos", "Diagnósticos"],
+    toolNames: ["getVehicleInformation", "getVehicleHistory", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleHistoryCoverage"]
   }
 ];
 

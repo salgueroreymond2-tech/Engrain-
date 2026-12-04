@@ -1,9 +1,112 @@
 import { apiClient } from '../lib/api-client';
-import { Maintenance } from '../types/maintenance';
+import { Maintenance, MaintenanceCategory, MaintenancePart, MaintenanceResponsibleType } from '../types/maintenance';
 import { MOCK_MAINTENANCES } from './mockAdapters';
 import { isExplicitDemoMode } from '../lib/demo-mode';
 
 let localMaintenances = [...MOCK_MAINTENANCES];
+
+export interface ManualMaintenanceInput {
+  vehicleId: string;
+  title: string;
+  category: MaintenanceCategory;
+  description?: string;
+  performedAt: string;
+  mileageKm?: number;
+  responsibleType: MaintenanceResponsibleType;
+  responsibleLabel?: string;
+  laborCostCents?: number | null;
+  currency?: 'CRC' | 'USD' | null;
+  correctionReason?: string;
+  parts: Array<Omit<MaintenancePart, 'id'>>;
+  evidenceFiles: File[];
+  nextDueDate?: string;
+  nextDueMileageKm?: number;
+  nextNotes?: string;
+}
+
+const uploadManualEvidence = async (vehicleId: string, file: File): Promise<{ id: string }> => {
+  if (file.size < 1 || file.size > 10 * 1024 * 1024) throw new Error('Cada archivo debe pesar como máximo 10 MB.');
+  const isImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
+  if (!isImage && file.type !== 'application/pdf') throw new Error('Adjunta imágenes JPG, PNG o WebP, o documentos PDF.');
+  const response = await apiClient<{ evidence: { id: string } }>(`/vehicles/${vehicleId}/evidences`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Evidence-Filename': encodeURIComponent(file.name),
+      'X-Evidence-Mime-Type': file.type,
+      'X-Evidence-Type': isImage ? 'IMAGE' : 'PDF',
+    },
+    body: await file.arrayBuffer(),
+  });
+  return response.evidence;
+};
+
+const persistManualMaintenance = async (input: ManualMaintenanceInput, originalId?: string): Promise<Maintenance> => {
+  if (input.evidenceFiles.length > 12) throw new Error('Puedes adjuntar hasta 12 archivos por registro.');
+  const evidenceIds: string[] = [];
+  for (const file of input.evidenceFiles) evidenceIds.push((await uploadManualEvidence(input.vehicleId, file)).id);
+
+  if (originalId) {
+    const correction = await apiClient<{ maintenance: { id: string } }>(`/maintenance-records/${originalId}/corrections`, {
+      method: 'POST',
+      body: JSON.stringify({
+        correctionReason: input.correctionReason ?? 'Corrección solicitada por el propietario para actualizar datos del mantenimiento.',
+        title: input.title,
+        category: input.category,
+        description: input.description,
+        performedAt: input.performedAt,
+        mileageKm: input.mileageKm,
+        responsibleType: input.responsibleType,
+        responsibleLabel: input.responsibleLabel,
+        laborCostCents: input.laborCostCents,
+        currency: input.currency,
+        evidenceIds,
+        parts: input.parts,
+      }),
+    });
+    await apiClient(`/maintenance-records/${correction.maintenance.id}/finalize`, { method: 'POST' });
+    return apiClient<Maintenance>(`/maintenances/${correction.maintenance.id}`);
+  }
+
+  const created = await apiClient<{ maintenance: { id: string } }>(`/vehicles/${input.vehicleId}/maintenance-records`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: input.title,
+      category: input.category,
+      description: input.description,
+      performedAt: input.performedAt,
+      mileageKm: input.mileageKm,
+      responsibleType: input.responsibleType,
+      responsibleLabel: input.responsibleLabel,
+      laborCostCents: input.laborCostCents,
+      currency: input.currency,
+      recordSource: 'OWNER_DECLARED',
+      evidenceIds,
+      parts: input.parts,
+    }),
+  });
+  await apiClient(`/maintenance-records/${created.maintenance.id}/finalize`, { method: 'POST' });
+  const saved = await apiClient<Maintenance>(`/maintenances/${created.maintenance.id}`);
+
+  if (input.nextDueDate || input.nextDueMileageKm !== undefined) {
+    try {
+      await apiClient('/maintenances', {
+        method: 'POST',
+        body: JSON.stringify({
+          vehicleId: input.vehicleId,
+          title: `Próximo mantenimiento: ${input.title}`,
+          description: input.nextNotes,
+          dueDate: input.nextDueDate ? new Date(`${input.nextDueDate}T12:00:00`).toISOString() : undefined,
+          mileageKm: input.nextDueMileageKm,
+          status: 'SCHEDULED',
+        }),
+      });
+    } catch {
+      return { ...saved, scheduleWarning: 'El mantenimiento se guardó, pero no se pudo crear el recordatorio estimado.' };
+    }
+  }
+  return saved;
+};
 
 export const maintenanceService = {
   async getMaintenances(vehicleId?: string): Promise<Maintenance[]> {
@@ -67,6 +170,52 @@ export const maintenanceService = {
     }
   },
 
+  async createManualMaintenance(input: ManualMaintenanceInput): Promise<Maintenance> {
+    if (isExplicitDemoMode()) {
+      if (input.evidenceFiles.length) throw new Error('La demostración no puede cargar documentos privados.');
+      const saved = await this.createMaintenance({
+        vehicleId: input.vehicleId,
+        title: input.title,
+        category: input.category,
+        description: input.description,
+        completedAt: input.performedAt,
+        mileageKm: input.mileageKm,
+        status: 'COMPLETED',
+        recordSource: 'OWNER_DECLARED',
+        responsibleType: input.responsibleType,
+        responsibleLabel: input.responsibleLabel,
+        laborCostCents: input.laborCostCents,
+        currency: input.currency,
+        parts: input.parts,
+      } as Partial<Maintenance>);
+      if (input.nextDueDate || input.nextDueMileageKm !== undefined) {
+        await this.createMaintenance({ vehicleId: input.vehicleId, title: `Próximo mantenimiento: ${input.title}`, description: input.nextNotes, dueDate: input.nextDueDate, mileageKm: input.nextDueMileageKm, status: 'SCHEDULED' });
+      }
+      return saved;
+    }
+    return persistManualMaintenance(input);
+  },
+
+  async correctManualMaintenance(id: string, input: ManualMaintenanceInput): Promise<Maintenance> {
+    if (isExplicitDemoMode()) return this.updateMaintenance(id, {
+      title: input.title,
+      category: input.category,
+      description: input.description,
+      completedAt: input.performedAt,
+      mileageKm: input.mileageKm,
+      responsibleType: input.responsibleType,
+      responsibleLabel: input.responsibleLabel,
+      laborCostCents: input.laborCostCents,
+      currency: input.currency,
+      parts: input.parts,
+    } as Partial<Maintenance>);
+    return persistManualMaintenance(input, id);
+  },
+
+  async getEvidenceLink(id: string): Promise<{ url: string; expiresAt: string }> {
+    return apiClient<{ url: string; expiresAt: string }>(`/evidences/${id}/link`);
+  },
+
   async updateMaintenance(id: string, updates: Partial<Maintenance>): Promise<Maintenance> {
     if (isExplicitDemoMode()) {
       const idx = localMaintenances.findIndex((m) => m.id === id);
@@ -105,5 +254,12 @@ export const maintenanceService = {
     } catch (err: any) {
       throw err;
     }
+  },
+
+  async notifyReminder(id: string): Promise<{ created: boolean; status: string; reason: string }> {
+    if (isExplicitDemoMode()) {
+      throw new Error('Las notificaciones preventivas requieren el backend activo.');
+    }
+    return apiClient(`/maintenances/${id}/reminder-notification`, { method: 'POST' });
   },
 };

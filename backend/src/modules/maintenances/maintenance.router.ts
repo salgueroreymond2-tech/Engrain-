@@ -7,6 +7,7 @@ import {
   getMaintenance,
   updateMaintenance,
   deleteMaintenance,
+  notifyMaintenanceReminder,
 } from "./maintenance.controller";
 import {
   maintenanceIdSchema,
@@ -23,6 +24,12 @@ router.get(
   authorize("VEHICLE_OWNER", "MECHANIC", "WORKSHOP_ADMIN", "SUPER_ADMIN"),
   validate(listMaintenancesQuerySchema, "query"),
   listMaintenances
+);
+router.post(
+  "/:id/reminder-notification",
+  authorize("VEHICLE_OWNER"),
+  validate(maintenanceIdSchema, "params"),
+  notifyMaintenanceReminder
 );
 router.post(
   "/",

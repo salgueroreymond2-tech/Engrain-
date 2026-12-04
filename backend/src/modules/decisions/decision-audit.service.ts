@@ -1,4 +1,4 @@
-import { type Prisma, type UserRole } from "@prisma/client";
+import { type Prisma, type UserRole } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";

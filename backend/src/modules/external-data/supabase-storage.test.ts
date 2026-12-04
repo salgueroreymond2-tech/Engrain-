@@ -57,4 +57,15 @@ describe("private Supabase evidence storage", () => {
     expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://project-ref.supabase.co/storage/v1/object/sign/private-evidence/file.pdf");
   });
+
+  it("sends a modern secret key as apikey, not as a JWT bearer token", async () => {
+    env.SUPABASE_URL = "https://project-ref.supabase.co";
+    env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_example";
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await uploadPrivateEvidence("vehicle-photos/test/photo.png", Buffer.from("test"), "image/png");
+    const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("apikey")).toBe("sb_secret_example");
+    expect(headers.get("authorization")).toBeNull();
+  });
 });

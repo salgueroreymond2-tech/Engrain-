@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Lock, User as UserIcon, ArrowRight, Wrench, Shield, Building2, Phone, MapPin } from 'lucide-react';
 import { Input } from '../components/ui/Input';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
@@ -14,7 +15,11 @@ import { cn } from '../lib/cn';
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres'),
   email: z.string().trim().email('Ingresa un correo electrónico válido'),
-  password: z.string().min(8, 'La contraseña debe tener entre 8 y 128 caracteres').max(128, 'La contraseña no puede exceder 128 caracteres'),
+  password: z
+    .string()
+    .min(8, 'La contraseña debe tener entre 8 y 128 caracteres')
+    .max(128, 'La contraseña no puede exceder 128 caracteres')
+    .refine((value) => new TextEncoder().encode(value).length <= 72, 'La contraseña no puede superar 72 bytes en UTF-8'),
   role: z.enum(['OWNER', 'WORKSHOP_ADMIN']),
   workshopName: z.string().trim().optional(),
   phone: z.string().trim().optional(),
@@ -38,10 +43,25 @@ export const RegisterPage: React.FC = () => {
   const initialRole = searchParams.get('role') === 'WORKSHOP_ADMIN' ? 'WORKSHOP_ADMIN' : 'OWNER';
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<RegisterFormData>({
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: '', email: '', password: '', role: initialRole, workshopName: '', phone: '', address: '' },
+    defaultValues: {
+      name: '',
+      email: '',
+      password: '',
+      role: initialRole,
+      workshopName: '',
+      phone: '',
+      address: '',
+    },
   });
+
   const selectedRole = watch('role');
 
   const onSubmit = async (data: RegisterFormData) => {
@@ -58,8 +78,12 @@ export const RegisterPage: React.FC = () => {
           address: data.address || undefined,
         } : {}),
       });
-      success('Cuenta creada', 'Tu cuenta de ENGRAIN ya está lista.');
-      navigate(data.role === 'WORKSHOP_ADMIN' ? '/workshop' : '/owner');
+      success('Cuenta creada', 'Bienvenido a ENGRAIN — Driving Trust');
+      if (data.role === 'WORKSHOP_ADMIN') {
+        navigate('/workshop');
+      } else {
+        navigate('/owner');
+      }
     } catch (err: any) {
       toastError('Error al crear cuenta', err.message || 'No fue posible registrar el usuario');
     } finally {
@@ -70,39 +94,104 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Crea tu cuenta</h1>
-        <p className="text-xs text-graphite-400 sm:text-sm">Únete al ecosistema digital de confianza vehicular.</p>
+        <h1 className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight text-white">
+          Crea tu cuenta
+        </h1>
+        <p className="text-xs sm:text-sm text-graphite-400">
+          Únete al ecosistema digital de confianza vehicular.
+        </p>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {/* Role Selection Cards */}
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold uppercase tracking-wider text-graphite-400">Tipo de cuenta</label>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-graphite-400">
+            Tipo de Cuenta
+          </label>
           <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => setValue('role', 'OWNER')} className={cn('flex flex-col items-center justify-center rounded-xl border p-3.5 text-center transition-all', selectedRole === 'OWNER' ? 'border-brand bg-brand/10 text-brand ring-1 ring-brand/30' : 'border-graphite-600/60 bg-graphite-800 text-graphite-400 hover:border-graphite-500 hover:text-platinum')}>
-              <Shield className="mb-1 h-5 w-5" /><span className="text-xs font-bold">Propietario</span><span className="mt-0.5 text-[10px] text-graphite-400">Gestiona tus vehículos</span>
+            <button
+              type="button"
+              onClick={() => setValue('role', 'OWNER', { shouldValidate: true })}
+              className={cn(
+                'flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all select-none',
+                selectedRole === 'OWNER'
+                  ? 'bg-brand/10 border-brand text-brand ring-1 ring-brand/30'
+                  : 'bg-graphite-800 border-graphite-600/60 text-graphite-400 hover:text-platinum hover:border-graphite-500'
+              )}
+            >
+              <Shield className="w-5 h-5 mb-1 text-inherit" />
+              <span className="text-xs font-bold">Propietario</span>
+              <span className="text-[10px] text-graphite-400 mt-0.5">Control de mi auto</span>
             </button>
-            <button type="button" onClick={() => setValue('role', 'WORKSHOP_ADMIN')} className={cn('flex flex-col items-center justify-center rounded-xl border p-3.5 text-center transition-all', selectedRole === 'WORKSHOP_ADMIN' ? 'border-brand bg-brand/10 text-brand ring-1 ring-brand/30' : 'border-graphite-600/60 bg-graphite-800 text-graphite-400 hover:border-graphite-500 hover:text-platinum')}>
-              <Wrench className="mb-1 h-5 w-5" /><span className="text-xs font-bold">Taller mecánico</span><span className="mt-0.5 text-[10px] text-graphite-400">Órdenes y servicios</span>
+
+            <button
+              type="button"
+              onClick={() => setValue('role', 'WORKSHOP_ADMIN', { shouldValidate: true })}
+              className={cn(
+                'flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all select-none',
+                selectedRole === 'WORKSHOP_ADMIN'
+                  ? 'bg-brand/10 border-brand text-brand ring-1 ring-brand/30'
+                  : 'bg-graphite-800 border-graphite-600/60 text-graphite-400 hover:text-platinum hover:border-graphite-500'
+              )}
+            >
+              <Wrench className="w-5 h-5 mb-1 text-inherit" />
+              <span className="text-xs font-bold">Taller Mecánico</span>
+              <span className="text-[10px] text-graphite-400 mt-0.5">Gestión y órdenes</span>
             </button>
           </div>
         </div>
 
-        <Input label="Tu nombre" placeholder="Ej. Roberto Sánchez" leftIcon={<UserIcon className="h-4 w-4" />} error={errors.name?.message} {...register('name')} />
-        <Input label="Correo electrónico" type="email" placeholder="nombre@correo.com" leftIcon={<Mail className="h-4 w-4" />} error={errors.email?.message} {...register('email')} />
+        <Input
+          label="Nombre Completo"
+          placeholder="Ej. Roberto Sánchez"
+          leftIcon={<UserIcon className="w-4 h-4" />}
+          error={errors.name?.message}
+          {...register('name')}
+        />
+
+        <Input
+          label="Correo Electrónico"
+          type="email"
+          placeholder="nombre@taller.com"
+          leftIcon={<Mail className="w-4 h-4" />}
+          error={errors.email?.message}
+          {...register('email')}
+        />
 
         {selectedRole === 'WORKSHOP_ADMIN' && <div className="space-y-4 rounded-xl border border-graphite-700 bg-graphite-900/60 p-4">
-          <div><h2 className="text-sm font-bold text-white">Datos del taller</h2><p className="mt-1 text-xs leading-5 text-graphite-400">El taller quedará creado como no verificado hasta completar una validación de identidad.</p></div>
-          <Input label="Nombre del taller" placeholder="Ej. Taller Central" leftIcon={<Building2 className="h-4 w-4" />} error={errors.workshopName?.message} {...register('workshopName')} />
-          <Input label="Teléfono (opcional)" type="tel" placeholder="8888-8888" leftIcon={<Phone className="h-4 w-4" />} error={errors.phone?.message} {...register('phone')} />
-          <Input label="Dirección (opcional)" placeholder="Provincia, cantón y señas" leftIcon={<MapPin className="h-4 w-4" />} error={errors.address?.message} {...register('address')} />
+          <div><h2 className="text-sm font-bold text-white">Datos del taller</h2><p className="mt-1 text-xs leading-5 text-graphite-400">El taller se crea como no verificado. No tendrá acceso a vehículos hasta que su propietario lo autorice.</p></div>
+          <Input label="Nombre del taller" placeholder="Ej. Taller Central" leftIcon={<Building2 className="w-4 h-4" />} error={errors.workshopName?.message} {...register('workshopName')} />
+          <Input label="Teléfono (opcional)" type="tel" placeholder="8888-8888" leftIcon={<Phone className="w-4 h-4" />} error={errors.phone?.message} {...register('phone')} />
+          <Input label="Dirección (opcional)" placeholder="Provincia, cantón y señas" leftIcon={<MapPin className="w-4 h-4" />} error={errors.address?.message} {...register('address')} />
           <p className="text-xs leading-5 text-graphite-400">Crear la cuenta no verifica la identidad legal ni da acceso a vehículos. Cada propietario autoriza el acceso desde su cuenta.</p>
         </div>}
 
-        <Input label="Contraseña" type="password" placeholder="Mínimo 8 caracteres" leftIcon={<Lock className="h-4 w-4" />} helperText="Debe contener entre 8 y 128 caracteres." error={errors.password?.message} {...register('password')} />
-        <Button type="submit" size="lg" className="mt-3 w-full" isLoading={isSubmitting} rightIcon={<ArrowRight className="h-4 w-4" />}>Crear cuenta</Button>
+        <PasswordInput
+          label="Contraseña"
+          placeholder="Mínimo 8 caracteres"
+          leftIcon={<Lock className="w-4 h-4" />}
+          helperText="Debe contener entre 8 y 128 caracteres y no superar 72 bytes UTF-8."
+          error={errors.password?.message}
+          {...register('password')}
+        />
+
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full mt-3"
+          isLoading={isSubmitting}
+          rightIcon={<ArrowRight className="w-4 h-4" />}
+        >
+          Crear Cuenta
+        </Button>
       </form>
 
-      <div className="border-t border-graphite-800 pt-4 text-center text-xs text-graphite-400">¿Ya tienes cuenta?{' '}<Link to="/login" className="font-semibold text-brand hover:underline">Iniciar sesión</Link></div>
+      <div className="pt-4 border-t border-graphite-800 text-center text-xs text-graphite-400">
+        ¿Ya tienes cuenta en la plataforma?{' '}
+        <Link to="/login" className="text-brand hover:underline font-semibold">
+          Iniciar sesión
+        </Link>
+      </div>
     </div>
   );
 };

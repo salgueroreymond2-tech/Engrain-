@@ -1,6 +1,7 @@
 import { ApiResponse, ApiErrorResponse } from '../types/api';
+import { Capacitor } from '@capacitor/core';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3000/api/v1' : '');
 
 export class ApiError extends Error {
   code: string;
@@ -28,16 +29,30 @@ let currentToken: string | null = null;
 
 export const setAuthToken = (token: string | null) => {
   currentToken = token;
+  localStorage.removeItem('engrain_token');
+  if (Capacitor.isNativePlatform()) {
+    sessionStorage.removeItem('engrain_token');
+    return;
+  }
   if (token) {
-    localStorage.setItem('engrain_token', token);
+    sessionStorage.setItem('engrain_token', token);
   } else {
-    localStorage.removeItem('engrain_token');
+    sessionStorage.removeItem('engrain_token');
   }
 };
 
 export const getAuthToken = (): string | null => {
+  if (Capacitor.isNativePlatform()) return currentToken;
   if (!currentToken) {
-    currentToken = localStorage.getItem('engrain_token');
+    currentToken = sessionStorage.getItem('engrain_token');
+    if (!currentToken) {
+      const legacyToken = localStorage.getItem('engrain_token');
+      localStorage.removeItem('engrain_token');
+      if (legacyToken && legacyToken !== 'demo-jwt-token-engrain') {
+        currentToken = legacyToken;
+        sessionStorage.setItem('engrain_token', legacyToken);
+      }
+    }
   }
   return currentToken;
 };
@@ -52,6 +67,17 @@ export async function apiClient<T>(
   options: RequestOptions = {}
 ): Promise<T> {
   const { params, headers, skipAuth, ...customConfig } = options;
+
+  if (!API_BASE_URL) throw new ApiError('La API no está configurada para esta aplicación.', 'API_NOT_CONFIGURED', 0);
+
+  if (Capacitor.isNativePlatform()) {
+    let configured = false;
+    try {
+      const base = new URL(API_BASE_URL);
+      configured = Boolean(import.meta.env.VITE_API_BASE_URL) && base.protocol === 'https:' && !base.username && !base.password;
+    } catch { /* Missing or malformed URL fails closed. */ }
+    if (!configured) throw new ApiError('Configurá una API HTTPS para usar la sesión real en Android.', 'API_NOT_CONFIGURED', 0);
+  }
 
   let url = `${API_BASE_URL.replace(/\/+$/, '')}/${endpoint.replace(/^\/+/, '')}`;
 
@@ -112,4 +138,23 @@ export async function apiClient<T>(
   }
 
   return data.data;
+}
+
+export async function apiClientPdf(endpoint: string, body: object): Promise<Blob> {
+  if (!API_BASE_URL) throw new ApiError('La API no está configurada para esta aplicación.', 'API_NOT_CONFIGURED', 0);
+  if (Capacitor.isNativePlatform()) {
+    let valid = false;
+    try { const base = new URL(API_BASE_URL); valid = Boolean(import.meta.env.VITE_API_BASE_URL) && base.protocol === 'https:' && !base.username && !base.password; } catch { /* Fail closed. */ }
+    if (!valid) throw new ApiError('Configurá una API HTTPS para Android.', 'API_NOT_CONFIGURED', 0);
+  }
+  const token = getAuthToken();
+  const response = await fetch(`${API_BASE_URL.replace(/\/+$/, '')}/${endpoint.replace(/^\/+/, '')}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body), cache: 'no-store'
+  });
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) {
+    let message = 'No se pudo descargar el PDF.';
+    try { const payload = await response.json() as ApiErrorResponse; if (!payload.success) message = payload.error.message || message; } catch { /* Keep generic message. */ }
+    throw new ApiError(message, 'PDF_DOWNLOAD_FAILED', response.status);
+  }
+  return response.blob();
 }

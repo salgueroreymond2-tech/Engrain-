@@ -5,7 +5,6 @@ import {
   Users,
   Building,
   Plus,
-  CheckCircle2,
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -24,6 +23,7 @@ export const WorkshopSettingsPage: React.FC = () => {
   const [workshop, setWorkshop] = useState<Workshop | null>(null);
   const [members, setMembers] = useState<WorkshopMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Form states
   const [name, setName] = useState('');
@@ -31,8 +31,8 @@ export const WorkshopSettingsPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
-  const [weekdaysHours, setWeekdaysHours] = useState('08:00 - 19:00');
-  const [saturdayHours, setSaturdayHours] = useState('09:00 - 15:00');
+  const [weekdaysHours, setWeekdaysHours] = useState('');
+  const [saturdayHours, setSaturdayHours] = useState('');
 
   // Add Member modal state
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
@@ -62,6 +62,7 @@ export const WorkshopSettingsPage: React.FC = () => {
         }
       } catch (err) {
         console.error('Error fetching workshop settings', err);
+        setLoadError('No se pudo consultar la configuración del taller. Esta función aún no está disponible en modo real.');
       } finally {
         setIsLoading(false);
       }
@@ -103,7 +104,7 @@ export const WorkshopSettingsPage: React.FC = () => {
         specialty: newMemberSpecialty,
       });
       setMembers([...members, newMember]);
-      success('Miembro acreditado', `${newMember.name} fue registrado en el equipo del taller.`);
+      success('Miembro registrado', `${newMember.name} fue registrado en el equipo del taller.`);
       setIsAddMemberModalOpen(false);
       setNewMemberName('');
       setNewMemberEmail('');
@@ -116,12 +117,13 @@ export const WorkshopSettingsPage: React.FC = () => {
   if (isLoading) {
     return <PageLoading message="Cargando perfil del taller..." />;
   }
+  if (loadError || !workshop) return <p role="alert" className="rounded-xl border border-line bg-white p-4 text-sm text-muted">{loadError || 'No hay un taller disponible para configurar.'}</p>;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Configuración y Acreditación del Taller"
-        description="Parámetros operativos, datos fiscales, horarios y equipo técnico acreditado para la firma de mantenimientos."
+        title="Configuración del taller"
+        description="Datos disponibles del taller y su equipo."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -132,7 +134,7 @@ export const WorkshopSettingsPage: React.FC = () => {
               <Building className="w-5 h-5 text-brand" />
               <CardTitle className="text-base text-white">Perfil Operativo de las Instalaciones</CardTitle>
             </div>
-            <Badge variant="success" size="sm" dot>TALLER CERTIFICADO</Badge>
+            <Badge variant="outline" size="sm">PERFIL DE TALLER</Badge>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSaveProfile} className="space-y-4">
@@ -245,11 +247,8 @@ export const WorkshopSettingsPage: React.FC = () => {
             </CardHeader>
             <CardContent className="space-y-2.5 text-xs text-graphite-300 leading-relaxed">
               <p>
-                Cada orden completada por un técnico acreditado emite un sello inmutable con firma SHA-256 en el pasaporte del automóvil.
+                La integridad de un registro no certifica por sí sola que el servicio se haya realizado.
               </p>
-              <div className="p-2.5 rounded-lg bg-carbon border border-graphite-700/50 font-mono text-[11px] text-trust flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Llave de Taller: ACTIVA_v1
-              </div>
             </CardContent>
           </Card>
         </div>

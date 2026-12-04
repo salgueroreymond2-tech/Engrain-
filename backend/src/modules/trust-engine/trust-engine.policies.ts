@@ -56,15 +56,36 @@ export type FinalizedMaintenanceSnapshot = {
   performedAt: Date | null; mileageKm: number | null; contentHash: string | null; finalizedHash: string | null;
   finalizedAt: Date | null; createdByUserId: string; organizationId: string | null; evidenceHashes: string[];
   contentHashVersion?: number;
+  category?: string | null; responsibleType?: string | null; responsibleLabel?: string | null;
+  laborCostCents?: number | null; currency?: string | null;
   parts?: Array<{ name: string; partNumber: string | null; quantity: number; unitCostCents: number | null }>;
+  procedures?: Array<{ name: string; description: string | null; completedAt: Date | null }>;
 };
 
 export const finalizedMaintenanceHashesMatch = (record: FinalizedMaintenanceSnapshot): boolean => {
   if (!record.contentHash || !record.finalizedHash || !record.finalizedAt) return false;
   const base = { id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: [...record.evidenceHashes].sort() };
-  const contentHash = (record.contentHashVersion ?? 1) >= 2
-    ? hashRecord({ ...base, contentHashVersion: 2, parts: [...(record.parts ?? [])].map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((a, b) => `${a.partNumber ?? ""}:${a.name}`.localeCompare(`${b.partNumber ?? ""}:${b.name}`)) })
-    : hashRecord(base);
+  const parts = [...(record.parts ?? [])].map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((a, b) => `${a.partNumber ?? ""}:${a.name}`.localeCompare(`${b.partNumber ?? ""}:${b.name}`));
+  const version = record.contentHashVersion ?? 1;
+  const contentHash = version >= 3
+    ? hashRecord({
+      ...base,
+      category: record.category ?? null,
+      responsibleType: record.responsibleType ?? null,
+      responsibleLabel: record.responsibleLabel ?? null,
+      laborCostCents: record.laborCostCents ?? null,
+      currency: record.currency ?? null,
+      contentHashVersion: version >= 4 ? 4 : 3,
+      parts,
+      ...(version >= 4 ? {
+        procedures: [...(record.procedures ?? [])]
+          .map(({ name, description, completedAt }) => ({ name, description, completedAt }))
+          .sort((a, b) => `${a.name}:${a.completedAt?.toISOString() ?? ""}`.localeCompare(`${b.name}:${b.completedAt?.toISOString() ?? ""}`))
+      } : {})
+    })
+    : version >= 2
+      ? hashRecord({ ...base, contentHashVersion: 2, parts })
+      : hashRecord(base);
   const finalizedHash = hashRecord({ contentHash, finalizedAt: record.finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
   return contentHash === record.contentHash && finalizedHash === record.finalizedHash;
 };

@@ -8,7 +8,7 @@
 
 ## Reglas de implementación
 
-- Usar TypeScript estricto, REST bajo `/api/v1`, Prisma y MySQL.
+- Usar TypeScript estricto, REST bajo `/api/v1`, Prisma y PostgreSQL administrado por Supabase, conforme a la decisión ratificada el 30 de noviembre de 2026.
 - Mantener los módulos aislados por dominio; no introducir microservicios para el MVP.
 - Validar entradas con Zod y devolver el sobre de respuesta descrito en el contrato.
 - No confirmar secretos, archivos `.env`, claves JWT, credenciales ni evidencias reales.
@@ -16,13 +16,14 @@
 
 ## Interfaz y marca
 
-- El frontend sólo se modifica con autorización explícita del usuario. Para esta iteración se autorizó el rediseño de Engrain 5.0.
-- La identidad visual vigente es Automotive Premium Dark: fondo `#202830`, sidebar `#151F26`, tarjetas `#29353D`, acento turquesa `#00B8A9`. Mantener tokens en Tailwind/CSS, no repetir colores ad hoc.
+- El frontend sólo se modifica con autorización explícita del usuario. Para ENGRAIN 8.0 se autorizó integrar Scanner y diagnósticos en las vistas existentes.
+- La identidad visual solicitada para ENGRAIN 8.0 es Oliva Sofisticado: oliva `#6E7C58`, oliva oscuro `#566246`, oliva suave `#87956F`, marfil `#F5F3EE` y turquesa `#00B8A9` sólo como acento secundario. Mantener tokens en Tailwind/CSS y conservar las pantallas existentes.
 - `frontend/public/logo.png` es el original. No redibujar ni reemplazarlo; utilizar sus variantes transparentes con `BrandLogo`.
 - No asociar imágenes genéricas con marca/año de un vehículo. Las referencias de catálogo requieren licencia conocida y coincidencia con año modelo o versión. Preferir foto privada del propietario y usar silueta si no hay imagen verificable.
 - La UI debe distinguir modo demo del modo real. Un error de red nunca se convierte en éxito simulado. No agregar botones, contadores ni URLs demo que aparenten estar conectados.
 - El registro de un vehículo no verifica titularidad legal. Los intervalos sin datos no prueban que un mantenimiento no ocurrió.
 - Las fotos se cargan al bucket privado. Sólo devolver URLs firmadas temporales a usuarios con autorización del vehículo; nunca exponer claves de almacenamiento.
+- Las lecturas simuladas del Scanner se identifican siempre y sólo se guardan en vehículos marcados como demostración. Nunca actualizan el kilometraje real ni se presentan como conexión Bluetooth u OBD2 física.
 
 ## Restricciones de inteligencia artificial y gobernanza
 
@@ -52,6 +53,8 @@
 - Las consultas requieren autorización de vehículo y límite de frecuencia. Los enlaces públicos sólo exponen cobertura cuando la sección fue compartida explícitamente o el pasaporte vigente la incluye.
 
 ## Comandos principales
+
+Para un lanzamiento público, revisar primero `docs/PRODUCTION_AUDIT.md`, probar staging y restauración de respaldo, mantener los proveedores y demostraciones claramente identificados, y conservar PostgreSQL/Supabase y los datos existentes. El usuario administra n8n.
 
 ```bash
 npm install

@@ -2,6 +2,16 @@
 
 Base URL: `http://localhost:3000/api/v1`. Todas las fechas son ISO 8601 UTC y todos los IDs internos son CUID. Swagger: `/docs`; especificación JSON: `/docs.json`.
 
+## Constancias de verificación vehicular del taller
+
+Las rutas `POST /vehicle-verifications/vehicles/:vehicleId`, `GET /vehicle-verifications/vehicles/:vehicleId/workspace`, `GET /vehicle-verifications/vehicles/:vehicleId`, `GET /vehicle-verifications/:id`, `PATCH /vehicle-verifications/:id`, `POST /vehicle-verifications/:id/submit`, `POST /vehicle-verifications/:id/issue`, `POST /vehicle-verifications/:id/revisions`, `POST /vehicle-verifications/:id/revoke` y `GET /vehicle-verifications/:id/report.pdf` requieren sesión activa, membresía activa `MECHANIC` o `WORKSHOP_ADMIN`, y un grant vigente `SERVICE` o `MANAGE` para el vehículo y taller exactos. Sólo `WORKSHOP_ADMIN` puede emitir, revocar o iniciar una revisión de versión.
+
+El body al crear requiere `checklist` (1–30 ítems). Cada ítem incluye `key`, `label`, `status`, `method`, `note?` y `evidenceIds?`. Los estados permitidos son `REVIEWED`, `WORKSHOP_RECORDED`, `OWNER_DECLARED`, `INSUFFICIENT_EVIDENCE`, `NOT_REVIEWED` e `INCONSISTENT`; los métodos son `DOCUMENT`, `VISUAL`, `SYSTEM_RECORD`, `OBD2_READ`, `OWNER_DECLARATION` y `NOT_APPLICABLE`. Hallazgos y limitaciones admiten hasta 5.000 caracteres. Las evidencias referidas deben pertenecer al mismo vehículo autorizado; la API no devuelve `storageKey`.
+
+El flujo es `DRAFT` → `PENDING_REVIEW` → `ISSUED`. El revisor emite una copia inmutable de identificación, historial, órdenes, lecturas OBD2, checklist y metadatos de evidencia; la firma HMAC del servidor y SHA-256 detectan alteraciones. Corregir requiere una nueva versión. Revocar conserva la versión y su motivo. `/vehicle-verifications/public/:publicToken` y `/verify-certificate/:token` son de validación pública limitada: muestran taller, fecha, vehículo con placa parcialmente ocultada, checklist y estado, pero no propietario, VIN, notas privadas ni archivos. El propietario actual puede desactivar el enlace con `POST /vehicle-verifications/owner/:id/revoke-public-access`; esto no revoca la constancia, borra el PDF ni la elimina del historial. El acceso privado al PDF requiere ser miembro del taller con grant al vehículo o propietario actual.
+
+La constancia se denomina “Constancia de verificación de información y evidencias vehiculares”. No representa certificación oficial, peritaje, garantía mecánica, ausencia de fallas, verificación legal ni confirmación de que ocurrió un servicio. Las lecturas OBD2 se presentan separadas de mantenimientos y mantienen su marca de simulación. La firma deriva una clave de dominio con `JWT_REFRESH_SECRET` en el servidor; su rotación requiere conservar el secreto histórico o migrar la validación de versiones antiguas a un llavero versionado. Ninguna clave se entrega al cliente.
+
 ## Sobre de respuesta y seguridad
 
 Catalog endpoint details, permissions, JSON examples, validation limits and errors are maintained in [CATALOG_API_CONTRACT.md](CATALOG_API_CONTRACT.md). Swagger UI is at `/docs`; OpenAPI JSON is at `/docs.json` and includes public, admin and registered-vehicle catalog routes.
@@ -30,7 +40,7 @@ El registro público de taller crea en una transacción la organización, la mem
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
+| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |
@@ -660,25 +670,31 @@ Las rutas de órdenes requieren JWT. Los roles admitidos son `VEHICLE_OWNER`, `M
 | Método y ruta | Acceso | Entrada | Respuestas |
 | --- | --- | --- | --- |
 | `GET /work-orders?vehicleId?&workshopId?&status?` | Dueño/grant con acceso al vehículo; miembro activo del taller de la orden; `SUPER_ADMIN` | Filtros opcionales; máximo 100 resultados | `200`, `401`, `403`, `422` |
-| `POST /work-orders` | `MECHANIC`/`WORKSHOP_ADMIN` miembro activo del taller; `SUPER_ADMIN`; grant `SERVICE`/`MANAGE` al vehículo | `vehicleId`, `title`, `workshopId?`, `description?`, `status?` (`DRAFT`, `SCHEDULED`, `IN_PROGRESS`) | `201`, `403`, `404`, `422` |
+| `POST /work-orders` | `MECHANIC`/`WORKSHOP_ADMIN` miembro activo del taller; `SUPER_ADMIN`; grant `SERVICE`/`MANAGE` al vehículo | `vehicleId`, `title`, `workshopId?`, `description?`, `receptionMileageKm?`, `status?` (`DRAFT`, `SCHEDULED`, `IN_PROGRESS`) | `201`, `403`, `404`, `422` |
 | `GET /work-orders/:id` | Acceso al vehículo y, para taller, membresía activa de su organización | CUID `id` | `200`, `404` |
-| `PATCH /work-orders/:id` | Miembro activo de ese taller con grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `status?`, `title?`, `description?`, `closedAt?` | `200`, `403`, `404`, `409`, `422` |
+| `PATCH /work-orders/:id` | Miembro activo de ese taller con grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `status?`, `title?`, `description?`, `receptionMileageKm?`, `completionMileageKm?`, `items?` | `200`, `403`, `404`, `409`, `422` |
+| `POST /work-orders/:id/evidences` | Miembro activo de la organización del taller y grant `SERVICE`/`MANAGE`; `SUPER_ADMIN` | `application/octet-stream`; `X-File-Name` (base64url), `X-File-Mime-Type`, `X-Evidence-Category` (`BEFORE`, `DURING`, `AFTER`, `COMPONENT`, `PART`, `FINDING`, `OTHER`), `X-Work-Order-Item-Id?`, `X-Evidence-Description?`; máximo 10 MB | `201`, `403`, `404`, `409`, `413`, `415`, `422`, `503`; bucket privado |
 
-El servidor genera `reference` y asigna `closedAt` cuando el estado pasa a `COMPLETED` o `CANCELLED`; ignora el valor de fecha enviado por el cliente. Una orden terminal no se puede volver a editar. Las altas y cambios generan `AuditLog`; las escrituras concurrentes se detectan y responden `409 WORK_ORDER_CHANGED`. `workshopId` se puede omitir si la sesión activa tiene un único taller pertinente; si hay varios, la API exige indicarlo. La recepción de vehículos del frontend usa esta selección única.
+El servidor genera `reference`, `closedAt` y `closedByUserId`; las fechas de cierre no se aceptan del cliente. `items` guarda procedimientos/diagnósticos, piezas solicitadas y piezas usadas con su estado. Al completar, se requiere al menos una actividad completada o una pieza usada; bajo bloqueo de fila, el servidor guarda la orden y su `MaintenanceRecord` finalizado (incluidas actividades, piezas usadas, evidencias, eventos y auditoría) en una sola transacción. El reintento de una orden completada es idempotente sólo si existe exactamente un mantenimiento completado/finalizado vinculado; una orden histórica sin enlace requiere conciliación manual. La cancelación no crea mantenimiento y una orden terminal no puede editarse. `workshopId` se puede omitir si la sesión activa tiene un único taller pertinente; si hay varios, la API exige indicarlo. El kilometraje de recepción y cierre es opcional y nunca se infiere.
 
 `/maintenances` es una interfaz de compatibilidad para el frontend que persiste los datos en `MaintenanceRecord` y `MaintenanceSchedule` de Prisma. Nunca se usa un modelo separado `Maintenance`.
 
 | Método y ruta | Acceso | Entrada | Respuestas |
 | --- | --- | --- | --- |
-| `GET /maintenances?vehicleId?&status?` | Dueño/grant vigente o `SUPER_ADMIN`; talleres requieren grant vigente | Filtros opcionales | `200`, `401`, `403`, `404`, `422` |
-| `POST /maintenances` | Dueño o actor autorizado con grant `SERVICE`/`MANAGE` | `vehicleId`, `title`, `description?`, `status?`, `dueDate?`, `completedAt?`, `mileageKm?`, `workshopId?`, `workOrderId?` | `201`, `403`, `404`, `409`, `422` |
+| `GET /maintenances?vehicleId?&status?` | Dueño/grant vigente o `SUPER_ADMIN`; talleres requieren grant vigente | Filtros opcionales; incluye procedencia, taller, orden, actividades, partes usadas y metadatos de evidencia sin URL privada | `200`, `401`, `403`, `404`, `422` |
+| `POST /maintenances` | Dueño o actor autorizado con grant `SERVICE`/`MANAGE` | `vehicleId`, `title`, `description?`, `status?`, `dueDate?`, `completedAt?`, `mileageKm?`, `intervalKm?`, `intervalDays?`, `reminderEnabled?` (consentimiento del dueño), `sourceName?`, `sourceReference?`, `workshopId?`, `workOrderId?` | `201`, `403`, `404`, `409`, `422` |
 | `GET /maintenances/:id` | Acceso al vehículo asociado | CUID `id` | `200`, `404` |
-| `PATCH /maintenances/:id` | Autor de un horario activo o `SUPER_ADMIN`; requiere acceso `SERVICE`/`MANAGE` | Campos de horario `title?`, `dueDate?`, `mileageKm?`, `status?` | `200`, `403`, `404`, `409`, `422` |
+| `PATCH /maintenances/:id` | Autor de un horario activo o `SUPER_ADMIN`; requiere acceso `SERVICE`/`MANAGE` | Campos `title?`, `dueDate?`, `mileageKm?`, `intervalKm?`, `intervalDays?`, `postponedUntil?`, `reminderEnabled?` (sólo dueño), `sourceName?`, `sourceReference?`, `status?` (`SCHEDULED`, `IN_PROGRESS` pausa, `CANCELLED`) | `200`, `403`, `404`, `409`, `422` |
+| `POST /maintenances/:id/reminder-notification` | Dueño que creó el horario y dio consentimiento | Sin cuerpo; genera notificación interna idempotente sólo si está próximo/vencido | `200`, `401`, `403`, `404`, `409` |
+| `GET /notifications` | Sesión activa; sólo notificaciones del usuario | `unreadOnly?=true|false`; máximo 100 | `200`, `401`, `422` |
+| `PATCH /notifications/:id/read` | Sesión activa; sólo su notificación | CUID `id` | `200`, `401`, `404` |
 | `DELETE /maintenances/:id` | Requiere sesión; el intento autorizado se audita | CUID `id` | `409 AUDITED_RECORD_IMMUTABLE` o `409 SCHEDULE_NOT_DELETABLE` |
 
 `status: SCHEDULED` crea un `MaintenanceSchedule`; `IN_PROGRESS` crea un `MaintenanceRecord` en borrador; `COMPLETED` crea y finaliza un `MaintenanceRecord` por medio del servicio de confianza. `dueDate` sólo aplica a horarios. La procedencia la asigna el servidor: propietarios generan `OWNER_DECLARED`; miembros de taller sólo generan `WORKSHOP_RECORDED` con membresía y grant del taller comprobados. Si hay varios talleres autorizados, se exige `workshopId` o `workOrderId`. `recordType` distingue `MAINTENANCE_SCHEDULE` de `MAINTENANCE_RECORD`; las respuestas de registros incluyen procedencia, integridad, evidencia e identidad por separado.
 
-Los mantenimientos nunca se borran ni se actualizan directamente por estas rutas. La modificación de un registro histórico responde `409 AUDITED_RECORD_IMMUTABLE`; para finalizar un borrador se usa `POST /maintenance-records/:id/finalize`, y para corregir uno finalizado se crea una versión mediante `POST /maintenance-records/:id/corrections`. Un horario puede pausarse con `status: IN_PROGRESS` o marcarse completado; su eliminación ordinaria responde `409` y se audita.
+Los mantenimientos nunca se borran ni se actualizan directamente por estas rutas. La modificación de un registro histórico responde `409 AUDITED_RECORD_IMMUTABLE`; para finalizar un borrador se usa `POST /maintenance-records/:id/finalize`, y para corregir uno finalizado se crea una versión mediante `POST /maintenance-records/:id/corrections`. Un horario puede posponerse, pausarse o cancelarse; no puede marcarse completado hasta registrar el servicio realizado en el historial. Su eliminación ordinaria responde `409` y se audita.
+
+Los intervalos de esta primera versión se consideran personalizados y se guardan en `MaintenanceSchedule`; no se presentan como reglas del fabricante. El cálculo determinista usa sólo fecha configurada y lecturas de kilometraje no simuladas ni marcadas inconsistentes. La franja de proximidad es 30 días o 500 km. Una finalización con fecha/kilometraje verificable recalcula el siguiente vencimiento en horarios activos del mismo vehículo y título, sólo para las unidades con intervalo configurado. Las notificaciones se guardan en el centro interno, requieren consentimiento explícito por horario y usan una clave única asociada al vencimiento para evitar duplicados. No hay SMTP, push, job periódico ni workflow n8n conectado en el repositorio revisado; la generación de la notificación está disponible como acción explícita. No existe catálogo de partes integrado en esta versión: la interfaz no devuelve compatibilidades, OEM, precio ni disponibilidad ficticios y debe indicar que el número de parte está pendiente de confirmar en fuente/taller.
 
 ## Engrain AI Agents
 
@@ -752,5 +768,43 @@ La declaración de mantenimiento previo reutiliza `POST /vehicles/:id/evidences`
 
 La migración `20261122160000_history_coverage_gap_detector` está creada pero no aplicada a Supabase; requiere `prisma migrate deploy`.
 
+## Informes privados de consulta vehicular Egobytes
+
+`GET /vehicles/:id/egobytes-report` requiere sesión y acceso OWNER/MANAGE. Devuelve el último informe guardado para la placa actual o `saved: null`; no genera una consulta al proveedor.
+
+`POST /vehicles/:id/egobytes-report` consulta la placa guardada en el vehículo y recibe `{ "plateClass": "particular" | "CL" | "MOT" }`. Guarda de forma privada la respuesta exitosa. Puede completar un VIN ausente sólo cuando la respuesta del proveedor coincide con la placa y el VIN supera la validación; no reemplaza un VIN ya registrado. La consulta requiere credenciales del proveedor, bucket privado y una clave de cifrado de informes. Puede generar un cargo del proveedor aunque no encuentre información.
+
+`POST /vehicles/:id/egobytes-report/pdf` recibe `{ "reportId": "..." }` y descarga el informe previamente guardado, sin una nueva consulta. Los informes son información registral/proporcionada por Egobytes y estimaciones referenciales; no certifican titularidad, cobertura de fuentes ni estado mecánico. No afirmar consulta directa a Hacienda o COSEVI cuando el dato proviene del proveedor.
+
 
 Los resultados incluyen `metrics.calendarYearsWithoutEngrainEvents`, que identifica años calendario intermedios sin eventos registrados en Engrain. Es un indicador de disponibilidad de datos y no prueba que el vehículo no recibiera servicios en esos años.
+
+## Registro manual de mantenimiento del propietario
+
+La pantalla reutiliza `MaintenanceRecord`, `ServiceEvidence`, `MaintenanceSchedule` y el flujo de confianza existente; no crea tablas paralelas. Los campos opcionales `category`, `responsibleType`, `responsibleLabel`, `laborCostCents` y `currency` amplían los registros; `maintenance_schedules.notes` guarda notas del recordatorio. La migración aditiva `20261203170000_owner_manual_maintenance_fields` sólo agrega columnas nullable.
+
+`POST /vehicles/:id/maintenance-records` acepta categoría, responsable declarado, costos en centavos, moneda, repuestos y hasta 12 IDs de evidencias previamente subidas. El servidor comprueba acceso al vehículo y que las evidencias privadas hayan sido cargadas por el usuario autenticado para ese vehículo. El propietario siempre se registra como `OWNER_DECLARED`. Los enlaces de evidencia se emiten como URLs firmadas temporales mediante `GET /evidences/:id/link`.
+
+Las correcciones usan `POST /maintenance-records/:id/corrections` y `POST /maintenance-records/:id/finalize`. Sólo el autor propietario puede corregir sus propios registros manuales; cada corrección agrega una versión y conserva la anterior y su procedencia. No se permite editar registros de taller ni lecturas OBD2 desde esta pantalla. El historial no tiene eliminación ordinaria.
+
+El costo, responsable y trabajo son declaraciones del usuario. Adjuntar una factura, calcular hashes o finalizar un registro no certifica que el trabajo ocurrió ni el estado mecánico del vehículo. Los siguientes kilometrajes y fechas son recordatorios ingresados por la persona, no intervalos universales de fabricante.
+
+## Centro de control administrativo
+
+Todos los endpoints `/api/v1/admin/*` requieren JWT y el rol global `SUPER_ADMIN`, validado en el backend. Las listas son paginadas (por defecto 25, máximo 100); `search` admite hasta 120 caracteres y los filtros de rol/estado/tipo se validan con Zod.
+
+| Endpoint | Consulta | Respuesta |
+| --- | --- | --- |
+| `GET /admin/overview` | Métricas agregadas reales, desglose de vehículos reales/demostración y actividad de auditoría reciente minimizada | 200 `{ success, data }`; 401/403 |
+| `GET /admin/users?page=&limit=&search=&role=&status=` | Datos administrativos permitidos y membresías organizacionales; nunca contraseñas, hashes, sesiones ni tokens | 200 con elementos y paginación; 401/403/422 |
+| `GET /admin/organizations?page=&limit=&search=&role=&status=&type=` | Organizaciones, taller vinculado y conteos agregados de miembros, órdenes y mantenimientos | 200 con elementos y paginación; 401/403/422 |
+
+El panel web está en `/admin` y sólo enruta al usuario autenticado con rol `SUPER_ADMIN`; la autorización efectiva sigue estando en el backend. El catálogo de agentes, workflows e integraciones reutiliza los endpoints existentes. Las ejecuciones verificadas de n8n no están disponibles y se muestran como no verificadas. El panel no habilita cambios de usuarios, organizaciones, roles o solicitudes de eliminación hasta contar con flujo autorizado, controles de último administrador y auditoría apropiada.
+
+### Agentes vehiculares ejecutables — ampliación
+
+`POST /ai/agents/AG-02/execute`, `AG-03`, `AG-04`, `AG-05`, `AG-06`, `AG-07`, `AG-08`, `AG-09`, `AG-10` y `AG-12` requieren JWT. El cuerpo acepta exactamente un contexto: `{ "vehicleId": "<CUID>" }` para agentes vehiculares o `{ "organizationId": "<CUID>" }` para AG-07. AG-07 limita la consulta a una organización de taller activa autorizada; para los otros agentes se vuelve a comprobar el acceso al vehículo. `question` sólo la consume AG-02, con máximo de 800 caracteres.
+
+AG-02 recupera referencias RAG autorizadas localmente y bloquea señales de prompt injection. AG-06 resume conteos de metadatos de evidencia, sin abrir binarios ni certificar autenticidad. AG-07 resume órdenes del taller autorizado y señala antigüedad para revisión, sin cambiar estados ni asignaciones. AG-09 organiza registros autorizados y fuentes pendientes como lista de comprobación informativa; no aconseja comprar ni certifica estado legal/mecánico. AG-10 agrega evaluaciones de triage sin alterar su revisión humana. AG-12 consulta de sólo lectura la ficha, eventos, mantenimientos, diagnósticos y cobertura para preparar un resumen interno; no crea ni publica un pasaporte. Los resultados incluyen `provider`, `isSimulated`, fuentes, advertencias y auditoría.
+
+Estos endpoints usan recuperación local y reglas deterministas; no significan que se haya ejecutado DeepSeek, Jev u otro proveedor externo. La respuesta generativa externa continúa deshabilitada hasta completar minimización y aprobación operativa del proveedor en Trust Center.

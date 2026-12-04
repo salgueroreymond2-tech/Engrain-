@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -52,10 +52,15 @@ export const transferService = {
 
     const acceptedAt = new Date();
     return prisma.$transaction(async (transaction) => {
+      // Serialize transfer with report sharing and prevent concurrent acceptance.
+      await transaction.$queryRaw`SELECT "id" FROM "vehicles" WHERE "id" = ${transfer.vehicleId} FOR UPDATE`;
+      const pending = await transaction.vehicleTransfer.findFirst({ where: { id: transferId, status: "PENDING", expiresAt: { gt: acceptedAt } }, select: { id: true } });
+      if (!pending) throw new AppError(409, "TRANSFER_NOT_PENDING", "This transfer is no longer pending.");
       await transaction.vehicleOwnership.updateMany({ where: { vehicleId: transfer.vehicleId, isCurrent: true }, data: { isCurrent: false, releasedAt: acceptedAt } });
       await transaction.vehicleOwnership.create({ data: { vehicleId: transfer.vehicleId, userId: actor.id, ownerKind: "USER", acquiredAt: acceptedAt, isCurrent: true } });
       const accepted = await transaction.vehicleTransfer.update({ where: { id: transferId }, data: { status: "ACCEPTED", toUserId: actor.id, acceptedAt } });
       await transaction.vehicleAccessGrant.updateMany({ where: { vehicleId: transfer.vehicleId, status: "ACTIVE" }, data: { status: "REVOKED", revokedAt: acceptedAt } });
+      await transaction.$executeRaw`UPDATE "diagnostic_shares" SET "revokedAt" = ${acceptedAt} WHERE "revokedAt" IS NULL AND "diagnosticId" IN (SELECT "id" FROM "diagnostic_scans" WHERE "vehicleId" = ${transfer.vehicleId})`;
       await transaction.vehiclePassport.updateMany({ where: { vehicleId: transfer.vehicleId, status: "ACTIVE" }, data: { status: "REVOKED", revokedAt: acceptedAt, revokedByUserId: actor.id } });
       const contentHash = hashRecord({ transferId, vehicleId: transfer.vehicleId, acceptedAt, newOwnerUserId: actor.id });
       const event = await transaction.vehicleEvent.create({

@@ -6,9 +6,18 @@ const cuid = z.string().cuid();
 
 export const vehicleIdSchema = z.object({ id: cuid });
 export const diagnosticIdSchema = z.object({ id: cuid });
+export const diagnosticShareParamsSchema = z.object({ id: cuid, shareId: z.string().uuid() });
+export const diagnosticShareSchema = z.object({ workshopId: cuid }).strict();
+export const shareIdParamsSchema = z.object({ shareId: z.string().uuid() });
+export const diagnosticObservationSchema = z.object({
+  description: z.string().trim().min(3).max(2000),
+  idempotencyKey: z.string().uuid(),
+  workOrderId: cuid.optional()
+}).strict();
 
 export const simulateDiagnosticSchema = z.object({
-  scenario: z.enum(simulatedObdScenarios)
+  scenario: z.enum(simulatedObdScenarios),
+  idempotencyKey: z.string().uuid().optional()
 });
 
 export const measurementSeriesSchema = z.object({

@@ -1,4 +1,4 @@
-import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../../generated/service-verification-client-runtime";
+import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../generated/prisma/client";
 
 import { servicePrisma as prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
@@ -9,13 +9,19 @@ import { vehicleService } from "../vehicles/vehicle.service";
 import { authorizeVehicleRead, FraudSignalService, WorkshopIdentityService } from "../trust-engine/trust-engine.service";
 import { assessMileage } from "../trust-engine/trust-engine.policies";
 import { VehicleHistoryAuditService } from "../trust-engine/vehicle-history-audit.service";
+import { assertOwnerMayCorrectMaintenance } from "../maintenances/maintenance-correction.policy";
 
 type Actor = { id: string; role: UserRole };
 type MaintenanceInput = {
   title: string;
+  category?: string;
   description?: string;
   performedAt?: Date;
   mileageKm?: number;
+  responsibleType?: string;
+  responsibleLabel?: string | null;
+  laborCostCents?: number | null;
+  currency?: string | null;
   status?: MaintenanceStatus;
   workOrderId?: string;
   workshopId?: string;
@@ -24,14 +30,14 @@ type MaintenanceInput = {
   evidenceIds: string[];
   parts: Array<{ partNumber?: string; name: string; quantity: number; unitCostCents?: number }>;
 };
-type CorrectionInput = Pick<MaintenanceInput, "title" | "description" | "performedAt" | "mileageKm" | "recordSource" | "evidenceIds"> & { parts?: MaintenanceInput["parts"]; correctionReason: string };
+type CorrectionInput = Pick<MaintenanceInput, "title" | "category" | "description" | "performedAt" | "mileageKm" | "responsibleType" | "responsibleLabel" | "laborCostCents" | "currency" | "recordSource" | "evidenceIds"> & { parts?: MaintenanceInput["parts"]; correctionReason: string };
 type Transaction = Prisma.TransactionClient;
 
 const appendTrustAudit = (transaction: Transaction, input: Parameters<typeof VehicleHistoryAuditService.append>[1]) =>
-  VehicleHistoryAuditService.append(transaction as unknown as import("@prisma/client").Prisma.TransactionClient, input);
+  VehicleHistoryAuditService.append(transaction as unknown as import("../../generated/prisma/client").Prisma.TransactionClient, input);
 
 const writeTransactionalAudit = (input: Parameters<typeof writeAudit>[0], transaction: Transaction) =>
-  writeAudit(input, transaction as unknown as import("@prisma/client").PrismaClient);
+  writeAudit(input, transaction as unknown as import("../../generated/prisma/client").PrismaClient);
 
 const requireServiceAccess = async (vehicleId: string, actor: Actor) => {
   const access = await authorizeVehicleRead(vehicleId, actor);
@@ -77,7 +83,7 @@ const identityForSource = (source: RecordSource) => source === "WORKSHOP_RECORDE
 
 const createFinalizedEvent = async (transaction: Transaction, input: {
   vehicleId: string;
-  type: "MILEAGE_RECORDED" | "MILEAGE_INCONSISTENCY_DETECTED" | "MAINTENANCE_FINALIZED" | "MAINTENANCE_CORRECTED";
+  type: "MILEAGE_RECORDED" | "MILEAGE_INCONSISTENCY_DETECTED" | "MAINTENANCE_RECORDED" | "MAINTENANCE_FINALIZED" | "MAINTENANCE_CORRECTED";
   source: RecordSource;
   authorUserId: string;
   organizationId?: string;
@@ -122,6 +128,9 @@ export const evaluateMileageInconsistency = (previousMileageKm: number | undefin
 export const trustService = {
   async recordMileage(vehicleId: string, actor: Actor, input: { mileageKm: number; recordedAt?: Date; recordSource: RecordSource; organizationId?: string }, requestId?: string) {
     await requireServiceAccess(vehicleId, actor);
+    if (input.recordSource === "SIMULATED") {
+      throw new AppError(422, "SIMULATED_MILEAGE_NOT_ALLOWED", "Simulated mileage cannot be added to vehicle history.");
+    }
     await validateSourceAuthority(input.recordSource, input.organizationId, undefined, actor);
     const recordedAt = input.recordedAt ?? new Date();
     const identityStatus = identityForSource(input.recordSource);
@@ -175,13 +184,15 @@ export const trustService = {
       const record = await transaction.maintenanceRecord.create({
         data: {
           vehicleId, workOrderId: input.workOrderId, workshopId: input.workshopId, organizationId: input.organizationId,
-          createdByUserId: actor.id, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm,
+          createdByUserId: actor.id, title: input.title, category: input.category, description: input.description, performedAt, mileageKm: input.mileageKm,
+          responsibleType: input.responsibleType, responsibleLabel: input.responsibleLabel,
+          laborCostCents: input.laborCostCents, currency: input.currency ?? (input.laborCostCents !== undefined || input.parts.some((part) => part.unitCostCents !== undefined) ? "CRC" : undefined),
           status: input.status ?? "SCHEDULED", recordSource: input.recordSource, identityStatus, evidenceStatus,
-          isSimulated, contentHashVersion: 2,
-          contentHash: hashRecord({ vehicleId, title: input.title, description: input.description, performedAt, mileageKm: input.mileageKm, status: input.status ?? "SCHEDULED", recordSource: input.recordSource, contentHashVersion: 2, evidenceHashes: evidences.map((item) => item.sha256).sort(), parts: partsSnapshot }),
+          isSimulated, contentHashVersion: 3,
+          contentHash: hashRecord({ vehicleId, title: input.title, category: input.category ?? null, description: input.description, performedAt, mileageKm: input.mileageKm, responsibleType: input.responsibleType ?? null, responsibleLabel: input.responsibleLabel ?? null, laborCostCents: input.laborCostCents ?? null, currency: input.currency ?? null, status: input.status ?? "SCHEDULED", recordSource: input.recordSource, contentHashVersion: 3, evidenceHashes: evidences.map((item) => item.sha256).sort(), parts: partsSnapshot }),
           parts: { create: input.parts }
         },
-        include: { parts: true }
+        include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } }
       });
       if (evidences.length > 0) {
         const attached = await transaction.serviceEvidence.updateMany({ where: { id: { in: evidences.map((item) => item.id) }, maintenanceRecordId: null, vehicleId, uploadedByUserId: actor.id }, data: { maintenanceRecordId: record.id } });
@@ -200,6 +211,76 @@ export const trustService = {
     });
   },
 
+  async createCompletedWorkOrderMaintenance(transaction: Transaction, input: {
+    workOrderId: string; vehicleId: string; workshopId: string; organizationId: string; actor: Actor;
+    title: string; description?: string; performedAt: Date; mileageKm?: number;
+    items: Array<{ id: string; type: "PROCEDURE" | "DIAGNOSTIC" | "PART" | "SUPPLY"; status: string; description: string; quantity: number; partNumber: string | null; unitPriceCents: number | null; completedAt: Date | null }>;
+    evidenceIds: string[]; requestId?: string;
+  }) {
+    const existing = await transaction.maintenanceRecord.findMany({ where: { workOrderId: input.workOrderId }, take: 2 });
+    if (existing.length > 1) throw new AppError(409, "WORK_ORDER_MAINTENANCE_AMBIGUOUS", "More than one maintenance record is already linked to this work order; reconcile it before closing.");
+    if (existing.length === 1) {
+      if (existing[0].status !== "COMPLETED" || existing[0].integrityStatus !== "FINALIZED") {
+        throw new AppError(409, "WORK_ORDER_MAINTENANCE_CONFLICT", "A non-finalized maintenance record is already linked to this work order.");
+      }
+      return { maintenance: existing[0], created: false };
+    }
+
+    const procedures = input.items.filter((item) => (item.type === "PROCEDURE" || item.type === "DIAGNOSTIC") && item.status === "COMPLETED");
+    const usedParts = input.items.filter((item) => (item.type === "PART" || item.type === "SUPPLY") && item.status === "USED");
+    if (procedures.length === 0 && usedParts.length === 0) throw new AppError(422, "NO_COMPLETED_WORK", "Mark at least one service as completed or a part as used before closing the work order.");
+
+    const evidences = input.evidenceIds.length === 0 ? [] : await transaction.serviceEvidence.findMany({
+      where: { id: { in: input.evidenceIds }, vehicleId: input.vehicleId, workOrderId: input.workOrderId, maintenanceRecordId: null },
+      select: { id: true, sha256: true }
+    });
+    if (evidences.length !== new Set(input.evidenceIds).size) throw new AppError(409, "WORK_ORDER_EVIDENCE_CHANGED", "The work order evidence changed while it was being closed; reload and retry.");
+
+    const identityStatus = identityForSource("WORKSHOP_RECORDED");
+    const record = await transaction.maintenanceRecord.create({
+      data: {
+        vehicleId: input.vehicleId, workOrderId: input.workOrderId, workshopId: input.workshopId, organizationId: input.organizationId,
+        createdByUserId: input.actor.id, title: input.title, description: input.description, performedAt: input.performedAt,
+        mileageKm: input.mileageKm, status: "IN_PROGRESS", recordSource: "WORKSHOP_RECORDED", identityStatus,
+        evidenceStatus: evidenceStatusFor(input.evidenceIds), integrityStatus: "DRAFT", contentHashVersion: 4,
+        procedures: { create: procedures.map((item) => ({ name: item.description, completedAt: item.completedAt ?? input.performedAt })) },
+        parts: { create: usedParts.map((item) => ({ partNumber: item.partNumber ?? undefined, name: item.description, quantity: item.quantity, unitCostCents: item.unitPriceCents ?? undefined })) }
+      },
+      include: { procedures: true, parts: true }
+    });
+
+    if (evidences.length) {
+      const attached = await transaction.serviceEvidence.updateMany({ where: { id: { in: evidences.map((item) => item.id) }, workOrderId: input.workOrderId, maintenanceRecordId: null }, data: { maintenanceRecordId: record.id } });
+      if (attached.count !== evidences.length) throw new AppError(409, "WORK_ORDER_EVIDENCE_CHANGED", "A work order evidence item was attached concurrently; reload and retry.");
+    }
+
+    const partsSnapshot = record.parts.map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((left, right) => `${left.partNumber ?? ""}:${left.name}`.localeCompare(`${right.partNumber ?? ""}:${right.name}`));
+    const proceduresSnapshot = record.procedures.map(({ name, description, completedAt }) => ({ name, description, completedAt })).sort((left, right) => `${left.name}:${left.completedAt?.toISOString() ?? ""}`.localeCompare(`${right.name}:${right.completedAt?.toISOString() ?? ""}`));
+    const finalizedAt = new Date();
+    const contentHash = hashRecord({ id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: evidences.map((item) => item.sha256).sort(), category: null, responsibleType: null, responsibleLabel: null, laborCostCents: null, currency: null, contentHashVersion: 4, parts: partsSnapshot, procedures: proceduresSnapshot });
+    const finalizedHash = hashRecord({ contentHash, finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
+    const changed = await transaction.maintenanceRecord.updateMany({ where: { id: record.id, integrityStatus: "DRAFT" }, data: { status: "COMPLETED", integrityStatus: "FINALIZED", contentHashVersion: 4, contentHash, finalizedHash, finalizedAt } });
+    if (changed.count !== 1) throw new AppError(409, "WORK_ORDER_MAINTENANCE_FINALIZE_FAILED", "The completed maintenance could not be sealed.");
+    const finalized = await transaction.maintenanceRecord.findUniqueOrThrow({ where: { id: record.id }, include: { procedures: true, parts: true, evidences: true } });
+
+    await transaction.vehicleEvent.create({ data: {
+      vehicleId: input.vehicleId, type: "MAINTENANCE_RECORDED", source: "WORKSHOP_RECORDED", authorUserId: input.actor.id,
+      organizationId: input.organizationId, summary: `Maintenance recorded: ${input.title}`, identityStatus,
+      evidenceStatus: evidenceStatusFor(input.evidenceIds), integrityStatus: "FINALIZED", contentHash,
+      finalizedHash: hashRecord({ contentHash, version: 1 }), finalizedAt, occurredAt: input.performedAt,
+      maintenanceRecordId: record.id, metadata: { workOrderId: input.workOrderId, evidenceCount: evidences.length }
+    } });
+    await createFinalizedEvent(transaction, {
+      vehicleId: input.vehicleId, type: "MAINTENANCE_FINALIZED", source: "WORKSHOP_RECORDED", authorUserId: input.actor.id,
+      organizationId: input.organizationId, summary: `Maintenance finalized: ${input.title}`, identityStatus,
+      evidenceStatus: evidenceStatusFor(input.evidenceIds), maintenanceRecordId: record.id,
+      metadata: { workOrderId: input.workOrderId, contentHash, finalizedHash, version: record.version }, occurredAt: finalizedAt
+    });
+    await appendTrustAudit(transaction, { vehicleId: input.vehicleId, actorUserId: input.actor.id, organizationId: input.organizationId, action: "MAINTENANCE_FINALIZED", entityType: "MaintenanceRecord", entityId: record.id, snapshotHash: hashRecord({ id: record.id, workOrderId: input.workOrderId, contentHash, finalizedHash, version: record.version, finalizedAt }) });
+    await writeTransactionalAudit({ actorUserId: input.actor.id, organizationId: input.organizationId, vehicleId: input.vehicleId, action: "CREATE", entityType: "MaintenanceRecord", entityId: record.id, requestId: input.requestId, metadata: { workOrderId: input.workOrderId, source: "WORKSHOP_RECORDED", evidenceCount: evidences.length, procedureCount: procedures.length, usedPartCount: usedParts.length, integrityStatus: "FINALIZED" } }, transaction);
+    return { maintenance: finalized, created: true };
+  },
+
   async finalizeMaintenance(recordId: string, actor: Actor, requestId?: string) {
     const record = await prisma.maintenanceRecord.findUnique({ where: { id: recordId }, include: { evidences: true, parts: true } });
     if (!record) throw new AppError(404, "MAINTENANCE_NOT_FOUND", "The maintenance record does not exist.");
@@ -208,14 +289,14 @@ export const trustService = {
       throw new AppError(409, "RECORD_FINALIZED", "Finalized records cannot be modified; create a correction version instead.");
     }
     const partsSnapshot = record.parts.map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((a, b) => `${a.partNumber ?? ""}:${a.name}`.localeCompare(`${b.partNumber ?? ""}:${b.name}`));
-    const contentHash = hashRecord({ id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: record.evidences.map((evidence) => evidence.sha256).sort(), contentHashVersion: 2, parts: partsSnapshot });
+    const contentHash = hashRecord({ id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, category: record.category ?? null, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, responsibleType: record.responsibleType ?? null, responsibleLabel: record.responsibleLabel ?? null, laborCostCents: record.laborCostCents ?? null, currency: record.currency ?? null, evidenceHashes: record.evidences.map((evidence) => evidence.sha256).sort(), contentHashVersion: 3, parts: partsSnapshot });
     const finalizedAt = new Date();
     const finalizedHash = hashRecord({ contentHash, finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
 
     return prisma.$transaction(async (transaction) => {
-      const updated = await transaction.maintenanceRecord.updateMany({ where: { id: recordId, integrityStatus: "DRAFT" }, data: { status: "COMPLETED", integrityStatus: "FINALIZED", contentHash, contentHashVersion: 2, finalizedHash, finalizedAt } });
+      const updated = await transaction.maintenanceRecord.updateMany({ where: { id: recordId, integrityStatus: "DRAFT" }, data: { status: "COMPLETED", integrityStatus: "FINALIZED", contentHash, contentHashVersion: 3, finalizedHash, finalizedAt } });
       if (updated.count !== 1) throw new AppError(409, "RECORD_FINALIZED", "Another request finalized this record; finalized records cannot be overwritten.");
-      const finalized = await transaction.maintenanceRecord.findUniqueOrThrow({ where: { id: recordId } });
+      const finalized = await transaction.maintenanceRecord.findUniqueOrThrow({ where: { id: recordId }, include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } } });
       await createFinalizedEvent(transaction, {
         vehicleId: record.vehicleId, type: "MAINTENANCE_FINALIZED", source: record.recordSource, authorUserId: actor.id, organizationId: record.organizationId ?? undefined,
         summary: `Maintenance finalized: ${record.title}`, identityStatus: record.identityStatus, evidenceStatus: record.evidenceStatus,
@@ -234,7 +315,11 @@ export const trustService = {
     if (original.integrityStatus !== "FINALIZED") {
       throw new AppError(409, "RECORD_NOT_FINALIZED", "Use the draft record directly; correction versions are reserved for finalized records.");
     }
-    const source = input.recordSource ?? original.recordSource;
+    assertOwnerMayCorrectMaintenance(actor, original);
+    if (input.recordSource && input.recordSource !== original.recordSource) {
+      throw new AppError(422, "PROVENANCE_CANNOT_CHANGE", "A correction must preserve the original record source.");
+    }
+    const source = original.recordSource;
     if (source === "OBD2_DEVICE") throw new AppError(422, "INVALID_RECORD_SOURCE", "OBD2 readings must be recorded as diagnostic scans, not maintenance records.");
     await validateSourceAuthority(source, original.organizationId ?? undefined, original.workshopId ?? undefined, actor, true);
     const identityStatus = identityForSource(source);
@@ -249,14 +334,17 @@ export const trustService = {
       const correction = await transaction.maintenanceRecord.create({
         data: {
           vehicleId: original.vehicleId, workOrderId: original.workOrderId, workshopId: original.workshopId, organizationId: original.organizationId,
-          createdByUserId: actor.id, title: input.title ?? original.title, description: input.description ?? original.description,
-          performedAt, mileageKm: input.mileageKm ?? original.mileageKm, status: "IN_PROGRESS", recordSource: source,
-          identityStatus, evidenceStatus, version: original.version + 1, contentHashVersion: 2, isSimulated: original.isSimulated,
+          createdByUserId: actor.id, title: input.title ?? original.title, category: input.category ?? original.category, description: input.description === undefined ? original.description : input.description || null,
+          performedAt, mileageKm: input.mileageKm ?? original.mileageKm, responsibleType: input.responsibleType ?? original.responsibleType,
+          responsibleLabel: input.responsibleLabel === undefined ? original.responsibleLabel : input.responsibleLabel || null,
+          laborCostCents: input.laborCostCents === undefined ? original.laborCostCents : input.laborCostCents,
+          currency: input.currency === undefined ? original.currency : input.currency, status: "IN_PROGRESS", recordSource: source,
+          identityStatus, evidenceStatus, version: original.version + 1, contentHashVersion: 3, isSimulated: original.isSimulated,
           supersedesId: original.id, correctionReason: input.correctionReason,
-          contentHash: hashRecord({ supersedesId: original.id, version: original.version + 1, title: input.title ?? original.title, description: input.description ?? original.description, performedAt, mileageKm: input.mileageKm ?? original.mileageKm, source, contentHashVersion: 2, evidenceHashes: evidences.map((item) => item.sha256).sort(), parts: partsSnapshot }),
+          contentHash: hashRecord({ supersedesId: original.id, version: original.version + 1, title: input.title ?? original.title, category: input.category ?? original.category ?? null, description: input.description === undefined ? original.description : input.description || null, performedAt, mileageKm: input.mileageKm ?? original.mileageKm, responsibleType: input.responsibleType ?? original.responsibleType ?? null, responsibleLabel: input.responsibleLabel === undefined ? original.responsibleLabel ?? null : input.responsibleLabel || null, laborCostCents: input.laborCostCents === undefined ? original.laborCostCents ?? null : input.laborCostCents, currency: input.currency === undefined ? original.currency ?? null : input.currency, source, contentHashVersion: 3, evidenceHashes: evidences.map((item) => item.sha256).sort(), parts: partsSnapshot }),
           parts: { create: parts }
         },
-        include: { parts: true }
+        include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } }
       });
       if (evidences.length > 0) {
         const attached = await transaction.serviceEvidence.updateMany({ where: { id: { in: evidences.map((item) => item.id) }, maintenanceRecordId: null, vehicleId: original.vehicleId, uploadedByUserId: actor.id }, data: { maintenanceRecordId: correction.id } });

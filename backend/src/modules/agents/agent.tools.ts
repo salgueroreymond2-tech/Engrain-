@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import type { Prisma, UserRole } from "../../generated/prisma/client";
 import { z } from "zod";
 
 import { env } from "../../config/env";
@@ -9,6 +9,7 @@ import { promptInjectionSignals } from "../rag/text-extraction.service";
 import { retrievalService } from "../rag/retrieval.service";
 import type { RetrievedSource } from "../rag/citation.service";
 import { vehicleService } from "../vehicles/vehicle.service";
+import { mayManageVehicle } from "../vehicles/vehicle-access.policy";
 import { agentById, type AgentId } from "./agent.catalog";
 import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 import { vehicleTriageService } from "../vehicle-triage/vehicle-triage.service";
@@ -251,7 +252,10 @@ const vehicleDocuments: AgentTool["run"] = async (_args, context) => {
 };
 
 const officialVehicleStudy: AgentTool["run"] = async (_args, context) => {
-  const vehicleId = await vehicleIdFor(context);
+  if (!context.vehicleId) throw new AppError(422, "VEHICLE_REQUIRED", "This agent needs an authorized vehicle context.");
+  const vehicleId = context.vehicleId;
+  const access = await vehicleService.accessFor(vehicleId, context.actor);
+  if (!mayManageVehicle(access)) throw new AppError(404, "VEHICLE_STUDY_NOT_FOUND", "The requested vehicle study is not available.");
   const study = await prisma.vehicleStudy.findFirst({ where: { vehicleId }, orderBy: { createdAt: "desc" }, select: { id: true, status: true, mode: true, isSimulated: true, completedAt: true, createdAt: true, sections: { select: { id: true, key: true, version: true, status: true, source: true, provenance: true, checkedAt: true, validUntil: true, result: true, warnings: true, isSimulated: true }, orderBy: [{ key: "asc" }, { version: "desc" }] } } });
   if (!study) return { result: { available: false, status: "NO_STUDY", note: "No existe un estudio vehicular Engrain guardado." }, sources: [source("VehicleStudyLookup", vehicleId, "Consulta del estudio vehicular", "No hay un estudio vehicular guardado en Engrain para este vehículo; las fuentes oficiales no se consultaron con esta herramienta.")] };
   const latestByKey = new Map<string, typeof study.sections[number]>();
@@ -289,16 +293,25 @@ const workshopOrders: AgentTool["run"] = async (_args, context) => {
   if (context.actor.role !== "SUPER_ADMIN" && !memberships.some((item) => item.organizationId === organizationId)) throw new AppError(404, "ORGANIZATION_NOT_FOUND", "The workshop organization is not available.");
   const organization = await prisma.organization.findFirst({ where: { id: organizationId, type: "WORKSHOP", isActive: true }, select: { id: true, name: true } });
   if (!organization) throw new AppError(404, "ORGANIZATION_NOT_FOUND", "The workshop organization is not available.");
-  const orders = await prisma.workOrder.findMany({
-    where: { organizationId }, select: { id: true, reference: true, title: true, status: true, openedAt: true, closedAt: true }, orderBy: { openedAt: "asc" }, take: 100
-  });
   const now = Date.now();
-  const results = orders.map((order) => ({ id: order.id, reference: order.reference, title: redactProviderText(order.title), status: order.status, openedAt: order.openedAt.toISOString(), closedAt: order.closedAt?.toISOString() ?? null, ageDays: Math.max(0, Math.floor((now - order.openedAt.getTime()) / 86_400_000)), overdueForReview: !order.closedAt && now - order.openedAt.getTime() > 7 * 86_400_000 }));
+  const reviewCutoff = new Date(now - 7 * 86_400_000);
+  const openWhere: Prisma.WorkOrderWhereInput = { organizationId, closedAt: null, status: { notIn: ["COMPLETED", "CANCELLED"] } };
+  const [totalCount, openCount, overdueReviewCount, orders] = await Promise.all([
+    prisma.workOrder.count({ where: { organizationId } }),
+    prisma.workOrder.count({ where: openWhere }),
+    prisma.workOrder.count({ where: { ...openWhere, openedAt: { lt: reviewCutoff } } }),
+    prisma.workOrder.findMany({
+      where: { organizationId }, select: { id: true, reference: true, title: true, status: true, openedAt: true, closedAt: true }, orderBy: { openedAt: "asc" }, take: 100
+    })
+  ]);
+  const results = orders.map((order) => {
+    const isOpen = !order.closedAt && !["COMPLETED", "CANCELLED"].includes(order.status);
+    return { id: order.id, reference: order.reference, title: redactProviderText(order.title), status: order.status, openedAt: order.openedAt.toISOString(), closedAt: order.closedAt?.toISOString() ?? null, ageDays: Math.max(0, Math.floor((now - order.openedAt.getTime()) / 86_400_000)), isOpen, overdueForReview: isOpen && now - order.openedAt.getTime() > 7 * 86_400_000 };
+  });
   const excerpt = results.length
-    ? `Consulta de ${organization.name}: ${results.length} órdenes de trabajo; ${results.filter((item) => !item.closedAt).length} abiertas; ${results.filter((item) => item.overdueForReview).length} abiertas por más de siete días. Estados: ${results.map((item) => `${item.reference} ${item.status} ${item.openedAt}`).join("; ")}.`
-    : `La consulta autorizada de la organización ${organization.name} no encontró órdenes de trabajo en Engrain.`;
-  return { result: { organization: organization.name, orders: results, count: results.length, openCount: results.filter((item) => !item.closedAt).length, overdueReviewCount: results.filter((item) => item.overdueForReview).length }, sources: [source("WorkshopOrderQuery", organization.id, `Órdenes del taller ${organization.name}`, excerpt, { orderCount: results.length, openCount: results.filter((item) => !item.closedAt).length })] };
-};
+    ? `Taller ${organization.name}: ${totalCount} ordenes; ${openCount} abiertas; ${overdueReviewCount} llevan mas de siete dias abiertas. Lista con hasta 100 ordenes mas antiguas.`
+    : `La consulta autorizada no encontro ordenes del taller ${organization.name} en ENGRAIN.`;
+  return { result: { organizationId: organization.id, organization: organization.name, orders: results, count: totalCount, sampleCount: results.length, truncated: totalCount > results.length, openCount, overdueReviewCount }, sources: [source("WorkshopOrderQuery", organization.id, `Ordenes del taller: ${organization.name}`, excerpt, { orderCount: totalCount, sampleCount: results.length, openCount, overdueReviewCount, truncated: totalCount > results.length })] };};
 
 const toolMap: Record<string, AgentTool> = {
   getVehicleInformation: tool("getVehicleInformation", "Returns the basic Engrain vehicle card after rechecking the caller's access.", vehicleInformation),
