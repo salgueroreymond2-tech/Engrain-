@@ -170,9 +170,14 @@ const serializeRecord = (record: {
   createdByUserId: string;
   status: MaintenanceStatus;
   title: string;
+  category: string | null;
   description: string | null;
   performedAt: Date | null;
   mileageKm: number | null;
+  responsibleType: string | null;
+  responsibleLabel: string | null;
+  laborCostCents: number | null;
+  currency: string | null;
   createdAt: Date;
   updatedAt: Date;
   finalizedAt: Date | null;
@@ -184,16 +189,26 @@ const serializeRecord = (record: {
   version: number;
   workOrderId: string | null;
   workshopId: string | null;
+  supersedesId: string | null;
+  correctionReason: string | null;
+  parts: Array<{ id: string; name: string; partNumber: string | null; quantity: number; unitCostCents: number | null }>;
+  evidences: Array<{ id: string; fileName: string; type: string; mimeType: string; sizeBytes: number; sha256: string; createdAt: Date }>;
 }) => ({
   id: record.id,
   vehicleId: record.vehicleId,
   createdById: record.createdByUserId,
   status: record.status,
   title: record.title,
+  category: record.category ?? undefined,
   description: record.description ?? undefined,
   completedAt: record.status === "COMPLETED" ? (record.performedAt ?? record.finalizedAt)?.toISOString() : undefined,
+  performedAt: record.performedAt?.toISOString(),
   dueDate: undefined,
   mileageKm: record.mileageKm ?? undefined,
+  responsibleType: record.responsibleType ?? undefined,
+  responsibleLabel: record.responsibleLabel ?? undefined,
+  laborCostCents: record.laborCostCents ?? undefined,
+  currency: record.currency ?? undefined,
   createdAt: record.createdAt.toISOString(),
   updatedAt: record.updatedAt.toISOString(),
   recordType: "MAINTENANCE_RECORD" as const,
@@ -204,7 +219,11 @@ const serializeRecord = (record: {
   isSimulated: record.isSimulated,
   version: record.version,
   workOrderId: record.workOrderId ?? undefined,
-  workshopId: record.workshopId ?? undefined
+  workshopId: record.workshopId ?? undefined,
+  supersedesId: record.supersedesId ?? undefined,
+  correctionReason: record.correctionReason ?? undefined,
+  parts: record.parts.map((part) => ({ id: part.id, name: part.name, partNumber: part.partNumber ?? undefined, quantity: part.quantity, unitCostCents: part.unitCostCents ?? undefined })),
+  evidences: record.evidences.map(({ id, fileName, type, mimeType, sizeBytes, sha256, createdAt }) => ({ id, fileName, type, mimeType, sizeBytes, sha256, createdAt: createdAt.toISOString() }))
 });
 
 const serializeSchedule = (schedule: {
@@ -212,6 +231,7 @@ const serializeSchedule = (schedule: {
   vehicleId: string;
   createdByUserId: string;
   title: string;
+  notes: string | null;
   nextDueMileageKm: number | null;
   nextDueAt: Date | null;
   status: MaintenanceScheduleStatus;
@@ -225,6 +245,7 @@ const serializeSchedule = (schedule: {
   // frontend compatibility status neutral and expose the schedule state apart.
   status: "SCHEDULED" as const,
   title: schedule.title,
+  description: schedule.notes ?? undefined,
   dueDate: schedule.nextDueAt?.toISOString(),
   mileageKm: schedule.nextDueMileageKm ?? undefined,
   createdAt: schedule.createdAt.toISOString(),
@@ -263,13 +284,18 @@ export const listMaintenances: RequestHandler = asyncHandler(async (request, res
     servicePrisma.maintenanceRecord.findMany({
       where: { vehicleId: { in: vehicleIds }, ...(filters.status ? { status: filters.status } : {}) },
       orderBy: [{ performedAt: "desc" }, { createdAt: "desc" }],
-      take: 200
+      take: 200,
+      include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } }
     }),
     scheduleQuery
   ]);
   const data = [...records.map(serializeRecord), ...schedules.map(serializeSchedule)]
     .filter((item) => !filters.status || item.status === filters.status)
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    .sort((left, right) => {
+      const leftDate = "completedAt" in left ? left.completedAt ?? left.dueDate ?? left.createdAt : left.dueDate ?? left.createdAt;
+      const rightDate = "completedAt" in right ? right.completedAt ?? right.dueDate ?? right.createdAt : right.dueDate ?? right.createdAt;
+      return rightDate.localeCompare(leftDate);
+    });
   response.status(200).json({ success: true, data });
 });
 
@@ -291,26 +317,30 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
     if (input.completedAt || input.workOrderId) {
       throw new AppError(422, "INVALID_SCHEDULE_INPUT", "A schedule cannot contain a completion date or work order reference.");
     }
-    const schedule = await servicePrisma.maintenanceSchedule.create({
-      data: {
-        vehicleId: input.vehicleId,
-        createdByUserId: actor.id,
-        title: input.title,
-        nextDueAt: input.dueDate ? new Date(input.dueDate) : null,
-        nextDueMileageKm: input.mileageKm
-      }
-    });
-    await servicePrisma.auditLog.create({
-      data: {
-        actorUserId: actor.id,
-        organizationId: workshop?.organizationId,
-        vehicleId: input.vehicleId,
-        action: "CREATE",
-        entityType: "MaintenanceSchedule",
-        entityId: schedule.id,
-        requestId: response.locals.requestId as string | undefined,
-        metadata: { status: schedule.status, hasDueDate: Boolean(schedule.nextDueAt) }
-      }
+    const schedule = await servicePrisma.$transaction(async (transaction) => {
+      const created = await transaction.maintenanceSchedule.create({
+        data: {
+          vehicleId: input.vehicleId,
+          createdByUserId: actor.id,
+          title: input.title,
+          notes: input.description,
+          nextDueAt: input.dueDate ? new Date(input.dueDate) : null,
+          nextDueMileageKm: input.mileageKm
+        }
+      });
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: actor.id,
+          organizationId: workshop?.organizationId,
+          vehicleId: input.vehicleId,
+          action: "CREATE",
+          entityType: "MaintenanceSchedule",
+          entityId: created.id,
+          requestId: response.locals.requestId as string | undefined,
+          metadata: { status: created.status, hasDueDate: Boolean(created.nextDueAt) }
+        }
+      });
+      return created;
     });
     response.status(201).json({ success: true, data: serializeSchedule(schedule) });
     return;
@@ -343,7 +373,7 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
 export const getMaintenance: RequestHandler = asyncHandler(async (request, response) => {
   const actor = getActor(response);
   const { id } = maintenanceIdSchema.parse(request.params);
-  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id } });
+  const record = await servicePrisma.maintenanceRecord.findUnique({ where: { id }, include: { parts: true, evidences: { select: { id: true, fileName: true, type: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } } });
   if (record) {
     await vehicleService.accessFor(record.vehicleId, actor);
     response.status(200).json({ success: true, data: serializeRecord(record) });
@@ -376,6 +406,7 @@ export const updateMaintenance: RequestHandler = asyncHandler(async (request, re
 
   const data = {
     ...(input.title !== undefined ? { title: input.title } : {}),
+    ...(input.description !== undefined ? { notes: input.description } : {}),
     ...(input.dueDate !== undefined ? { nextDueAt: new Date(input.dueDate) } : {}),
     ...(input.mileageKm !== undefined ? { nextDueMileageKm: input.mileageKm } : {}),
     ...(input.status !== undefined ? { status: input.status === "SCHEDULED" ? "ACTIVE" as const : input.status === "IN_PROGRESS" ? "PAUSED" as const : "COMPLETED" as const } : {})

@@ -23,6 +23,7 @@ export const createMaintenanceSchema = z.object({
 
 export const updateMaintenanceSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
+  description: z.string().trim().max(10_000).optional(),
   dueDate: z.string().datetime().optional(),
   mileageKm: z.number().int().min(0).max(5_000_000).optional(),
   status: maintenanceStatus.optional()

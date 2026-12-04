@@ -1118,9 +1118,14 @@ model MaintenanceRecord {
   finalizedAt          DateTime?
   contentHashVersion   Int                              @default(1)
   title                String                           @db.VarChar(160)
+  category             String?                          @db.VarChar(40)
   description          String?                          @db.Text
   performedAt          DateTime?
   mileageKm            Int?
+  responsibleType      String?                          @db.VarChar(30)
+  responsibleLabel     String?                          @db.VarChar(160)
+  laborCostCents       Int?
+  currency             String?                          @db.VarChar(3)
   isSimulated          Boolean                          @default(false)
   createdAt            DateTime                         @default(now())
   updatedAt            DateTime                         @updatedAt
@@ -1379,6 +1384,7 @@ model MaintenanceSchedule {
   vehicleId        String
   createdByUserId  String
   title            String                    @db.VarChar(160)
+  notes            String?                   @db.Text
   intervalKm       Int?
   intervalDays     Int?
   nextDueMileageKm Int?
