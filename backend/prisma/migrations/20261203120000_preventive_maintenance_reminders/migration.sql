@@ -1,4 +1,4 @@
-﻿ALTER TABLE "maintenance_schedules"
+ALTER TABLE "maintenance_schedules"
   ADD COLUMN "sourceType" "MaintenanceExpectationSource" NOT NULL DEFAULT 'OWNER_CUSTOM',
   ADD COLUMN "sourceName" VARCHAR(160) NOT NULL DEFAULT 'Configurado por el propietario',
   ADD COLUMN "sourceReference" VARCHAR(500),

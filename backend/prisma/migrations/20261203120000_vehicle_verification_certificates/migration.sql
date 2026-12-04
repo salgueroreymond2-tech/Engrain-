@@ -1,4 +1,4 @@
-﻿CREATE TYPE "VehicleVerificationStatus" AS ENUM ('DRAFT', 'PENDING_REVIEW', 'ISSUED', 'REVOKED', 'SUPERSEDED');
+CREATE TYPE "VehicleVerificationStatus" AS ENUM ('DRAFT', 'PENDING_REVIEW', 'ISSUED', 'REVOKED', 'SUPERSEDED');
 
 CREATE TABLE "vehicle_verification_certificates" (
     "id" TEXT NOT NULL,
