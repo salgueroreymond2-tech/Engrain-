@@ -77,7 +77,7 @@ const identityForSource = (source: RecordSource) => source === "WORKSHOP_RECORDE
 
 const createFinalizedEvent = async (transaction: Transaction, input: {
   vehicleId: string;
-  type: "MILEAGE_RECORDED" | "MILEAGE_INCONSISTENCY_DETECTED" | "MAINTENANCE_FINALIZED" | "MAINTENANCE_CORRECTED";
+  type: "MILEAGE_RECORDED" | "MILEAGE_INCONSISTENCY_DETECTED" | "MAINTENANCE_RECORDED" | "MAINTENANCE_FINALIZED" | "MAINTENANCE_CORRECTED";
   source: RecordSource;
   authorUserId: string;
   organizationId?: string;
@@ -198,6 +198,76 @@ export const trustService = {
       await writeTransactionalAudit({ actorUserId: actor.id, organizationId: input.organizationId, vehicleId, action: "CREATE", entityType: "MaintenanceRecord", entityId: record.id, requestId, metadata: { source: input.recordSource, version: 1, partCount: record.parts.length, isSimulated } }, transaction);
       return record;
     });
+  },
+
+  async createCompletedWorkOrderMaintenance(transaction: Transaction, input: {
+    workOrderId: string; vehicleId: string; workshopId: string; organizationId: string; actor: Actor;
+    title: string; description?: string; performedAt: Date; mileageKm?: number;
+    items: Array<{ id: string; type: "PROCEDURE" | "DIAGNOSTIC" | "PART" | "SUPPLY"; status: string; description: string; quantity: number; partNumber: string | null; unitPriceCents: number | null; completedAt: Date | null }>;
+    evidenceIds: string[]; requestId?: string;
+  }) {
+    const existing = await transaction.maintenanceRecord.findMany({ where: { workOrderId: input.workOrderId }, take: 2 });
+    if (existing.length > 1) throw new AppError(409, "WORK_ORDER_MAINTENANCE_AMBIGUOUS", "More than one maintenance record is already linked to this work order; reconcile it before closing.");
+    if (existing.length === 1) {
+      if (existing[0].status !== "COMPLETED" || existing[0].integrityStatus !== "FINALIZED") {
+        throw new AppError(409, "WORK_ORDER_MAINTENANCE_CONFLICT", "A non-finalized maintenance record is already linked to this work order.");
+      }
+      return { maintenance: existing[0], created: false };
+    }
+
+    const procedures = input.items.filter((item) => (item.type === "PROCEDURE" || item.type === "DIAGNOSTIC") && item.status === "COMPLETED");
+    const usedParts = input.items.filter((item) => (item.type === "PART" || item.type === "SUPPLY") && item.status === "USED");
+    if (procedures.length === 0 && usedParts.length === 0) throw new AppError(422, "NO_COMPLETED_WORK", "Mark at least one service as completed or a part as used before closing the work order.");
+
+    const evidences = input.evidenceIds.length === 0 ? [] : await transaction.serviceEvidence.findMany({
+      where: { id: { in: input.evidenceIds }, vehicleId: input.vehicleId, workOrderId: input.workOrderId, maintenanceRecordId: null },
+      select: { id: true, sha256: true }
+    });
+    if (evidences.length !== new Set(input.evidenceIds).size) throw new AppError(409, "WORK_ORDER_EVIDENCE_CHANGED", "The work order evidence changed while it was being closed; reload and retry.");
+
+    const identityStatus = identityForSource("WORKSHOP_RECORDED");
+    const record = await transaction.maintenanceRecord.create({
+      data: {
+        vehicleId: input.vehicleId, workOrderId: input.workOrderId, workshopId: input.workshopId, organizationId: input.organizationId,
+        createdByUserId: input.actor.id, title: input.title, description: input.description, performedAt: input.performedAt,
+        mileageKm: input.mileageKm, status: "IN_PROGRESS", recordSource: "WORKSHOP_RECORDED", identityStatus,
+        evidenceStatus: evidenceStatusFor(input.evidenceIds), integrityStatus: "DRAFT", contentHashVersion: 3,
+        procedures: { create: procedures.map((item) => ({ name: item.description, completedAt: item.completedAt ?? input.performedAt })) },
+        parts: { create: usedParts.map((item) => ({ partNumber: item.partNumber ?? undefined, name: item.description, quantity: item.quantity, unitCostCents: item.unitPriceCents ?? undefined })) }
+      },
+      include: { procedures: true, parts: true }
+    });
+
+    if (evidences.length) {
+      const attached = await transaction.serviceEvidence.updateMany({ where: { id: { in: evidences.map((item) => item.id) }, workOrderId: input.workOrderId, maintenanceRecordId: null }, data: { maintenanceRecordId: record.id } });
+      if (attached.count !== evidences.length) throw new AppError(409, "WORK_ORDER_EVIDENCE_CHANGED", "A work order evidence item was attached concurrently; reload and retry.");
+    }
+
+    const partsSnapshot = record.parts.map(({ name, partNumber, quantity, unitCostCents }) => ({ name, partNumber, quantity, unitCostCents })).sort((left, right) => `${left.partNumber ?? ""}:${left.name}`.localeCompare(`${right.partNumber ?? ""}:${right.name}`));
+    const proceduresSnapshot = record.procedures.map(({ name, description, completedAt }) => ({ name, description, completedAt })).sort((left, right) => `${left.name}:${left.completedAt?.toISOString() ?? ""}`.localeCompare(`${right.name}:${right.completedAt?.toISOString() ?? ""}`));
+    const finalizedAt = new Date();
+    const contentHash = hashRecord({ id: record.id, vehicleId: record.vehicleId, version: record.version, source: record.recordSource, title: record.title, description: record.description, performedAt: record.performedAt, mileageKm: record.mileageKm, evidenceHashes: evidences.map((item) => item.sha256).sort(), contentHashVersion: 3, parts: partsSnapshot, procedures: proceduresSnapshot });
+    const finalizedHash = hashRecord({ contentHash, finalizedAt, authorUserId: record.createdByUserId, organizationId: record.organizationId });
+    const changed = await transaction.maintenanceRecord.updateMany({ where: { id: record.id, integrityStatus: "DRAFT" }, data: { status: "COMPLETED", integrityStatus: "FINALIZED", contentHashVersion: 3, contentHash, finalizedHash, finalizedAt } });
+    if (changed.count !== 1) throw new AppError(409, "WORK_ORDER_MAINTENANCE_FINALIZE_FAILED", "The completed maintenance could not be sealed.");
+    const finalized = await transaction.maintenanceRecord.findUniqueOrThrow({ where: { id: record.id }, include: { procedures: true, parts: true, evidences: true } });
+
+    await transaction.vehicleEvent.create({ data: {
+      vehicleId: input.vehicleId, type: "MAINTENANCE_RECORDED", source: "WORKSHOP_RECORDED", authorUserId: input.actor.id,
+      organizationId: input.organizationId, summary: `Maintenance recorded: ${input.title}`, identityStatus,
+      evidenceStatus: evidenceStatusFor(input.evidenceIds), integrityStatus: "FINALIZED", contentHash,
+      finalizedHash: hashRecord({ contentHash, version: 1 }), finalizedAt, occurredAt: input.performedAt,
+      maintenanceRecordId: record.id, metadata: { workOrderId: input.workOrderId, evidenceCount: evidences.length }
+    } });
+    await createFinalizedEvent(transaction, {
+      vehicleId: input.vehicleId, type: "MAINTENANCE_FINALIZED", source: "WORKSHOP_RECORDED", authorUserId: input.actor.id,
+      organizationId: input.organizationId, summary: `Maintenance finalized: ${input.title}`, identityStatus,
+      evidenceStatus: evidenceStatusFor(input.evidenceIds), maintenanceRecordId: record.id,
+      metadata: { workOrderId: input.workOrderId, contentHash, finalizedHash, version: record.version }, occurredAt: finalizedAt
+    });
+    await appendTrustAudit(transaction, { vehicleId: input.vehicleId, actorUserId: input.actor.id, organizationId: input.organizationId, action: "MAINTENANCE_FINALIZED", entityType: "MaintenanceRecord", entityId: record.id, snapshotHash: hashRecord({ id: record.id, workOrderId: input.workOrderId, contentHash, finalizedHash, version: record.version, finalizedAt }) });
+    await writeTransactionalAudit({ actorUserId: input.actor.id, organizationId: input.organizationId, vehicleId: input.vehicleId, action: "CREATE", entityType: "MaintenanceRecord", entityId: record.id, requestId: input.requestId, metadata: { workOrderId: input.workOrderId, source: "WORKSHOP_RECORDED", evidenceCount: evidences.length, procedureCount: procedures.length, usedPartCount: usedParts.length, integrityStatus: "FINALIZED" } }, transaction);
+    return { maintenance: finalized, created: true };
   },
 
   async finalizeMaintenance(recordId: string, actor: Actor, requestId?: string) {

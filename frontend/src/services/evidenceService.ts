@@ -4,6 +4,24 @@ import { EvidenceItem, UploadIntentInput, UploadIntentResponse } from '../types/
 const ENABLE_MOCKS = import.meta.env.VITE_ENABLE_MOCK_FALLBACK === 'true';
 
 export const evidenceService = {
+  async uploadWorkOrderEvidence(workOrderId: string, file: File, input: { category: string; description?: string; workOrderItemId?: string }): Promise<EvidenceItem> {
+    return apiClient<EvidenceItem>(`/work-orders/${workOrderId}/evidences`, {
+      method: 'POST',
+      body: file,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Mime-Type': file.type,
+        'X-File-Name': btoa(unescape(encodeURIComponent(file.name))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''),
+        'X-Evidence-Category': input.category,
+        ...(input.workOrderItemId ? { 'X-Work-Order-Item-Id': input.workOrderItemId } : {}),
+        ...(input.description ? { 'X-Evidence-Description': btoa(unescape(encodeURIComponent(input.description))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '') } : {}),
+      },
+    });
+  },
+
+  async getPrivateLink(id: string): Promise<{ url: string; expiresAt: string }> {
+    return apiClient<{ url: string; expiresAt: string }>(`/evidences/${id}/link`);
+  },
   async createUploadIntent(input: UploadIntentInput): Promise<UploadIntentResponse> {
     try {
       return await apiClient<UploadIntentResponse>('/evidences/upload-intents', {

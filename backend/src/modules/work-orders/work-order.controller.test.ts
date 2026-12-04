@@ -1,23 +1,27 @@
 import type { NextFunction, Request, Response, RequestHandler } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { servicePrismaMock, vehicleServiceMock } = vi.hoisted(() => ({
+const { servicePrismaMock, vehicleServiceMock, trustServiceMock } = vi.hoisted(() => ({
   servicePrismaMock: {
     workshop: { findUnique: vi.fn() },
     organizationMember: { findFirst: vi.fn(), findMany: vi.fn() },
     vehicleAccessGrant: { findFirst: vi.fn(), findMany: vi.fn() },
-    workOrder: { findMany: vi.fn(), create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
+    workOrder: { findMany: vi.fn(), create: vi.fn(), findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn() },
+    workOrderLineItem: { findMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
-    $transaction: vi.fn()
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn()
   },
-  vehicleServiceMock: { list: vi.fn(), accessFor: vi.fn() }
+  vehicleServiceMock: { list: vi.fn(), accessFor: vi.fn() },
+  trustServiceMock: { createCompletedWorkOrderMaintenance: vi.fn() }
 }));
 
 vi.mock("../../lib/prisma", () => ({ servicePrisma: servicePrismaMock }));
 vi.mock("../vehicles/vehicle.service", () => ({ vehicleService: vehicleServiceMock }));
+vi.mock("../trust/trust.service", () => ({ trustService: trustServiceMock }));
 
 import { AppError } from "../../shared/errors/app-error";
-import { createWorkOrder, listWorkOrders } from "./work-order.controller";
+import { createWorkOrder, listWorkOrders, updateWorkOrder } from "./work-order.controller";
 
 const cuid = `c${"a".repeat(24)}`;
 const workshopCuid = `c${"d".repeat(24)}`;
@@ -48,6 +52,7 @@ describe("work-order controller authorization", () => {
     vi.resetAllMocks();
     servicePrismaMock.$transaction.mockImplementation((callback: (client: typeof servicePrismaMock) => unknown) => callback(servicePrismaMock));
     servicePrismaMock.auditLog.create.mockResolvedValue({ id: "audit-1" });
+    servicePrismaMock.$queryRaw.mockResolvedValue([]);
     servicePrismaMock.workshop.findUnique.mockResolvedValue({
       id: workshopCuid,
       organizationId: "org-a",
@@ -163,5 +168,42 @@ describe("work-order controller authorization", () => {
       where: expect.objectContaining({ organizationId: { in: ["org-a"] } })
     }));
     expect((result.body as { data: Array<{ id: string }> }).data.map((row) => row.id)).toEqual(["order-a"]);
+  });
+
+  it("closes and links one maintenance record within the transaction", async () => {
+    const order = {
+      id: cuid, vehicleId: cuid, workshopId: workshopCuid, organizationId: "org-a", createdByUserId: "mechanic-1",
+      status: "IN_PROGRESS", title: "Oil service", description: "Oil change", updatedAt: new Date(), closedAt: new Date(),
+      completionMileageKm: 12000, receptionMileageKm: 11000,
+      items: [{ id: "item-1", type: "PROCEDURE", status: "COMPLETED", description: "Oil and filter change", quantity: 1, partNumber: null, unitPriceCents: 0, completedAt: new Date() }],
+      evidences: [], maintenanceRecords: []
+    };
+    servicePrismaMock.workOrder.findUnique.mockResolvedValue(order);
+    servicePrismaMock.workOrder.findUniqueOrThrow.mockResolvedValueOnce(order).mockResolvedValue({ ...order, status: "COMPLETED", closedAt: new Date() });
+    servicePrismaMock.workOrder.updateMany.mockResolvedValue({ count: 1 });
+    trustServiceMock.createCompletedWorkOrderMaintenance.mockResolvedValue({ created: true, maintenance: { id: "maintenance-1" } });
+
+    const result = await invoke(updateWorkOrder, {
+      actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" },
+      params: { id: cuid },
+      body: { status: "COMPLETED", completionMileageKm: 12000 }
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(servicePrismaMock.$queryRaw).toHaveBeenCalled();
+    expect(trustServiceMock.createCompletedWorkOrderMaintenance).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      workOrderId: cuid, vehicleId: cuid, organizationId: "org-a", evidenceIds: [], mileageKm: 12000
+    }));
+    expect(servicePrismaMock.workOrder.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "COMPLETED", closedByUserId: "mechanic-1" }) }));
+  });
+
+  it("does not create maintenance when an order is cancelled", async () => {
+    const order = { id: cuid, vehicleId: cuid, organizationId: "org-a", status: "IN_PROGRESS", title: "Inspection", updatedAt: new Date(), items: [], evidences: [], maintenanceRecords: [] };
+    servicePrismaMock.workOrder.findUnique.mockResolvedValue(order);
+    servicePrismaMock.workOrder.findUniqueOrThrow.mockResolvedValueOnce(order).mockResolvedValue({ ...order, status: "CANCELLED" });
+    servicePrismaMock.workOrder.updateMany.mockResolvedValue({ count: 1 });
+    const result = await invoke(updateWorkOrder, { actor: { id: "mechanic-1", role: "MECHANIC", sessionId: "session-1" }, params: { id: cuid }, body: { status: "CANCELLED" } });
+    expect(result.error).toBeUndefined();
+    expect(trustServiceMock.createCompletedWorkOrderMaintenance).not.toHaveBeenCalled();
   });
 });
