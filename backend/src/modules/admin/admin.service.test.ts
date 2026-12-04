@@ -50,7 +50,7 @@ describe("AdminService", () => {
     const result = await service.overview(admin);
     expect(result.metrics.users).toEqual({ total: 8, active: 7, inactive: 1 });
     expect(result.metrics.vehicles).toEqual({ total: 12, real: 10, simulated: 2 });
-    expect(result.metrics.ai).toMatchObject({ loggedExecutions: 6, failedExecutions: 1, registeredAgents: 6, plannedAgents: 28 });
+    expect(result.metrics.ai).toMatchObject({ loggedExecutions: 6, failedExecutions: 1, registeredAgents: 9, plannedAgents: 28 });
     expect(result.metrics.workflows).toMatchObject({ catalogEntries: 11, verifiedExecutions: 0, evidenceAvailable: false });
   });
 

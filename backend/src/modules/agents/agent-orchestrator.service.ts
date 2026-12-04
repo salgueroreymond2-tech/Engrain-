@@ -80,7 +80,10 @@ const fallbackToolNames: Record<AgentId, string[]> = {
   "vehicle-history": ["getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
   "vehicle-research": ["getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"],
   "workshop-assistant": ["getWorkshopOrders", "getVehicleTriageEvaluations"],
-  "vehicle-purchase-advisor": ["getVehicleInformation", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleMileage", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]
+  "vehicle-purchase-advisor": ["getVehicleInformation", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleMileage", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"],
+  "vehicle-knowledge-assistant": ["getVehicleInformation", "retrieveAutomotiveKnowledge"],
+  "evidence-reviewer": ["getVehicleDocuments", "getMaintenanceRecords", "getVehicleHistoryCoverage"],
+  "digital-passport-assistant": ["getVehicleInformation", "getVehicleHistory", "getMaintenanceRecords", "getDiagnosticScans", "getVehicleHistoryCoverage"]
 };
 
 const localAnswer = (agentId: AgentId, citations: Citation[], status: "NO_CREDENTIALS" | "PROVIDER_ERROR" | "PROMPT_INJECTION" | "INVALID_MODEL_OUTPUT", errorCode?: string) => {

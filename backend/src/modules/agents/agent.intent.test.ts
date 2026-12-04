@@ -14,6 +14,14 @@ describe("agent intent selection", () => {
     expect(selectAgent(question, role, true)).toBe(expected);
   });
 
+  it.each([
+    ["Consulta el conocimiento vehicular autorizado", "VEHICLE_OWNER", "vehicle-knowledge-assistant"],
+    ["Revisa las evidencias de servicio del auto", "VEHICLE_OWNER", "evidence-reviewer"],
+    ["Prepara un resumen del pasaporte digital", "VEHICLE_OWNER", "digital-passport-assistant"]
+  ] as const)("routes '%s' to the expected specialist", (question, role, expected) => {
+    expect(selectAgent(question, role, true)).toBe(expected);
+  });
+
   it("uses the advanced model only for complex or purchase questions", () => {
     expect(chooseModelTier("¿Cuál es el último diagnóstico?", "vehicle-diagnostic")).toBe("STANDARD");
     expect(chooseModelTier("Evalúa integralmente la compra y sus riesgos", "vehicle-purchase-advisor")).toBe("ADVANCED");

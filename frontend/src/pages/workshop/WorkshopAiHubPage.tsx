@@ -13,6 +13,8 @@ import { DiagnosticAgent } from '../../components/ai/DiagnosticAgent';
 import { TriageAgent } from '../../components/ai/TriageAgent';
 import { MaintenancePlanningAgent } from '../../components/ai/MaintenancePlanningAgent';
 import { VehicleResearchAgent } from '../../components/ai/VehicleResearchAgent';
+import { RegisteredReadOnlyAgent } from '../../components/ai/RegisteredReadOnlyAgent';
+import { WorkshopOperationsAgent } from '../../components/ai/WorkshopOperationsAgent';
 
 type Preview = {
   executionId: string;
@@ -44,7 +46,7 @@ export const WorkshopAiHubPage: React.FC = () => {
     vehicleService.getVehicles().then((items) => { if (active) setVehicles(items); }).catch((err: unknown) => {
       if (active) setError(err instanceof Error ? err.message : 'No se pudieron cargar los vehículos.');
     });
-    apiClient<{ plannedAgents: PlannedAgent[] }>('/ai/agents').then((data) => { if (active) setPlanned(data.plannedAgents); }).catch(() => {
+    apiClient<{ plannedAgents?: PlannedAgent[] }>('/ai/agents').then((data) => { if (active) setPlanned(Array.isArray(data.plannedAgents) ? data.plannedAgents : []); }).catch(() => {
       if (active) setCatalogError('No se pudo cargar el catálogo de capacidades en desarrollo.');
     });
     return () => { active = false; };
@@ -102,8 +104,12 @@ export const WorkshopAiHubPage: React.FC = () => {
       </>}
     </section>
     <HistoryConsistencyAgent vehicles={vehicles} demo={demo} />
+    <RegisteredReadOnlyAgent agentId="AG-02" vehicles={vehicles} demo={demo} />
     <DiagnosticAgent vehicles={vehicles} demo={demo} />
+    <RegisteredReadOnlyAgent agentId="AG-06" vehicles={vehicles} demo={demo} />
     <TriageAgent vehicles={vehicles} demo={demo} role="TALLER" />
+    <WorkshopOperationsAgent demo={demo} />
+    <RegisteredReadOnlyAgent agentId="AG-12" vehicles={vehicles} demo={demo} />
     <MaintenancePlanningAgent vehicles={vehicles} demo={demo} />
     <VehicleResearchAgent vehicles={vehicles} demo={demo} />
     {!demo && <section className="max-w-3xl rounded-2xl border border-line bg-white p-6 shadow-automotive">

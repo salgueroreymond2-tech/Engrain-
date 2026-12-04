@@ -13,7 +13,7 @@ This audit reflects the code in this branch, not a live production environment. 
 
 ## Existing but not evidenced as operational
 
-- The agent runtime catalog contains six registered entries; the roadmap contains 28 planned agents. AI decision logs provide execution/failure counts, but do not establish that every registered agent has a successful, attributable run.
+- The agent runtime catalog contains nine registered profiles. Ten roadmap execution endpoints are available for read-only, auditable tasks; their deterministic/RAG result does not prove ten external LLM executions. AI decision logs provide execution/failure counts, but do not establish a successful, attributable run for every profile.
 - The workflow catalog contains 11 entries. The repository does not provide n8n execution evidence or a connected n8n status API, so the panel reports zero verified executions and does not label workflows operational.
 - External provider settings/catalog are reused. Configuration metadata alone is not presented as proof of a successful external request.
 - Governance screens reuse existing Trust Center APIs and their server-side `SUPER_ADMIN` guards. There is no deletion-request workflow endpoint in the inspected contract.
