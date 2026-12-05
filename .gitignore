@@ -4,6 +4,8 @@ backend/src/generated/prisma/
 dist/
 coverage/
 backups/
+playwright-report/
+test-results/
 .env
 .env.*
 !.env.example

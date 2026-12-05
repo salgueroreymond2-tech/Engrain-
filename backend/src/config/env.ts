@@ -73,6 +73,10 @@ const envSchema = z.object({
   SUPABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   SUPABASE_SERVICE_ROLE_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default("vehicle-external-evidence"),
+  RESEND_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
+  AUTH_EMAIL_FROM: z.string().trim().email().optional(),
+  PASSWORD_RESET_URL: z.string().url().optional(),
+  WORKSHOP_SIGNUP_INVITE_SECRET: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(32).max(256).optional()),
   SUPABASE_STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300)
 });
 
@@ -103,6 +107,13 @@ if (parsed.data.NODE_ENV === "production" && new URL(parsed.data.PUBLIC_PASSPORT
 
 if (parsed.data.NODE_ENV === "production" && (new URL(parsed.data.PUBLIC_PASSPORT_URL).protocol !== "https:" || parsed.data.JWT_ACCESS_SECRET === parsed.data.JWT_REFRESH_SECRET)) {
   throw new Error("Production requires an HTTPS public passport URL and distinct JWT secrets.");
+}
+
+if (parsed.data.NODE_ENV === "production" && parsed.data.PASSWORD_RESET_URL) {
+  const passwordResetUrl = new URL(parsed.data.PASSWORD_RESET_URL);
+  if (passwordResetUrl.protocol !== "https:" || passwordResetUrl.username || passwordResetUrl.password) {
+    throw new Error("PASSWORD_RESET_URL must use HTTPS and must not contain credentials in production.");
+  }
 }
 
 if (parsed.data.NODE_ENV === "production" && parsed.data.JEV_MODE === "demo" && !parsed.data.JEV_ALLOW_DEMO_FALLBACK) {

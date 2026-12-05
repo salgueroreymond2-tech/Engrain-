@@ -34,18 +34,34 @@ Salvo donde se indique **público**, las rutas requieren `Authorization: Bearer 
 
 `SUPER_ADMIN`, `WORKSHOP_ADMIN`, `MECHANIC`, `VEHICLE_OWNER`, `DEALERSHIP_ADMIN` y `SALES_AGENT` son los únicos valores admitidos. Además del rol global, los usuarios de organización necesitan una `OrganizationMember` activa; ningún rol de taller recibe acceso a un vehículo sin un `VehicleAccessGrant` vigente.
 
-El registro público de taller crea en una transacción la organización, la membresía activa de su administrador y el perfil `Workshop`. El alta no verifica la identidad legal ni habilita acceso a vehículos; la identidad sigue sin verificar y cada propietario debe conceder acceso explícitamente.
+El registro público de taller crea en una transacción la organización, la membresía activa de su administrador y el perfil `Workshop`. El backend exige un código de invitación de al menos 32 caracteres, configurado sólo en el servidor como `WORKSHOP_SIGNUP_INVITE_SECRET`; sin código o configuración válida, el alta falla cerrada. El alta no verifica la identidad legal ni concede acceso a vehículos; cada propietario debe otorgar un grant explícito.
 
 ## Autenticación y sesiones
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
+| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); `role` opcional, predeterminado `VEHICLE_OWNER`. `WORKSHOP_ADMIN` requiere `workshopName` y `workshopInviteCode` válido. Los términos y la política vigentes deben estar publicados y sus IDs aceptados. | `201`, `403`, `409`, `422`, `429`, `503` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
+| `POST /auth/password-reset/request` | Público, rate limited | `email` | `200` con mensaje uniforme; `422`, `429`; `503` si el proveedor de correo no está configurado |
+| `POST /auth/password-reset/complete` | Público, rate limited | `token`, `password` (8–128 caracteres; máximo 72 bytes UTF-8) | `200`, `400` si el enlace es inválido/vencido, `422`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |
 | `GET /auth/sessions` | Sesión activa | — | `200`, `401` |
 | `DELETE /auth/sessions/:id` | Dueño de sesión | CUID `id` | `204`, `401`, `404` |
+
+El enlace de restablecimiento expira en 30 minutos, se almacena como hash y se puede consumir una vez. Al cambiar la contraseña se revocan las sesiones activas. La entrega de correo requiere configurar `RESEND_API_KEY`, `AUTH_EMAIL_FROM` y `PASSWORD_RESET_URL` en el backend.
+
+## Privacidad y gobernanza de datos
+
+| Método y ruta | Acceso | Body / parámetros | Respuestas |
+| --- | --- | --- | --- |
+| `GET /privacy/documents` | Público | — | `200`; lista documentos publicados y vigentes |
+| `GET /privacy/me/consents` | Sesión activa | — | `200`, `401` |
+| `POST /privacy/me/consents` | Sesión activa | `purpose`, `documentId`, `granted` | `201`, `401`, `422` |
+| `GET /privacy/me/requests` | Sesión activa | — | `200`, `401` |
+| `POST /privacy/me/requests` | Sesión activa | `type`, `scope`, `description`, confirmación de contraseña | `201`, `401`, `422` |
+| `GET /privacy/me/requests/:id/export` | Sujeto de la solicitud | CUID `id` | `200` descarga privada, `401`, `404` |
+| `/privacy/admin/*` | `SUPER_ADMIN` | Véase los esquemas de privacidad | Requiere sesión y autorización administrativa; cada lectura/cambio sensible se audita |
 
 Registro, login y refresh retornan:
 
@@ -78,11 +94,11 @@ El cliente nunca registra ni pone tokens en URL. El refresh token rota al usarse
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
 | `GET /organizations/me` | Sesión activa | — | `200`, `401` |
-| `POST /organizations` | Sesión activa | `name`, `type` (`WORKSHOP`/`DEALERSHIP`), `taxId?`, `email?`, `phone?`, `address?` | `201`, `409`, `422` |
+| `POST /organizations` | Sólo `SUPER_ADMIN` | `name`, `type` (`WORKSHOP`/`DEALERSHIP`), `taxId?`, `email?`, `phone?`, `address?` | `201`, `401`, `403`, `409`, `422` |
 | `POST /workshops` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | `organizationId`, `name`, `phone?`, `address?` | `201`, `403`, `404`, `409` |
 | `GET /workshops/:id/vehicles` | Miembro activo del taller o `SUPER_ADMIN` | CUID `id` | `200`, `404` |
 
-Crear una organización incorpora al solicitante como `WORKSHOP_ADMIN` o `DEALERSHIP_ADMIN`. Un taller se vincula uno-a-uno con una organización `WORKSHOP`.
+Crear una organización desde la API administrativa incorpora la membresía de tipo correspondiente; las cuentas regulares no pueden asignarse membresías administrativas por esta ruta. Un taller se vincula uno-a-uno con una organización `WORKSHOP`.
 
 ## Vehículos, propiedad y grants
 

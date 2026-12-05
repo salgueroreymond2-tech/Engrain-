@@ -307,6 +307,41 @@ enum PassportStatus {
   EXPIRED
 }
 
+enum PrivacyDocumentType {
+  PRIVACY_POLICY
+  TERMS
+  NOTICE
+}
+
+enum PrivacyDocumentStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum PrivacyConsentStatus {
+  GRANTED
+  REVOKED
+}
+
+enum PrivacyRequestType {
+  ACCESS
+  RECTIFICATION
+  DELETION
+}
+
+enum PrivacyRequestStatus {
+  RECEIVED
+  IDENTITY_PENDING
+  UNDER_REVIEW
+  APPROVED
+  PROCESSING
+  COMPLETED
+  REJECTED
+  FAILED
+  CANCELLED
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -341,6 +376,11 @@ enum AuditAction {
   VEHICLE_STUDY_VIEWED
   VEHICLE_STUDY_SOURCES_VIEWED
   VEHICLE_STUDY_REPORT_DOWNLOADED
+  PRIVACY_DOCUMENT_PUBLISHED
+  PRIVACY_CONSENT_CHANGED
+  PRIVACY_REQUEST_CREATED
+  PRIVACY_REQUEST_REVIEWED
+  PRIVACY_DATA_EXPORTED
 }
 
 enum CatalogRecordStatus {
@@ -720,6 +760,7 @@ model User {
   createdAt                  DateTime                         @default(now())
   updatedAt                  DateTime                         @updatedAt
   sessions                   AuthSession[]
+  passwordResetTokens        PasswordResetToken[]
   organizationMemberships    OrganizationMember[]
   vehicleOwnerships          VehicleOwnership[]               @relation("OwnershipUser")
   receivedAccessGrants       VehicleAccessGrant[]             @relation("GrantToUser")
@@ -775,6 +816,11 @@ model User {
   vehicleVerificationsRevoked VehicleVerificationCertificate[] @relation("VehicleVerificationRevokedBy")
   diagnosticSharesGranted   DiagnosticShare[]                @relation("DiagnosticShareGrantor")
   diagnosticObservations    DiagnosticObservation[]          @relation("DiagnosticObservationAuthor")
+  privacyDocumentsPublished PrivacyDocument[]                 @relation("PrivacyDocumentPublisher")
+  privacyConsents            PrivacyConsent[]
+  privacyRequests            PrivacyRequest[]                  @relation("PrivacyRequestSubject")
+  privacyRequestsAssigned    PrivacyRequest[]                  @relation("PrivacyRequestAssignee")
+  privacyRequestActions      PrivacyRequestAction[]            @relation("PrivacyRequestActionActor")
 
   @@map("users")
 }
@@ -793,6 +839,102 @@ model AuthSession {
 
   @@index([userId, revokedAt, expiresAt])
   @@map("auth_sessions")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.VarChar(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt, expiresAt])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model PrivacyDocument {
+  id                String                @id @default(cuid())
+  type              PrivacyDocumentType
+  version           String                @db.VarChar(80)
+  title             String                @db.VarChar(180)
+  content           String                @db.Text
+  contentSha256     String                @db.VarChar(64)
+  status            PrivacyDocumentStatus @default(DRAFT)
+  effectiveAt       DateTime?
+  publishedAt       DateTime?
+  publishedByUserId String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  publishedBy       User?                 @relation("PrivacyDocumentPublisher", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+  consents          PrivacyConsent[]
+
+  @@unique([type, version])
+  @@index([type, status, effectiveAt])
+  @@map("privacy_documents")
+}
+
+model PrivacyConsent {
+  id        String              @id @default(cuid())
+  userId    String
+  documentId String?
+  purpose   String              @db.VarChar(120)
+  status    PrivacyConsentStatus
+  method    String              @db.VarChar(80)
+  requestId String?             @db.VarChar(64)
+  grantedAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  document  PrivacyDocument?    @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([userId, purpose, createdAt])
+  @@index([documentId, createdAt])
+  @@map("privacy_consents")
+}
+
+model PrivacyRequest {
+  id                   String               @id @default(cuid())
+  subjectUserId        String?
+  type                 PrivacyRequestType
+  status               PrivacyRequestStatus @default(RECEIVED)
+  scope                String               @db.VarChar(120)
+  description          String               @db.Text
+  requestedCorrection  String?              @db.Text
+  identityVerifiedAt   DateTime?
+  assignedToUserId     String?
+  dueAt                DateTime?
+  resolutionReason     String?              @db.Text
+  completedAt          DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  subject              User?                @relation("PrivacyRequestSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+  assignedTo           User?                @relation("PrivacyRequestAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  actions              PrivacyRequestAction[]
+
+  @@index([subjectUserId, createdAt])
+  @@index([status, createdAt])
+  @@index([assignedToUserId, status])
+  @@map("privacy_requests")
+}
+
+model PrivacyRequestAction {
+  id             String         @id @default(cuid())
+  requestId      String
+  actorUserId    String?
+  action         String         @db.VarChar(80)
+  category       String?        @db.VarChar(120)
+  outcome        String         @db.Text
+  idempotencyKey String?        @unique @db.VarChar(120)
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+  request        PrivacyRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor          User?          @relation("PrivacyRequestActionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt])
+  @@map("privacy_request_actions")
 }
 
 model Organization {

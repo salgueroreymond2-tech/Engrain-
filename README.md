@@ -30,6 +30,18 @@ Para verlo localmente, inicia backend con `npm run dev` y frontend con `npm --pr
 
 La comprobación de disponibilidad queda en `GET /api/v1/health`.
 
+## Variables de entorno
+
+El inventario completo de variables, sus valores de ejemplo y comentarios se mantiene en [`backend/.env.example`](backend/.env.example). Configura los secretos únicamente en el entorno del backend; no uses prefijos `VITE_` ni los copies al frontend. En producción, usa secretos JWT aleatorios distintos, una URL de base de datos Supabase, orígenes CORS HTTPS explícitos, `TRUST_PROXY_HOPS` según la topología del proxy y `PASSWORD_RESET_URL` HTTPS. Para habilitar altas de talleres, configura `WORKSHOP_SIGNUP_INVITE_SECRET` con al menos 32 caracteres aleatorios y entrega invitaciones por un canal privado. El servicio falla de forma cerrada si ese secreto no está configurado.
+
+Los nombres cubiertos por el archivo de ejemplo son:
+
+- Plataforma y autenticación: `NODE_ENV`, `PORT`, `TRUST_PROXY_HOPS`, `LOG_LEVEL`, `CORS_ORIGIN`, `ENABLE_SWAGGER`, `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PASSWORD_RESET_URL`, `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, `WORKSHOP_SIGNUP_INVITE_SECRET`.
+- IA, agentes y RAG: `AI_PROVIDER`, `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_REQUEST_TIMEOUT_MS`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, `DEEPSEEK_ADVANCED_MODEL`, `DEEPSEEK_EXTERNAL_DATA_MINIMIZATION_APPROVED`, `DEEPSEEK_REQUEST_TIMEOUT_MS`, `DEEPSEEK_MAX_OUTPUT_TOKENS`, `AI_AGENT_MAX_MODEL_CALLS`, `AI_AGENT_MAX_TOOL_CALLS`, `AI_AGENT_MAX_CONTEXT_CHARS`, `AI_AGENT_RATE_LIMIT_WINDOW_MS`, `AI_AGENT_RATE_LIMIT_MAX`, `RAG_MAX_CHUNKS`, `RAG_MAX_CONTEXT_CHARS`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_WORKERS_AI_TOKEN`, `CLEF_MODEL`, `CLEF_REQUEST_TIMEOUT_MS`, `JEV_MODE`, `JEV_PROVIDER`, `TYPESAFE_API_KEY`, `TYPESAFE_MODEL`, `TYPESAFE_ENABLED`, `JEV_TIMEOUT_MS`, `JEV_MIN_CONFIDENCE`, `JEV_ROAD_RISK_THRESHOLD`, `JEV_CRITICAL_URGENCY_THRESHOLD`, `JEV_ALLOW_DEMO_FALLBACK`, `OPENROUTER_API_KEY`, `AI_GATEWAY_API_KEY`.
+- Fuentes externas, pasaportes y almacenamiento: `EGOBYTES_ENABLED`, `EGOBYTES_API_KEY`, `EGOBYTES_REPORT_ENCRYPTION_KEY`, `PUBLIC_PASSPORT_URL`, `PASSPORT_PUBLIC_RATE_LIMIT_WINDOW_MS`, `PASSPORT_PUBLIC_RATE_LIMIT_MAX`, `EXTERNAL_CREDENTIAL_ENCRYPTION_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_SIGNED_URL_TTL_SECONDS`.
+
+Los valores del archivo son sólo una plantilla de desarrollo. Nunca publiques archivos `.env`, claves, tokens o URLs de conexión con credenciales.
+
 ## Estructura
 
 ```text
