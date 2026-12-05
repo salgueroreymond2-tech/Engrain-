@@ -1,24 +1,37 @@
 import { expect, test } from '@playwright/test';
 
-test('el registro informa que los talleres aún no están disponibles', async ({ page }) => {
+test('el registro crea un taller no verificado y conserva el rol solicitado', async ({ page }) => {
   let payload: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/**', async (route) => route.fulfill({ json: { success: true, data: [] } }));
+  await page.route('**/api/v1/privacy/documents', async (route) => route.fulfill({ json: { success: true, data: { documents: [] } } }));
   await page.route('**/api/v1/auth/register', async (route) => {
     payload = route.request().postDataJSON();
-    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ success: true, data: { accessToken: 'test-only-token', user: { id: 'test-owner', name: 'Persona de prueba', email: 'persona@example.test', role: 'VEHICLE_OWNER' } } }) });
+    await route.fulfill({ status: 201, json: { success: true, data: { accessToken: 'test-only-token', user: { id: 'test-workshop', name: 'Persona de prueba', email: 'persona@example.test', role: 'WORKSHOP_ADMIN' } } } });
   });
-  await page.route('**/api/v1/vehicles', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { vehicles: [] } }) }));
+  await page.route('**/api/v1/vehicles', async (route) => route.fulfill({ json: { success: true, data: { vehicles: [] } } }));
+  await page.route('**/api/v1/work-orders**', async (route) => route.fulfill({ json: { success: true, data: [] } }));
   await page.goto('/register');
-  await expect(page.getByRole('button', { name: /Taller Mecánico/ })).toBeDisabled();
-  await expect(page.getByText(/registro de talleres todavía no está disponible/)).toBeVisible();
+  await page.getByRole('button', { name: /Taller Mecánico/ }).click();
   await page.getByLabel('Nombre Completo').fill('Persona de prueba');
   await page.getByLabel('Correo Electrónico').fill('persona@example.test');
-  await page.getByLabel('Contraseña').fill('test-password123');
+  await page.getByLabel('Nombre del taller').fill('Taller de prueba');
+  await page.getByRole('textbox', { name: 'Contraseña' }).fill('test-password123');
   await page.getByRole('button', { name: 'Crear Cuenta' }).click();
-  await expect(page).toHaveURL(/\/owner$/);
-  expect(payload).not.toHaveProperty('role');
+  await expect(page).toHaveURL(/\/workshop$/);
+  expect(payload).toMatchObject({ role: 'WORKSHOP_ADMIN', workshopName: 'Taller de prueba' });
 });
 
-test('la recuperación de contraseña se muestra como no disponible', async ({ page }) => {
+test('la persona puede solicitar un enlace de recuperación sin revelar si el correo existe', async ({ page }) => {
+  let payload: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/auth/password-reset/request', async (route) => {
+    payload = route.request().postDataJSON();
+    await route.fulfill({ json: { success: true, data: { message: 'If the account exists, a reset link will be sent.' } } });
+  });
   await page.goto('/login');
-  await expect(page.getByText('Recuperación de contraseña no disponible')).toBeVisible();
+  await page.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
+  await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
+  await page.getByLabel('Correo electrónico').fill('persona@example.test');
+  await page.getByRole('button', { name: 'Enviar enlace' }).click();
+  await expect(page.getByRole('status')).toContainText('Si el correo corresponde a una cuenta activa');
+  expect(payload).toEqual({ email: 'persona@example.test' });
 });
