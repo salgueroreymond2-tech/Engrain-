@@ -6,6 +6,8 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { writeAudit } from "../../shared/services/audit.service";
 import { passwordResetEmailConfigured, sendPasswordResetEmail } from "./password-reset-email.service";
+import { env } from "../../config/env";
+import { isValidWorkshopInvitation } from "./workshop-registration.policy";
 import {
   createTokenPair,
   getRefreshExpiresAt,
@@ -17,7 +19,7 @@ import {
 type RegisterInput = {
   name: string; email: string; password: string;
   role?: "VEHICLE_OWNER" | "WORKSHOP_ADMIN";
-  workshopName?: string; phone?: string; address?: string; acceptedDocumentIds?: string[];
+  workshopName?: string; workshopInviteCode?: string; phone?: string; address?: string; acceptedDocumentIds?: string[];
 };
 type LoginInput = { email: string; password: string };
 type ClientContext = { userAgent?: string; ipAddress?: string; requestId?: string };
@@ -75,6 +77,9 @@ const createSession = async (client: DbClient, user: User, context: ClientContex
 
 export const authService = {
   async register(input: RegisterInput, context: ClientContext) {
+    if (input.role === "WORKSHOP_ADMIN" && !isValidWorkshopInvitation(input.workshopInviteCode, env.WORKSHOP_SIGNUP_INVITE_SECRET)) {
+      throw new AppError(403, "WORKSHOP_INVITATION_REQUIRED", "El registro de talleres requiere una invitación válida.");
+    }
     const passwordHash = await hash(input.password, 12);
 
     return prisma.$transaction(async (transaction) => {
@@ -85,13 +90,12 @@ export const authService = {
       const requiredTypes = ["TERMS", "PRIVACY_POLICY"] as const;
       const currentDocuments = requiredTypes.map((type) => publishedLegalDocuments.find((document) => document.type === type));
       if (currentDocuments.some((document) => !document)) {
-        if (publishedLegalDocuments.length > 0) throw new AppError(503, "LEGAL_DOCUMENTS_INCOMPLETE", "Registration is temporarily unavailable while the current legal documents are incomplete.");
-      } else {
-        const requiredIds = currentDocuments.map((document) => document!.id).sort();
-        const acceptedIds = [...new Set(input.acceptedDocumentIds ?? [])].sort();
-        if (requiredIds.length !== acceptedIds.length || requiredIds.some((id, index) => id !== acceptedIds[index])) {
-          throw new AppError(422, "LEGAL_ACCEPTANCE_REQUIRED", "Accept the current terms and privacy policy to register.");
-        }
+        throw new AppError(503, "LEGAL_DOCUMENTS_INCOMPLETE", "Registration is temporarily unavailable until current terms and privacy documents are published.");
+      }
+      const requiredIds = currentDocuments.map((document) => document!.id).sort();
+      const acceptedIds = [...new Set(input.acceptedDocumentIds ?? [])].sort();
+      if (requiredIds.length !== acceptedIds.length || requiredIds.some((id, index) => id !== acceptedIds[index])) {
+        throw new AppError(422, "LEGAL_ACCEPTANCE_REQUIRED", "Accept the current terms and privacy policy to register.");
       }
       const existing = await transaction.user.findUnique({ where: { email: input.email } });
       if (existing) {

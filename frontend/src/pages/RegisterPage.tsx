@@ -23,6 +23,7 @@ const registerSchema = z.object({
     .refine((value) => new TextEncoder().encode(value).length <= 72, 'La contraseña no puede superar 72 bytes en UTF-8'),
   role: z.enum(['OWNER', 'WORKSHOP_ADMIN']),
   workshopName: z.string().trim().optional(),
+  workshopInviteCode: z.string().trim().optional(),
   phone: z.string().trim().optional(),
   address: z.string().trim().optional(),
   acceptedTerms: z.boolean(),
@@ -30,6 +31,9 @@ const registerSchema = z.object({
 }).superRefine((data, context) => {
   if (data.role === 'WORKSHOP_ADMIN' && (data.workshopName?.length ?? 0) < 2) {
     context.addIssue({ code: 'custom', path: ['workshopName'], message: 'Ingresa el nombre del taller.' });
+  }
+  if (data.role === 'WORKSHOP_ADMIN' && (data.workshopInviteCode?.length ?? 0) < 32) {
+    context.addIssue({ code: 'custom', path: ['workshopInviteCode'], message: 'Solicita una invitación válida al equipo ENGRAIN.' });
   }
   if (data.phone && data.phone.length < 7) {
     context.addIssue({ code: 'custom', path: ['phone'], message: 'Ingresa un teléfono válido.' });
@@ -47,12 +51,13 @@ export const RegisterPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [legalDocuments, setLegalDocuments] = useState<PrivacyDocument[]>([]);
   const [legalDocumentsError, setLegalDocumentsError] = useState('');
+  const [legalDocumentsLoading, setLegalDocumentsLoading] = useState(true);
   useEffect(() => {
-    void privacyService.documents().then(({ documents }) => setLegalDocuments(documents)).catch(() => setLegalDocumentsError('No se pudieron cargar los documentos vigentes.'));
+    void privacyService.documents().then(({ documents }) => setLegalDocuments(documents)).catch(() => setLegalDocumentsError('No se pudieron cargar los documentos vigentes.')).finally(() => setLegalDocumentsLoading(false));
   }, []);
   const termsDocument = legalDocuments.find((document) => document.type === 'TERMS');
   const privacyDocument = legalDocuments.find((document) => document.type === 'PRIVACY_POLICY');
-  const hasPartialLegalDocuments = legalDocuments.length > 0 && (!termsDocument || !privacyDocument);
+  const hasIncompleteLegalDocuments = !termsDocument || !privacyDocument;
 
   const {
     register,
@@ -68,6 +73,7 @@ export const RegisterPage: React.FC = () => {
       password: '',
       role: initialRole,
       workshopName: '',
+      workshopInviteCode: '',
       phone: '',
       address: '',
       acceptedTerms: false,
@@ -78,7 +84,7 @@ export const RegisterPage: React.FC = () => {
   const selectedRole = watch('role');
 
   const onSubmit = async (data: RegisterFormData) => {
-    if (hasPartialLegalDocuments) { setLegalDocumentsError('El registro está pausado hasta que estén publicados ambos documentos vigentes.'); return; }
+    if (hasIncompleteLegalDocuments) { setLegalDocumentsError('El registro está pausado hasta que estén publicados ambos documentos vigentes.'); return; }
     if (termsDocument && !data.acceptedTerms) { setLegalDocumentsError('Debes aceptar los términos vigentes para continuar.'); return; }
     if (privacyDocument && !data.acceptedPrivacy) { setLegalDocumentsError('Debes confirmar que leíste la política de privacidad.'); return; }
     setIsSubmitting(true);
@@ -91,6 +97,7 @@ export const RegisterPage: React.FC = () => {
         ...(termsDocument && privacyDocument ? { acceptedDocumentIds: [termsDocument.id, privacyDocument.id] } : {}),
         ...(data.role === 'WORKSHOP_ADMIN' ? {
           workshopName: data.workshopName,
+          workshopInviteCode: data.workshopInviteCode,
           phone: data.phone || undefined,
           address: data.address || undefined,
         } : {}),
@@ -178,6 +185,7 @@ export const RegisterPage: React.FC = () => {
         {selectedRole === 'WORKSHOP_ADMIN' && <div className="space-y-4 rounded-xl border border-graphite-700 bg-graphite-900/60 p-4">
           <div><h2 className="text-sm font-bold text-white">Datos del taller</h2><p className="mt-1 text-xs leading-5 text-graphite-400">El taller se crea como no verificado. No tendrá acceso a vehículos hasta que su propietario lo autorice.</p></div>
           <Input label="Nombre del taller" placeholder="Ej. Taller Central" leftIcon={<Building2 className="w-4 h-4" />} error={errors.workshopName?.message} {...register('workshopName')} />
+          <Input label="Código de invitación" placeholder="Código proporcionado por ENGRAIN" autoComplete="off" error={errors.workshopInviteCode?.message} {...register('workshopInviteCode')} />
           <Input label="Teléfono (opcional)" type="tel" placeholder="8888-8888" leftIcon={<Phone className="w-4 h-4" />} error={errors.phone?.message} {...register('phone')} />
           <Input label="Dirección (opcional)" placeholder="Provincia, cantón y señas" leftIcon={<MapPin className="w-4 h-4" />} error={errors.address?.message} {...register('address')} />
           <p className="text-xs leading-5 text-graphite-400">Crear la cuenta no verifica la identidad legal ni da acceso a vehículos. Cada propietario autoriza el acceso desde su cuenta.</p>
@@ -197,7 +205,8 @@ export const RegisterPage: React.FC = () => {
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" {...register('acceptedPrivacy')} onClick={() => setLegalDocumentsError('')} /><span>Confirmo que leí la <strong>{privacyDocument.title}</strong>, versión {privacyDocument.version}.</span></label>
           {[termsDocument, privacyDocument].map((document) => <details key={document.id} className="rounded-lg bg-surface p-3"><summary className="cursor-pointer font-semibold">Leer {document.title}</summary><div className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs leading-5">{document.content}</div><p className="mt-2 text-[10px] text-muted">SHA-256 {document.contentSha256}</p></details>)}
         </div>}
-        {hasPartialLegalDocuments && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">El registro se habilitará cuando estén publicados los términos y la política de privacidad vigentes.</p>}
+        {legalDocumentsLoading && <p role="status" className="text-xs text-muted">Cargando términos y política de privacidad vigentes…</p>}
+        {!legalDocumentsLoading && hasIncompleteLegalDocuments && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">El registro se habilitará cuando estén publicados los términos y la política de privacidad vigentes.</p>}
         {legalDocumentsError && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">{legalDocumentsError}</p>}
 
         <Button
@@ -205,7 +214,7 @@ export const RegisterPage: React.FC = () => {
           size="lg"
           className="w-full mt-3"
           isLoading={isSubmitting}
-          disabled={hasPartialLegalDocuments || Boolean(legalDocumentsError && !termsDocument && !privacyDocument)}
+          disabled={legalDocumentsLoading || hasIncompleteLegalDocuments || Boolean(legalDocumentsError)}
           rightIcon={<ArrowRight className="w-4 h-4" />}
         >
           Crear Cuenta

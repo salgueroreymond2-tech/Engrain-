@@ -35,9 +35,10 @@ export const openapiDocument = {
           name: { type: "string", minLength: 2, maxLength: 120 }, email: { type: "string", format: "email" }, password: { type: "string", format: "password", minLength: 8, maxLength: 128 },
           role: { type: "string", enum: ["VEHICLE_OWNER", "WORKSHOP_ADMIN"], default: "VEHICLE_OWNER" },
           workshopName: { type: "string", minLength: 2, maxLength: 160, description: "Required when role is WORKSHOP_ADMIN." },
+          workshopInviteCode: { type: "string", minLength: 32, maxLength: 256, description: "Required for WORKSHOP_ADMIN; issued out of band and checked only by the backend." },
           phone: { type: "string", minLength: 7, maxLength: 40 }, address: { type: "string", minLength: 4, maxLength: 2000 }
         },
-        description: "Public registration permits owner or workshop accounts only. Workshop registration creates an unverified organization and workshop profile; it does not grant access to vehicles."
+        description: "Public registration defaults to VEHICLE_OWNER. WORKSHOP_ADMIN requires a valid backend-configured invitation. SUPER_ADMIN and DEALERSHIP_ADMIN cannot be assigned through public registration."
       },
       VehicleInput: {
         type: "object",
@@ -354,7 +355,7 @@ export const openapiDocument = {
       patch: { tags: ["Notifications"], security: bearer, summary: "Mark one owned notification as read", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Notification marked read" }, ...standardErrors } }
     },
     "/auth/register": {
-      post: { tags: ["Authentication"], summary: "Register as a vehicle owner or workshop", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterInput" } } } }, responses: { "201": { description: "Account and session created; workshop registrations also create an organization and profile with identity not verified" }, "409": { description: "Email exists" }, "422": { description: "Invalid input or missing workshop name" }, "429": { description: "Rate limited" } } }
+      post: { tags: ["Authentication"], summary: "Register as an owner or invited workshop", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterInput" } } } }, responses: { "201": { description: "Account and session created; invited workshop registrations also create an organization and profile" }, "403": { description: "Workshop invitation missing or invalid" }, "409": { description: "Email exists" }, "422": { description: "Invalid input, missing workshop details, or missing legal acceptance" }, "429": { description: "Rate limited" }, "503": { description: "Current terms or privacy document is unavailable" } } }
     },
     "/auth/login": { post: { tags: ["Authentication"], summary: "Login", requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AuthInput" } } } }, responses: { "200": { description: "Session created" }, "401": { description: "Invalid credentials" }, "429": { description: "Rate limited" } } } },
     "/auth/refresh": { post: { tags: ["Authentication"], summary: "Rotate refresh token", responses: { "200": { description: "Token pair rotated" }, "401": { description: "Invalid refresh token" } } } },
