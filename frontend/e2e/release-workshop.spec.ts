@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('las órdenes reales no muestran presupuesto o técnicos ficticios', async ({ page }) => {
+test('las órdenes reales distinguen campos pendientes sin inventar presupuesto o asignación', async ({ page }) => {
   await page.route('**/api/v1/auth/login', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { accessToken: 'test-only-token', user: { id: 'test-mechanic', name: 'Mecánico de prueba', email: 'persona@example.test', role: 'MECHANIC' } } }) }));
   await page.route('**/api/v1/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { user: { id: 'test-mechanic', name: 'Mecánico de prueba', email: 'persona@example.test', role: 'MECHANIC' } } }) }));
   await page.route('**/api/v1/vehicles', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { vehicles: [] } }) }));
@@ -12,6 +12,6 @@ test('las órdenes reales no muestran presupuesto o técnicos ficticios', async 
   await expect(page).toHaveURL(/\/workshop$/);
   await page.goto('/workshop/work-orders');
   await expect(page.getByText('Servicio de prueba')).toBeVisible();
-  await expect(page.getByText('Presupuesto:', { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/presupuestos, aprobaciones y evidencias/)).toBeVisible();
+  await expect(page.getByText('Sin presupuesto registrado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sin asignar', { exact: true })).toBeVisible();
 });

@@ -19,6 +19,20 @@ export const login: RequestHandler = asyncHandler(async (request, response) => {
   response.status(200).json({ success: true, data: result });
 });
 
+export const requestPasswordReset: RequestHandler = asyncHandler(async (request, response) => {
+  const startedAt = Date.now();
+  await authService.requestPasswordReset(request.body.email);
+  const responseFloorMs = 350;
+  const remainingDelay = responseFloorMs - (Date.now() - startedAt);
+  if (remainingDelay > 0) await new Promise((resolve) => setTimeout(resolve, remainingDelay));
+  response.status(200).json({ success: true, data: { message: "Si el correo corresponde a una cuenta activa, recibirás un enlace para restablecer la contraseña." } });
+});
+
+export const completePasswordReset: RequestHandler = asyncHandler(async (request, response) => {
+  await authService.completePasswordReset(request.body.token, request.body.password, response.locals.requestId);
+  response.status(200).json({ success: true, data: { message: "La contraseña se actualizó. Inicia sesión con tu nueva contraseña." } });
+});
+
 export const me: RequestHandler = asyncHandler(async (_request, response) => {
   const user = await authService.getProfile(response.locals.auth!.id);
   response.status(200).json({ success: true, data: { user } });

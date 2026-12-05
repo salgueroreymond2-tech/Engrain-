@@ -73,6 +73,9 @@ const envSchema = z.object({
   SUPABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   SUPABASE_SERVICE_ROLE_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default("vehicle-external-evidence"),
+  RESEND_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
+  AUTH_EMAIL_FROM: z.string().trim().email().optional(),
+  PASSWORD_RESET_URL: z.string().url().optional(),
   SUPABASE_STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300)
 });
 

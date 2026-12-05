@@ -43,9 +43,25 @@ El registro público de taller crea en una transacción la organización, la mem
 | `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
+| `POST /auth/password-reset/request` | Público, rate limited | `email` | `200` con mensaje uniforme; `422`, `429`; `503` si el proveedor de correo no está configurado |
+| `POST /auth/password-reset/complete` | Público, rate limited | `token`, `password` (8–128 caracteres; máximo 72 bytes UTF-8) | `200`, `400` si el enlace es inválido/vencido, `422`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |
 | `GET /auth/sessions` | Sesión activa | — | `200`, `401` |
 | `DELETE /auth/sessions/:id` | Dueño de sesión | CUID `id` | `204`, `401`, `404` |
+
+El enlace de restablecimiento expira en 30 minutos, se almacena como hash y se puede consumir una vez. Al cambiar la contraseña se revocan las sesiones activas. La entrega de correo requiere configurar `RESEND_API_KEY`, `AUTH_EMAIL_FROM` y `PASSWORD_RESET_URL` en el backend.
+
+## Privacidad y gobernanza de datos
+
+| Método y ruta | Acceso | Body / parámetros | Respuestas |
+| --- | --- | --- | --- |
+| `GET /privacy/documents` | Público | — | `200`; lista documentos publicados y vigentes |
+| `GET /privacy/me/consents` | Sesión activa | — | `200`, `401` |
+| `POST /privacy/me/consents` | Sesión activa | `purpose`, `documentId`, `granted` | `201`, `401`, `422` |
+| `GET /privacy/me/requests` | Sesión activa | — | `200`, `401` |
+| `POST /privacy/me/requests` | Sesión activa | `type`, `scope`, `description`, confirmación de contraseña | `201`, `401`, `422` |
+| `GET /privacy/me/requests/:id/export` | Sujeto de la solicitud | CUID `id` | `200` descarga privada, `401`, `404` |
+| `/privacy/admin/*` | `SUPER_ADMIN` | Véase los esquemas de privacidad | Requiere sesión y autorización administrativa; cada lectura/cambio sensible se audita |
 
 Registro, login y refresh retornan:
 

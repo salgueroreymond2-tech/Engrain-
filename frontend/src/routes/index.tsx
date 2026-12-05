@@ -19,11 +19,15 @@ import { AdminReportsPage } from '../modules/admin/pages/AdminReportsPage';
 import { LandingPage } from '../pages/LandingPage';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
+import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { PassportPublicPage } from '../pages/PassportPublicPage';
 import { PublicVehicleVerificationPage } from '../pages/PublicVehicleVerificationPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProtectedRoute } from './ProtectedRoute';
 import { MobileAccountPage } from '../pages/MobileAccountPage';
+import { PrivacyCenterPage } from '../pages/PrivacyCenterPage';
+import { AdminPrivacyGovernancePage } from '../pages/AdminPrivacyGovernancePage';
 
 // Workshop Pages
 const WorkshopOverviewPage = lazy(() => import('../pages/workshop/WorkshopOverviewPage').then((module) => ({ default: module.WorkshopOverviewPage })));
@@ -69,6 +73,8 @@ export const router = createBrowserRouter([
         path: '/register',
         element: <RegisterPage />,
       },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
     ],
   },
 
@@ -128,6 +134,7 @@ export const router = createBrowserRouter([
         element: <WorkshopSettingsPage />,
       },
       { path: 'account', element: <MobileAccountPage /> },
+        { path: 'account/privacy', element: <PrivacyCenterPage /> },
       {
         path: 'ai-hub',
         element: <WorkshopAiHubPage />,
@@ -164,9 +171,12 @@ export const router = createBrowserRouter([
         element: <OwnerAiHubPage />,
       },
       { path: 'account', element: <MobileAccountPage /> },
+      { path: 'account/privacy', element: <PrivacyCenterPage /> },
       ],
     }],
   },
+
+  { path: '/admin/privacy', element: <ProtectedRoute />, children: [{ index: true, element: <AdminPrivacyGovernancePage /> }] },
 
   // 404 Route
   {

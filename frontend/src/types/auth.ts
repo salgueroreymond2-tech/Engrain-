@@ -37,4 +37,5 @@ export interface RegisterCredentials {
   workshopName?: string;
   phone?: string;
   address?: string;
+  acceptedDocumentIds?: string[];
 }
