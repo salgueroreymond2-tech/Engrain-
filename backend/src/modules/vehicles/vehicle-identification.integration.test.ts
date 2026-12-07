@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../../app";
 import { prisma } from "../../lib/prisma";
+import { assertIsolatedTestDatabase } from "../../shared/security/test-database-safety";
 
 const enabled = process.env.RUN_VEHICLE_ID_DB_TESTS === "true";
 const integration = enabled ? describe : describe.skip;
@@ -14,10 +15,7 @@ integration("plate registration against isolated PostgreSQL", () => {
   const vin = `1HGCM82633A${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
 
   beforeAll(async () => {
-    const db = new URL(process.env.DATABASE_URL ?? "");
-    if (!["127.0.0.1", "localhost", "::1"].includes(db.hostname) || db.pathname !== "/engrain_vin_test") {
-      throw new Error("These write tests require the local disposable engrain_vin_test database.");
-    }
+    assertIsolatedTestDatabase(process.env.DATABASE_URL, process.env.RUN_VEHICLE_ID_DB_TESTS, "engrain_vin_test");
     const register = async () => {
       const response = await request(app).post("/api/v1/auth/register").send({ name: "Test owner", email: `${randomUUID()}@example.invalid`, password: "test-only-password" }).expect(201);
       return response.body.data.accessToken as string;

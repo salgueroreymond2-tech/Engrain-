@@ -21,14 +21,24 @@ Para verlo localmente, inicia backend con `npm run dev` y frontend con `npm --pr
 
 ## Inicio rápido
 
-1. Copia `backend/.env.example` como `backend/.env`, usa la URL PostgreSQL de Supabase en `DATABASE_URL` y ajusta los secretos JWT.
+1. Copia `backend/.env.example` como `backend/.env`, configura `DATABASE_URL` con PostgreSQL local desechable (nunca Supabase para pruebas) y ajusta los secretos JWT.
 2. Instala las dependencias: `npm install`.
 3. Genera el cliente de Prisma: `npm run db:generate`.
-4. Crea la base de datos y aplica la migración versionada: `npm run db:migrate`.
-5. Carga datos ficticios: `npm run db:seed`.
+4. Crea una base local vacía y aplica las migraciones: `npm run db:migrate`.
+5. Opcionalmente, carga fixtures ficticios solo en `localhost` y en una base `engrain_dev`, `engrain_test` o `engrain_demo`. En PowerShell configura `ENGRAIN_ALLOW_DEMO_SEED=true` y una `ENGRAIN_DEMO_SEED_PASSWORD` sintética de al menos 16 caracteres antes de `npm run db:seed`; el seed rechaza cualquier host remoto.
 6. Inicia el servicio: `npm run dev`.
 
 La comprobación de disponibilidad queda en `GET /api/v1/health`.
+
+## Pruebas FWD
+
+Ejecuta el conjunto reproducible de pruebas unitarias de backend y frontend desde la raíz:
+
+```bash
+npm test
+```
+
+El comando incluye los tests deterministas y mocks de proveedores externos. Los casos que escriben PostgreSQL quedan desactivados por defecto; para activarlos, consulta [el reporte de pruebas FWD](docs/FWD_TEST_REPORT.md) y usa exclusivamente las bases locales desechables indicadas ahí. Nunca actives estas variables apuntando a Supabase o producción. E2E de navegador requiere servidores y configuración local; se ejecuta aparte con `npm --prefix frontend run test:e2e`.
 
 ## Variables de entorno
 

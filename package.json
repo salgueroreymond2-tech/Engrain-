@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "npm --prefix backend run dev",
     "build": "npm --prefix backend run build",
-    "test": "npm --prefix backend run test",
+    "test": "npm run test:backend && npm --prefix frontend run test",
+    "test:backend": "npm --prefix backend run test",
     "test:watch": "npm --prefix backend run test:watch",
     "db:generate": "npm --prefix backend run prisma:generate",
     "db:validate": "npm --prefix backend run prisma:validate && node scripts/generate-database-reference.mjs",

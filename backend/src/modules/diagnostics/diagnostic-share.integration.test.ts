@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../../lib/prisma";
+import { assertIsolatedTestDatabase } from "../../shared/security/test-database-safety";
 import { DiagnosticShareService } from "./diagnostic-share.service";
 
 const integration = process.env.RUN_SHARE_DB_TESTS === "true" ? describe : describe.skip;
 
 integration("Permisos por diagnóstico en PostgreSQL", () => {
+  beforeAll(() => assertIsolatedTestDatabase(process.env.DATABASE_URL, process.env.RUN_SHARE_DB_TESTS, "engrain_test"));
+
   it("aísla talleres y deja de mostrar informes revocados o sin propietario vigente", async () => {
     const rollback = new Error("ROLLBACK_TEST_DATA");
     const unique = randomUUID().replace(/-/g, "");

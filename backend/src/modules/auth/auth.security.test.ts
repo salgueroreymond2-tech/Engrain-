@@ -1,11 +1,13 @@
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import jwt from 'jsonwebtoken';
+import { env } from '../../config/env';
 
 const { findFirst, updateMany } = vi.hoisted(() => ({ findFirst: vi.fn(), updateMany: vi.fn() }));
 vi.mock('../../lib/prisma', () => ({ prisma: { authSession: { findFirst, updateMany } } }));
 
-import { authenticate } from '../../middlewares/authenticate';
+import { authenticate, authorize } from '../../middlewares/authenticate';
 import { errorHandler } from '../../middlewares/error-handler';
 import { createTokenPair, hashToken } from '../../shared/security/tokens';
 import { authService } from './auth.service';
@@ -14,6 +16,7 @@ const user = { id: 'user-1', role: 'VEHICLE_OWNER' as const, isActive: true };
 const sessionId = 'session-1';
 const app = express();
 app.get('/private', authenticate, (_req, res) => res.json({ role: res.locals.auth.role }));
+app.get('/admin', authenticate, authorize('SUPER_ADMIN'), (_req, res) => res.json({ ok: true }));
 app.use(errorHandler);
 
 describe('Seguridad de sesiones', () => {
@@ -25,6 +28,26 @@ describe('Seguridad de sesiones', () => {
     const current = await request(app).get('/private').set('Authorization', `Bearer ${token}`).expect(200);
     expect(current.body.role).toBe('MECHANIC');
     await request(app).get('/private').set('Authorization', `Bearer ${token}`).expect(401);
+  });
+
+  it('rejects malformed, incorrectly signed, and expired access tokens before querying sessions', async () => {
+    const invalidSignature = jwt.sign({ sessionId, role: user.role, type: 'access' }, 'another-test-only-secret', {
+      algorithm: 'HS256', subject: user.id, expiresIn: '15m'
+    });
+    const expired = jwt.sign({ sessionId, role: user.role, type: 'access', exp: Math.floor(Date.now() / 1000) - 60 }, env.JWT_ACCESS_SECRET, {
+      algorithm: 'HS256', subject: user.id
+    });
+    for (const token of ['not-a-jwt', invalidSignature, expired]) {
+      await request(app).get('/private').set('Authorization', `Bearer ${token}`).expect(401);
+    }
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('checks authorization against the current database role', async () => {
+    const token = createTokenPair(user, sessionId).accessToken;
+    findFirst.mockResolvedValueOnce({ id: sessionId, user: { role: 'VEHICLE_OWNER' } });
+    const response = await request(app).get('/admin').set('Authorization', `Bearer ${token}`).expect(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
   });
 
   it('no convierte un fallo de base de datos en una credencial inválida', async () => {
