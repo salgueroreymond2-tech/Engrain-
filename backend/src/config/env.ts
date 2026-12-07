@@ -77,6 +77,8 @@ const envSchema = z.object({
   AUTH_EMAIL_FROM: z.string().trim().email().optional(),
   PASSWORD_RESET_URL: z.string().url().optional(),
   WORKSHOP_SIGNUP_INVITE_SECRET: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(32).max(256).optional()),
+  /** Dedicated long-lived service credential for the three allowlisted n8n workflow endpoints. */
+  N8N_WORKFLOW_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(32).max(256).optional()),
   SUPABASE_STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300)
 });
 

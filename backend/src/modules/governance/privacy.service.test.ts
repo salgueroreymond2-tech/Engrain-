@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => {
     privacyConsent: { findMany: vi.fn(), create: vi.fn() },
     privacyRequest: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), groupBy: vi.fn() },
     privacyRequestAction: { create: vi.fn(), findFirst: vi.fn() },
+    n8nWorkflowEvent: { create: vi.fn() },
+    notification: { upsert: vi.fn() },
     vehicleOwnership: { count: vi.fn(), findMany: vi.fn() }, maintenanceRecord: { count: vi.fn(), findMany: vi.fn() }, workOrder: { count: vi.fn(), findMany: vi.fn() }, serviceEvidence: { count: vi.fn(), findMany: vi.fn() }, authSession: { count: vi.fn() }, vehiclePassport: { count: vi.fn() }, aIConversation: { count: vi.fn() },
     user: { findUnique: vi.fn() },
     $transaction: vi.fn()

@@ -9,6 +9,7 @@ const { servicePrismaMock, vehicleServiceMock, trustServiceMock } = vi.hoisted((
     workOrder: { findMany: vi.fn(), create: vi.fn(), findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn() },
     workOrderLineItem: { findMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     auditLog: { create: vi.fn() },
+    n8nWorkflowEvent: { create: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn()
   },

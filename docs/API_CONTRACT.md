@@ -823,6 +823,18 @@ Todos los endpoints `/api/v1/admin/*` requieren JWT y el rol global `SUPER_ADMIN
 
 El panel web está en `/admin` y sólo enruta al usuario autenticado con rol `SUPER_ADMIN`; la autorización efectiva sigue estando en el backend. El catálogo de agentes, workflows e integraciones reutiliza los endpoints existentes. Las ejecuciones verificadas de n8n no están disponibles y se muestran como no verificadas. El panel no habilita cambios de usuarios, organizaciones, roles o solicitudes de eliminación hasta contar con flujo autorizado, controles de último administrador y auditoría apropiada.
 
+## Integración persistente n8n
+
+Las tres rutas siguientes requieren el secreto de servicio `N8N_WORKFLOW_API_KEY` mediante el header `X-Engrain-Workflow-Key`. No aceptan JWT de usuario. Si el secreto del backend no está configurado devuelven `503 WORKFLOW_INTEGRATION_DISABLED`; si falta o no coincide el header devuelven `401 WORKFLOW_AUTHENTICATION_REQUIRED`. El cuerpo debe ser un objeto vacío `{}`; otros campos se rechazan con `422`.
+
+| Método y endpoint | Acción | Resultado agregado |
+| --- | --- | --- |
+| `POST /internal/n8n/wf-01/maintenance-reminders/run` | Evalúa planes activos con consentimiento explícito; crea avisos idempotentes según vencimiento y kilometraje registrado no simulado. | Conteos de planes revisados, candidatos, avisos y errores. |
+| `POST /internal/n8n/wf-02/work-order-status/run` | Procesa eventos durables generados en la misma transacción que un cambio real de estado de orden; notifica a propietarios actuales. | Conteos de eventos, avisos, saltos y errores. No cambia el estado de la orden. |
+| `POST /internal/n8n/wf-03/deletion-requests/run` | Notifica eventos de solicitudes de eliminación y recuerda al equipo solicitudes pendientes de revisión. | Conteos agregados y `destructiveActions: 0`. No elimina cuentas. |
+
+El esquema de outbox se incorpora en la migración `20261207120000_n8n_workflow_outbox`; debe aplicarse mediante el proceso de migración revisado antes de habilitar los workflows. Los JSON exportados están en `n8n/workflows/` y se importan inactivos. La guía operativa y el estado de la validación en instancia se documentan en `n8n/README.md`.
+
 ### Agentes vehiculares ejecutables — ampliación
 
 `POST /ai/agents/AG-02/execute`, `AG-03`, `AG-04`, `AG-05`, `AG-06`, `AG-07`, `AG-08`, `AG-09`, `AG-10` y `AG-12` requieren JWT. El cuerpo acepta exactamente un contexto: `{ "vehicleId": "<CUID>" }` para agentes vehiculares o `{ "organizationId": "<CUID>" }` para AG-07. AG-07 limita la consulta a una organización de taller activa autorizada; para los otros agentes se vuelve a comprobar el acceso al vehículo. `question` sólo la consume AG-02, con máximo de 800 caracteres.

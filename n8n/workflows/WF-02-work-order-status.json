@@ -1,0 +1,52 @@
+{
+  "name": "ENGRAIN | WF-02 Seguimiento de orden de trabajo",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 1 }] } },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0200000001",
+      "name": "Revisar eventos pendientes cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_ENGRAIN_API_HOST/api/v1/internal/n8n/wf-02/work-order-status/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0200000002",
+      "name": "Procesar outbox de cambios reales",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $json?.data;\nif ($json?.success !== true || !result) throw new Error('ENGRAIN WF-02 returned an invalid response');\nif (result.errors > 0 || result.truncated) throw new Error('ENGRAIN WF-02 requires attention; inspect sanitized backend run audit');\nreturn [{ json: { workflowId: result.workflowId, outcome: 'COMPLETED', scanned: result.scanned, statusChanges: result.statusChanges, notificationsCreated: result.notificationsCreated, skipped: result.skipped } }];"
+      },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0200000003",
+      "name": "Validar ejecución y conservar resumen minimizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300]
+    }
+  ],
+  "connections": {
+    "Revisar eventos pendientes cada minuto": { "main": [[{ "node": "Procesar outbox de cambios reales", "type": "main", "index": 0 }]] },
+    "Procesar outbox de cambios reales": { "main": [[{ "node": "Validar ejecución y conservar resumen minimizado", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Costa_Rica" },
+  "versionId": "9f4b39e1-386c-4cf0-886a-0f0200000000",
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": []
+}

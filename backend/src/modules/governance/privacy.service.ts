@@ -104,6 +104,11 @@ export class PrivacyGovernanceService {
         data: { subjectUserId: userId, type: input.type, status: "UNDER_REVIEW", scope: input.scope, description: input.description, requestedCorrection: input.requestedCorrection, identityVerifiedAt: new Date(), actions: { create: { actorUserId: userId, action: "REQUEST_RECEIVED", category: input.scope, outcome: "Reauthentication succeeded; request recorded for review." } } },
         select: { id: true, type: true, status: true, scope: true, description: true, requestedCorrection: true, identityVerifiedAt: true, createdAt: true, updatedAt: true }
       });
+      if (request.type === "DELETION") {
+        await transaction.n8nWorkflowEvent.create({
+          data: { eventKey: `privacy-request:${request.id}:created`, eventType: "PRIVACY_REQUEST_CREATED", entityId: request.id, status: request.status }
+        });
+      }
       await writeAudit({ actorUserId: userId, action: "PRIVACY_REQUEST_CREATED", entityType: "PrivacyRequest", entityId: request.id, requestId, metadata: { type: request.type, scope: request.scope, identityVerified: true } }, transaction);
       return request;
     });
@@ -222,7 +227,16 @@ export class PrivacyGovernanceService {
     const reviewed = await prisma.$transaction(async (transaction) => {
       const result = await transaction.privacyRequest.update({ where: { id }, data: { status: input.status, assignedToUserId: actor.id, resolutionReason: input.rationale }, select: { id: true, type: true, status: true, scope: true, resolutionReason: true, updatedAt: true } });
       await transaction.privacyRequestAction.create({ data: { requestId: id, actorUserId: actor.id, action: input.status, category: current.type, outcome: input.rationale } });
-      if (current.subjectUserId) await transaction.notification.create({ data: { userId: current.subjectUserId, type: "SYSTEM", title: "Actualización de solicitud de privacidad", body: input.status === "APPROVED" ? "La revisión administrativa avanzó tu solicitud. Consulta su estado en el centro de privacidad." : "La solicitud recibió una decisión administrativa. Consulta el motivo en el centro de privacidad.", data: { privacyRequestId: id, status: input.status } } });
+      if (current.type === "DELETION") {
+        await transaction.n8nWorkflowEvent.create({
+          data: { eventKey: `privacy-request:${id}:${input.status.toLowerCase()}`, eventType: "PRIVACY_REQUEST_REVIEWED", entityId: id, status: input.status }
+        });
+      }
+      if (current.subjectUserId) await transaction.notification.upsert({
+        where: { dedupeKey: `privacy-request-status:${id}:${input.status}` },
+        create: { userId: current.subjectUserId, type: "SYSTEM", title: "Actualización de solicitud de privacidad", body: input.status === "APPROVED" ? current.type === "DELETION" ? "La revisión administrativa avanzó tu solicitud. La aprobación no confirma que la cuenta haya sido eliminada." : "La revisión administrativa aprobó tu solicitud. Consulta el centro de privacidad para continuar." : "La solicitud recibió una decisión administrativa. Consulta el motivo en el centro de privacidad.", data: { privacyRequestId: id, status: input.status }, dedupeKey: `privacy-request-status:${id}:${input.status}` },
+        update: {}
+      });
       await writeAudit({ actorUserId: actor.id, action: "PRIVACY_REQUEST_REVIEWED", entityType: "PrivacyRequest", entityId: id, requestId, metadata: { type: current.type, status: input.status, rationaleHash: createHash("sha256").update(input.rationale).digest("hex") } }, transaction);
       return result;
     });

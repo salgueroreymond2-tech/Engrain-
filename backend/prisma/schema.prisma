@@ -342,6 +342,18 @@ enum PrivacyRequestStatus {
   CANCELLED
 }
 
+enum N8nWorkflowEventType {
+  WORK_ORDER_STATUS_CHANGED
+  PRIVACY_REQUEST_CREATED
+  PRIVACY_REQUEST_REVIEWED
+}
+
+enum N8nWorkflowEventStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -935,6 +947,25 @@ model PrivacyRequestAction {
 
   @@index([requestId, createdAt])
   @@map("privacy_request_actions")
+}
+
+/// Durable, minimized outbox events. n8n receives no payload with personal data.
+model N8nWorkflowEvent {
+  id             String                 @id @default(cuid())
+  eventKey       String                 @unique @db.VarChar(180)
+  eventType      N8nWorkflowEventType
+  entityId       String                 @db.VarChar(64)
+  status         String                 @db.VarChar(40)
+  deliveryStatus N8nWorkflowEventStatus @default(PENDING)
+  attemptCount   Int                    @default(0)
+  nextAttemptAt  DateTime               @default(now())
+  processedAt    DateTime?
+  lastErrorCode  String?                @db.VarChar(80)
+  createdAt      DateTime               @default(now())
+
+  @@index([eventType, deliveryStatus, nextAttemptAt])
+  @@index([entityId, eventType, createdAt])
+  @@map("n8n_workflow_events")
 }
 
 model Organization {
