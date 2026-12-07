@@ -198,9 +198,10 @@ export class PrivacyGovernanceService {
 
   async deletionImpact(id: string, actor: Actor, requestId?: string) {
     requireAdmin(actor);
-    const privacyRequest = await prisma.privacyRequest.findUnique({ where: { id }, select: { id: true, type: true, subjectUserId: true } });
+    const privacyRequest = await prisma.privacyRequest.findUnique({ where: { id }, select: { id: true, type: true, status: true, subjectUserId: true, identityVerifiedAt: true } });
     if (!privacyRequest) throw new AppError(404, "PRIVACY_REQUEST_NOT_FOUND", "The requested privacy case is not available.");
     if (privacyRequest.type !== "DELETION" || !privacyRequest.subjectUserId) throw new AppError(409, "DELETION_IMPACT_NOT_AVAILABLE", "This request has no linked account eligible for impact analysis.");
+    if (!privacyRequest.identityVerifiedAt || !["UNDER_REVIEW", "APPROVED"].includes(privacyRequest.status)) throw new AppError(409, "DELETION_IMPACT_NOT_AVAILABLE", "Only an identity-verified deletion request under review or approved can be analyzed.");
     const userId = privacyRequest.subjectUserId;
     const [currentVehicles, maintenanceRecords, workOrders, uploadedEvidence, activeSessions, activePassports, conversations] = await Promise.all([
       prisma.vehicleOwnership.count({ where: { userId, isCurrent: true } }),
@@ -221,9 +222,10 @@ export class PrivacyGovernanceService {
 
   async reviewRequest(id: string, actor: Actor, input: { status: "APPROVED" | "REJECTED"; rationale: string }, requestId?: string) {
     requireAdmin(actor);
-    const current = await prisma.privacyRequest.findUnique({ where: { id }, select: { id: true, type: true, status: true, subjectUserId: true } });
+    const current = await prisma.privacyRequest.findUnique({ where: { id }, select: { id: true, type: true, status: true, subjectUserId: true, identityVerifiedAt: true } });
     if (!current) throw new AppError(404, "PRIVACY_REQUEST_NOT_FOUND", "The requested privacy case is not available.");
     if (current.status !== "UNDER_REVIEW") throw new AppError(409, "INVALID_PRIVACY_REQUEST_TRANSITION", "Only a request under review can be approved or rejected.");
+    if (input.status === "APPROVED" && !current.identityVerifiedAt) throw new AppError(409, "PRIVACY_IDENTITY_VERIFICATION_REQUIRED", "An identity-verified request is required before approval.");
     const reviewed = await prisma.$transaction(async (transaction) => {
       const result = await transaction.privacyRequest.update({ where: { id }, data: { status: input.status, assignedToUserId: actor.id, resolutionReason: input.rationale }, select: { id: true, type: true, status: true, scope: true, resolutionReason: true, updatedAt: true } });
       await transaction.privacyRequestAction.create({ data: { requestId: id, actorUserId: actor.id, action: input.status, category: current.type, outcome: input.rationale } });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FileText, LockKeyhole, ShieldCheck, Trash2 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -85,6 +86,7 @@ export function PrivacyCenterPage() {
 
     <section className="space-y-3 rounded-2xl border border-line bg-white p-5 shadow-sm">
       <h2 className="flex items-center gap-2 text-lg font-semibold text-ink"><FileText size={19}/> Documentos vigentes</h2>
+      <nav aria-label="Documentos legales" className="flex flex-wrap gap-4 text-sm font-semibold"><Link className="text-primary-800 underline" to="/legal/privacy">Ver política de privacidad</Link><Link className="text-primary-800 underline" to="/legal/terms">Ver términos y condiciones</Link></nav>
       {documents.length === 0 ? <p className="rounded-xl bg-primary-50 p-4 text-sm leading-6 text-ink">Todavía no hay documentos legales publicados. Por eso no mostramos una aceptación ni un consentimiento ficticios. La persona responsable debe revisar y publicar las versiones aprobadas.</p> : documents.map((document) => <details key={document.id} className="rounded-xl border border-line p-4"><summary className="cursor-pointer font-semibold text-ink">{docLabel[document.type]} · v{document.version}</summary><div className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted">{document.content}</div><p className="mt-3 text-xs text-muted">Hash SHA-256: {document.contentSha256}</p></details>)}
     </section>
 

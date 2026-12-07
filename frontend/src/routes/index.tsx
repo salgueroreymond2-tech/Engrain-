@@ -28,6 +28,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { MobileAccountPage } from '../pages/MobileAccountPage';
 import { PrivacyCenterPage } from '../pages/PrivacyCenterPage';
 import { AdminPrivacyGovernancePage } from '../pages/AdminPrivacyGovernancePage';
+import { LegalDocumentsPage } from '../pages/LegalDocumentsPage';
 
 // Workshop Pages
 const WorkshopOverviewPage = lazy(() => import('../pages/workshop/WorkshopOverviewPage').then((module) => ({ default: module.WorkshopOverviewPage })));
@@ -58,6 +59,7 @@ export const router = createBrowserRouter([
         index: true,
         element: <LandingPage />,
       },
+      { path: 'legal/:type', element: <LegalDocumentsPage /> },
     ],
   },
 

@@ -67,12 +67,18 @@ describe("privacy governance persistence", () => {
   });
 
   it("rejects direct completion and only permits a reasoned review from UNDER_REVIEW", async () => {
-    mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", status: "UNDER_REVIEW" });
+    mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", status: "UNDER_REVIEW", identityVerifiedAt: new Date() });
     mocks.prisma.privacyRequest.update.mockResolvedValue({ id: "req1", status: "APPROVED" });
     await expect(privacyGovernanceService.reviewRequest("req1", { id: "admin", role: "SUPER_ADMIN" }, { status: "APPROVED", rationale: "Reviewed dependencies, holding for legal rules." })).resolves.toBeTruthy();
     expect(mocks.prisma.privacyRequest.update.mock.calls[0][0].data.status).toBe("APPROVED");
     mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", status: "COMPLETED" });
     await expect(privacyGovernanceService.reviewRequest("req1", { id: "admin", role: "SUPER_ADMIN" }, { status: "APPROVED", rationale: "This should not be permitted." })).rejects.toMatchObject({ code: "INVALID_PRIVACY_REQUEST_TRANSITION" });
+  });
+
+  it("does not approve a privacy request without verified identity", async () => {
+    mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", status: "UNDER_REVIEW", identityVerifiedAt: null });
+    await expect(privacyGovernanceService.reviewRequest("req1", { id: "admin", role: "SUPER_ADMIN" }, { status: "APPROVED", rationale: "Reviewed the case but identity is still unverified." })).rejects.toMatchObject({ code: "PRIVACY_IDENTITY_VERIFICATION_REQUIRED" });
+    expect(mocks.prisma.privacyRequest.update).not.toHaveBeenCalled();
   });
 
   it("restricts administrative document access to super administrators", async () => {
@@ -104,11 +110,17 @@ describe("privacy governance persistence", () => {
   });
 
   it("returns a labeled dry-run dependency summary without executing deletions", async () => {
-    mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", subjectUserId: "user1" });
+    mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", status: "UNDER_REVIEW", subjectUserId: "user1", identityVerifiedAt: new Date() });
     for (const table of ["vehicleOwnership", "maintenanceRecord", "workOrder", "serviceEvidence", "authSession", "vehiclePassport", "aIConversation"]) mocks.prisma[table].count.mockResolvedValue(2);
     const impact = await privacyGovernanceService.deletionImpact("req1", { id: "admin", role: "SUPER_ADMIN" });
     expect(impact).toMatchObject({ mode: "DRY_RUN", changesApplied: false, counts: { currentVehicles: 2, maintenanceRecordsCreated: 2 } });
     expect(mocks.prisma.privacyRequestAction.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: "DELETION_IMPACT_DRY_RUN" }) }));
     expect(mocks.prisma.privacyRequest.update).not.toHaveBeenCalled();
+  });
+
+  it("does not expose deletion impact for a request without verified identity", async () => {
+    mocks.prisma.privacyRequest.findUnique.mockResolvedValue({ id: "req1", type: "DELETION", status: "UNDER_REVIEW", subjectUserId: "user1", identityVerifiedAt: null });
+    await expect(privacyGovernanceService.deletionImpact("req1", { id: "admin", role: "SUPER_ADMIN" })).rejects.toMatchObject({ code: "DELETION_IMPACT_NOT_AVAILABLE" });
+    expect(mocks.prisma.vehicleOwnership.count).not.toHaveBeenCalled();
   });
 });
