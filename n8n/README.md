@@ -12,6 +12,12 @@ These exports define three scheduled n8n workflows. They are deliberately **inac
 
 All channel delivery currently means ENGRAIN's in-app notification center. Email, SMS, and WhatsApp are not configured by these flows.
 
+## Execution path in each workflow
+
+Each export has six nodes: schedule trigger, authenticated backend request, response and counter validation, an IF decision, then separate success and review summaries. Backend errors are retried by the HTTP Request node; if retries are exhausted, n8n records the execution as failed. A partial backend run or a batch-limit signal follows the review branch and is not labeled successful. The summaries contain aggregate counts only. They do not send external messages or perform business mutations themselves.
+
+WF-03 also stops if the backend response does not explicitly report `destructiveActions: 0`. Identity checks, approval, retention decisions, and any eventual deletion remain outside n8n.
+
 ## Setup
 
 1. Configure a high-entropy `N8N_WORKFLOW_API_KEY` (32–256 characters) in the ENGRAIN backend's secret manager and deploy it. Do not put this value in a repository file or share it in a workflow export.

@@ -31,18 +31,51 @@
     },
     {
       "parameters": {
-        "jsCode": "const result = $json?.data;\nif ($json?.success !== true || !result) throw new Error('ENGRAIN WF-02 returned an invalid response');\nif (result.errors > 0 || result.truncated) throw new Error('ENGRAIN WF-02 requires attention; inspect sanitized backend run audit');\nreturn [{ json: { workflowId: result.workflowId, outcome: 'COMPLETED', scanned: result.scanned, statusChanges: result.statusChanges, notificationsCreated: result.notificationsCreated, skipped: result.skipped } }];"
+        "jsCode": "const result = $json?.data;\nif ($json?.success !== true || result?.workflowId !== 'WF-02') throw new Error('ENGRAIN WF-02 returned an invalid response');\nconst counts = ['scanned', 'statusChanges', 'notificationsCreated', 'skipped', 'errors'];\nfor (const key of counts) if (!Number.isInteger(result[key]) || result[key] < 0) throw new Error(`ENGRAIN WF-02 returned an invalid ${key} count`);\nif (typeof result.truncated !== 'boolean') throw new Error('ENGRAIN WF-02 returned an invalid truncation status');\nreturn [{ json: { workflowId: result.workflowId, outcome: result.errors > 0 || result.truncated ? 'REVIEW_REQUIRED' : 'COMPLETED', scanned: result.scanned, statusChanges: result.statusChanges, notificationsCreated: result.notificationsCreated, skipped: result.skipped, errors: result.errors, truncated: result.truncated } }];"
       },
       "id": "9f4b39e1-386c-4cf0-886a-0f0200000003",
-      "name": "Validar ejecución y conservar resumen minimizado",
+      "name": "Validar respuesta y resumir resultados",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [760, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [{ "id": "9f4b39e1-386c-4cf0-886a-0f0200000004", "leftValue": "={{ $json.outcome }}", "rightValue": "REVIEW_REQUIRED", "operator": { "type": "string", "operation": "equals" } }],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0200000004",
+      "name": "¿Requiere revisión?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": { "jsCode": "if ($json.outcome !== 'COMPLETED') throw new Error('Unexpected WF-02 success branch');\nreturn [{ json: { ...$json, executionState: 'SUCCESS', message: 'Los eventos de cambios de estado fueron procesados por el backend.' } }];" },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0200000005",
+      "name": "Cerrar ejecución correcta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1260, 180]
+    },
+    {
+      "parameters": { "jsCode": "if ($json.outcome !== 'REVIEW_REQUIRED') throw new Error('Unexpected WF-02 review branch');\nreturn [{ json: { ...$json, executionState: 'REQUIRES_REVIEW', message: 'Hay eventos con errores o el lote alcanzó su límite; revisa la bitácora sanitizada del backend.' } }];" },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0200000006",
+      "name": "Separar ejecución para revisión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1260, 420]
     }
   ],
   "connections": {
     "Revisar eventos pendientes cada minuto": { "main": [[{ "node": "Procesar outbox de cambios reales", "type": "main", "index": 0 }]] },
-    "Procesar outbox de cambios reales": { "main": [[{ "node": "Validar ejecución y conservar resumen minimizado", "type": "main", "index": 0 }]] }
+    "Procesar outbox de cambios reales": { "main": [[{ "node": "Validar respuesta y resumir resultados", "type": "main", "index": 0 }]] },
+    "Validar respuesta y resumir resultados": { "main": [[{ "node": "¿Requiere revisión?", "type": "main", "index": 0 }]] },
+    "¿Requiere revisión?": { "main": [[{ "node": "Separar ejecución para revisión", "type": "main", "index": 0 }], [{ "node": "Cerrar ejecución correcta", "type": "main", "index": 0 }]] }
   },
   "active": false,
   "settings": { "executionOrder": "v1", "timezone": "America/Costa_Rica" },

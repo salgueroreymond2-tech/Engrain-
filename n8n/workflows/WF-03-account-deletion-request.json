@@ -31,18 +31,51 @@
     },
     {
       "parameters": {
-        "jsCode": "const result = $json?.data;\nif ($json?.success !== true || !result) throw new Error('ENGRAIN WF-03 returned an invalid response');\nif (result.errors > 0 || result.truncated) throw new Error('ENGRAIN WF-03 requires attention; inspect sanitized backend run audit');\nif (result.destructiveActions !== 0) throw new Error('Safety invariant failed: workflow reported a destructive action');\nreturn [{ json: { workflowId: result.workflowId, outcome: 'COMPLETED', scanned: result.scanned, remindersScanned: result.remindersScanned, notificationsCreated: result.notificationsCreated, skipped: result.skipped, destructiveActions: 0 } }];"
+        "jsCode": "const result = $json?.data;\nif ($json?.success !== true || result?.workflowId !== 'WF-03') throw new Error('ENGRAIN WF-03 returned an invalid response');\nconst counts = ['scanned', 'remindersScanned', 'notificationsCreated', 'skipped', 'errors'];\nfor (const key of counts) if (!Number.isInteger(result[key]) || result[key] < 0) throw new Error(`ENGRAIN WF-03 returned an invalid ${key} count`);\nif (typeof result.truncated !== 'boolean') throw new Error('ENGRAIN WF-03 returned an invalid truncation status');\nif (result.destructiveActions !== 0) throw new Error('Safety invariant failed: workflow reported a destructive action');\nreturn [{ json: { workflowId: result.workflowId, outcome: result.errors > 0 || result.truncated ? 'REVIEW_REQUIRED' : 'COMPLETED', scanned: result.scanned, remindersScanned: result.remindersScanned, notificationsCreated: result.notificationsCreated, skipped: result.skipped, errors: result.errors, truncated: result.truncated, destructiveActions: 0 } }];"
       },
       "id": "9f4b39e1-386c-4cf0-886a-0f0300000003",
-      "name": "Validar ejecución y ausencia de borrados",
+      "name": "Validar respuesta y ausencia de borrados",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [760, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [{ "id": "9f4b39e1-386c-4cf0-886a-0f0300000004", "leftValue": "={{ $json.outcome }}", "rightValue": "REVIEW_REQUIRED", "operator": { "type": "string", "operation": "equals" } }],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0300000004",
+      "name": "¿Requiere revisión?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": { "jsCode": "if ($json.outcome !== 'COMPLETED' || $json.destructiveActions !== 0) throw new Error('Unexpected WF-03 success branch or destructive action');\nreturn [{ json: { ...$json, executionState: 'SUCCESS', message: 'El seguimiento se procesó; el workflow no elimina cuentas.' } }];" },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0300000005",
+      "name": "Cerrar ejecución correcta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1260, 180]
+    },
+    {
+      "parameters": { "jsCode": "if ($json.outcome !== 'REVIEW_REQUIRED' || $json.destructiveActions !== 0) throw new Error('Unexpected WF-03 review branch or destructive action');\nreturn [{ json: { ...$json, executionState: 'REQUIRES_REVIEW', message: 'Hay errores o el lote alcanzó su límite; el workflow no elimina cuentas. Revisa la bitácora sanitizada del backend.' } }];" },
+      "id": "9f4b39e1-386c-4cf0-886a-0f0100000006",
+      "name": "Separar ejecución para revisión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1260, 420]
     }
   ],
   "connections": {
     "Revisar solicitudes cada hora": { "main": [[{ "node": "Notificar seguimiento sin borrar cuentas", "type": "main", "index": 0 }]] },
-    "Notificar seguimiento sin borrar cuentas": { "main": [[{ "node": "Validar ejecución y ausencia de borrados", "type": "main", "index": 0 }]] }
+    "Notificar seguimiento sin borrar cuentas": { "main": [[{ "node": "Validar respuesta y ausencia de borrados", "type": "main", "index": 0 }]] },
+    "Validar respuesta y ausencia de borrados": { "main": [[{ "node": "¿Requiere revisión?", "type": "main", "index": 0 }]] },
+    "¿Requiere revisión?": { "main": [[{ "node": "Separar ejecución para revisión", "type": "main", "index": 0 }], [{ "node": "Cerrar ejecución correcta", "type": "main", "index": 0 }]] }
   },
   "active": false,
   "settings": { "executionOrder": "v1", "timezone": "America/Costa_Rica" },
