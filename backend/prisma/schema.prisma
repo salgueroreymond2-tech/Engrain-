@@ -229,14 +229,6 @@ enum VehicleDisputeStatus {
   DISMISSED
 }
 
-enum ServiceVerificationState {
-  DECLARED
-  DOCUMENTED
-  CORROBORATED
-  INDEPENDENTLY_INSPECTED
-  DISPUTED
-}
-
 enum MaintenanceVerificationKind {
   OWNER_RECEIPT
   THIRD_PARTY_CORROBORATION
