@@ -16,7 +16,7 @@
     "db:seed": "npm --prefix backend run prisma:seed"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "cors": "^2.8.6",
