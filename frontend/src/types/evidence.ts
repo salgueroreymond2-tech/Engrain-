@@ -20,17 +20,3 @@ export interface EvidenceItem {
   createdAt: string;
   _isDemo?: boolean;
 }
-
-export interface UploadIntentInput {
-  workOrderId?: string;
-  maintenanceId?: string;
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  type: EvidenceType;
-}
-
-export interface UploadIntentResponse {
-  uploadUrl: string;
-  storageKey: string;
-}

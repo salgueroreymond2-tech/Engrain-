@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Lock, ArrowRight } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { PasswordInput } from '../components/ui/PasswordInput';
@@ -21,6 +21,7 @@ export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [logoutWarning] = useState(() => sessionStorage.getItem('engrain_logout_warning'));
 
@@ -51,6 +52,7 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {location.state?.passwordReset && <p role="status" className="rounded-lg border border-primary-300 bg-primary-50 p-3 text-sm text-ink">Contraseña actualizada. Inicia sesión con tu contraseña nueva.</p>}
       {logoutWarning && <p role="alert" className="rounded-lg border border-amber-500 p-3 text-sm text-ink">{logoutWarning}</p>}
       <div className="space-y-2">
         <h1 className="text-3xl font-extrabold font-display tracking-tight text-ink">Acceso a la plataforma</h1>
@@ -75,7 +77,7 @@ export const LoginPage: React.FC = () => {
         />
         <div className="flex items-center justify-between text-xs pt-1">
           <span className="text-graphite-400">La sesión se conserva mientras esté abierta la aplicación.</span>
-          <span className="text-graphite-400">Recuperación de contraseña no disponible</span>
+          <Link to="/forgot-password" className="font-semibold text-brand hover:underline">¿Olvidaste tu contraseña?</Link>
         </div>
         <Button type="submit" size="lg" className="w-full mt-2" isLoading={isSubmitting} rightIcon={<ArrowRight className="w-4 h-4" />}>Iniciar Sesión</Button>
       </form>

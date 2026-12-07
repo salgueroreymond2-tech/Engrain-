@@ -1,21 +1,15 @@
 import { EvidenceItem } from './evidence';
 
-export type WorkshopMemberRole = 'ADMIN' | 'TECHNICIAN' | 'ADVISOR';
+export type WorkshopMemberRole = 'WORKSHOP_ADMIN' | 'MECHANIC';
 export type WorkOrderStatus = 'DRAFT' | 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 
 export interface Workshop {
   id: string;
-  ownerId: string;
+  organizationId?: string;
   name: string;
   taxId?: string;
   phone?: string;
   address?: string;
-  website?: string;
-  hours?: {
-    weekdays: string;
-    saturday: string;
-    sunday: string;
-  };
   createdAt: string;
   updatedAt: string;
 }

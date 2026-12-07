@@ -57,8 +57,42 @@ export const minimizeProviderToolData = (toolName: string, value: unknown): Json
         isSimulated: data.isSimulated,
         evaluations: asArray(data.evaluations).slice(0, 30).map((item) => pick(item, ["maintenanceType", "urgencyScore", "safetyAlert", "reviewStatus", "provider", "reportSource", "isSimulated"]))
       };
+    case "getVehicleDocuments": {
+      const documents = asArray(data.documents).slice(0, 100).map(asRecord);
+      const byType: Record<string, number> = {};
+      const byMimeType: Record<string, number> = {};
+      for (const document of documents) {
+        const type = typeof document.type === "string" ? document.type : "UNKNOWN";
+        const mimeType = typeof document.mimeType === "string" ? document.mimeType : "UNKNOWN";
+        byType[type] = (byType[type] ?? 0) + 1;
+        byMimeType[mimeType] = (byMimeType[mimeType] ?? 0) + 1;
+      }
+      return { count: typeof data.count === "number" ? data.count : documents.length, byType, byMimeType, binaryContentAccessed: false };
+    }
+    case "getOfficialVehicleStudy":
+      return {
+        available: data.available === true,
+        status: data.status,
+        sections: asArray(data.sections).slice(0, 30).map((item) => {
+          const section = asRecord(item);
+          return pick(section, ["key", "status", "provenance", "checkedAt", "validUntil", "isSimulated"]);
+        })
+      };
     case "getWorkshopOrders":
       return pick(data, ["count", "sampleCount", "truncated", "openCount", "overdueReviewCount"]);
+    case "retrieveAutomotiveKnowledge":
+      return {
+        retrievalStrategy: data.retrievalStrategy,
+        filteredChunkCount: data.filteredChunkCount,
+        sources: asArray(data.sources).slice(0, 8).map((item) => {
+          const source = asRecord(item);
+          return {
+            title: typeof source.title === "string" ? source.title.slice(0, 160) : "Fuente Engrain",
+            sourceType: source.sourceType,
+            excerpt: typeof source.excerpt === "string" ? source.excerpt.slice(0, 600) : ""
+          };
+        })
+      };
     default:
       return { unavailableToExternalProvider: true };
   }
@@ -72,5 +106,8 @@ export const EXTERNAL_AGENT_TOOLS = new Set([
   "getVehicleMileage",
   "getVehicleHistoryCoverage",
   "getVehicleTriageEvaluations",
-  "getWorkshopOrders"
+  "getVehicleDocuments",
+  "getOfficialVehicleStudy",
+  "getWorkshopOrders",
+  "retrieveAutomotiveKnowledge"
 ]);

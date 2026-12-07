@@ -34,18 +34,34 @@ Salvo donde se indique **público**, las rutas requieren `Authorization: Bearer 
 
 `SUPER_ADMIN`, `WORKSHOP_ADMIN`, `MECHANIC`, `VEHICLE_OWNER`, `DEALERSHIP_ADMIN` y `SALES_AGENT` son los únicos valores admitidos. Además del rol global, los usuarios de organización necesitan una `OrganizationMember` activa; ningún rol de taller recibe acceso a un vehículo sin un `VehicleAccessGrant` vigente.
 
-El registro público de taller crea en una transacción la organización, la membresía activa de su administrador y el perfil `Workshop`. El alta no verifica la identidad legal ni habilita acceso a vehículos; la identidad sigue sin verificar y cada propietario debe conceder acceso explícitamente.
+El registro público de taller crea en una transacción la organización, la membresía activa de su administrador y el perfil `Workshop`. El backend exige un código de invitación de al menos 32 caracteres, configurado sólo en el servidor como `WORKSHOP_SIGNUP_INVITE_SECRET`; sin código o configuración válida, el alta falla cerrada. El alta no verifica la identidad legal ni concede acceso a vehículos; cada propietario debe otorgar un grant explícito.
 
 ## Autenticación y sesiones
 
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
-| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); opcional `role`: `VEHICLE_OWNER` (predeterminado) o `WORKSHOP_ADMIN`. Para taller: `workshopName` obligatorio; `phone` y `address` opcionales. | `201`, `409`, `422`, `429` |
+| `POST /auth/register` | Público, rate limited | `name`, `email`, `password` (8–128 caracteres; máximo 72 bytes UTF-8); `role` opcional, predeterminado `VEHICLE_OWNER`. `WORKSHOP_ADMIN` requiere `workshopName` y `workshopInviteCode` válido. Los términos y la política vigentes deben estar publicados y sus IDs aceptados. | `201`, `403`, `409`, `422`, `429`, `503` |
 | `POST /auth/login` | Público, rate limited | `email`, `password` | `200`, `401`, `422`, `429` |
 | `POST /auth/refresh` | Público, rate limited | `refreshToken` | `200`, `401`, `429` |
+| `POST /auth/password-reset/request` | Público, rate limited | `email` | `200` con mensaje uniforme; `422`, `429`; `503` si el proveedor de correo no está configurado |
+| `POST /auth/password-reset/complete` | Público, rate limited | `token`, `password` (8–128 caracteres; máximo 72 bytes UTF-8) | `200`, `400` si el enlace es inválido/vencido, `422`, `429` |
 | `GET /auth/me` | Sesión activa | — | `200`, `401` |
 | `GET /auth/sessions` | Sesión activa | — | `200`, `401` |
 | `DELETE /auth/sessions/:id` | Dueño de sesión | CUID `id` | `204`, `401`, `404` |
+
+El enlace de restablecimiento expira en 30 minutos, se almacena como hash y se puede consumir una vez. Al cambiar la contraseña se revocan las sesiones activas. La entrega de correo requiere configurar `RESEND_API_KEY`, `AUTH_EMAIL_FROM` y `PASSWORD_RESET_URL` en el backend.
+
+## Privacidad y gobernanza de datos
+
+| Método y ruta | Acceso | Body / parámetros | Respuestas |
+| --- | --- | --- | --- |
+| `GET /privacy/documents` | Público | — | `200`; lista documentos publicados y vigentes |
+| `GET /privacy/me/consents` | Sesión activa | — | `200`, `401` |
+| `POST /privacy/me/consents` | Sesión activa | `purpose`, `documentId`, `granted` | `201`, `401`, `422` |
+| `GET /privacy/me/requests` | Sesión activa | — | `200`, `401` |
+| `POST /privacy/me/requests` | Sesión activa | `type`, `scope`, `description`, confirmación de contraseña | `201`, `401`, `422` |
+| `GET /privacy/me/requests/:id/export` | Sujeto de la solicitud | CUID `id` | `200` descarga privada, `401`, `404` |
+| `/privacy/admin/*` | `SUPER_ADMIN` | Véase los esquemas de privacidad | Requiere sesión y autorización administrativa; cada lectura/cambio sensible se audita |
 
 Registro, login y refresh retornan:
 
@@ -78,11 +94,16 @@ El cliente nunca registra ni pone tokens en URL. El refresh token rota al usarse
 | Método y ruta | Acceso | Body / parámetros | Respuestas |
 | --- | --- | --- | --- |
 | `GET /organizations/me` | Sesión activa | — | `200`, `401` |
-| `POST /organizations` | Sesión activa | `name`, `type` (`WORKSHOP`/`DEALERSHIP`), `taxId?`, `email?`, `phone?`, `address?` | `201`, `409`, `422` |
+| `POST /organizations` | Sólo `SUPER_ADMIN` | `name`, `type` (`WORKSHOP`/`DEALERSHIP`), `taxId?`, `email?`, `phone?`, `address?` | `201`, `401`, `403`, `409`, `422` |
 | `POST /workshops` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | `organizationId`, `name`, `phone?`, `address?` | `201`, `403`, `404`, `409` |
+| `GET /workshops` | Sesión activa; sólo talleres con membresía activa del usuario, salvo `SUPER_ADMIN` | — | `200`, `401` |
+| `GET /workshops/:id` | Mecánico/administrador miembro activo o `SUPER_ADMIN` | CUID `id` | `200`, `404` |
+| `PATCH /workshops/:id` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | `name?`, `taxId?`, `phone?`, `address?`; al menos un campo | `200`, `403`, `404`, `422`; perfil y auditoría en transacción |
+| `GET /workshops/:id/members` | Mecánico/administrador miembro activo o `SUPER_ADMIN` | CUID `id` | `200`, `404`; miembros activos de ese taller |
+| `POST /workshops/:id/members` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | correo de una cuenta activa cuyo rol global ya sea `MECHANIC` | `201`, `403`, `404`, `409`, `422`; no crea cuentas ni concede roles administrativos |
 | `GET /workshops/:id/vehicles` | Miembro activo del taller o `SUPER_ADMIN` | CUID `id` | `200`, `404` |
 
-Crear una organización incorpora al solicitante como `WORKSHOP_ADMIN` o `DEALERSHIP_ADMIN`. Un taller se vincula uno-a-uno con una organización `WORKSHOP`.
+Crear una organización desde la API administrativa incorpora la membresía de tipo correspondiente; las cuentas regulares no pueden asignarse membresías administrativas por esta ruta. Un taller se vincula uno-a-uno con una organización `WORKSHOP`.
 
 ## Vehículos, propiedad y grants
 
@@ -704,6 +725,7 @@ Todas las rutas usan `/api/v1`, JWT y sesión activa. El selector de intención 
 | --- | --- | --- | --- |
 | `GET /ai/agents` | Sesión activa | — | `200`, `401`; lista agentes y capacidades según rol |
 | `POST /ai/chat` | Sesión activa; vehículo autorizado para agentes vehiculares; membresía activa para organización | `question` (3–3000), `vehicleId?`, `organizationId?`, `conversationId?`, `stream?` | `200`, `401`, `403`, `404`, `409`, `422`, `429` |
+| `POST /ai/chat` (selección explícita) | Igual que arriba; agente incluido en catálogo del rol | `agentId?` runtime (`vehicle-knowledge-assistant`, `vehicle-diagnostic`, `maintenance`, `vehicle-history`, `evidence-reviewer`, `workshop-assistant`, `vehicle-research`, `vehicle-purchase-advisor`, `digital-passport-assistant`) | `agentId` se mapea uno-a-uno al catálogo aprobado AG-02/03/04/05/06/07/08/09/12; no habilita capacidades ajenas al rol |
 | `GET /ai/conversations?limit=30` | Creador; se vuelven a comprobar grants y membresías | `limit` 1–100 | `200`, `401`, `422` |
 | `GET /ai/conversations/:id` | Creador con contexto todavía autorizado | CUID `id` | `200`, `404` |
 | `GET /ai/conversations/:id/messages` | Creador con contexto todavía autorizado | CUID `id` | `200`, `404` |
@@ -800,6 +822,18 @@ Todos los endpoints `/api/v1/admin/*` requieren JWT y el rol global `SUPER_ADMIN
 | `GET /admin/organizations?page=&limit=&search=&role=&status=&type=` | Organizaciones, taller vinculado y conteos agregados de miembros, órdenes y mantenimientos | 200 con elementos y paginación; 401/403/422 |
 
 El panel web está en `/admin` y sólo enruta al usuario autenticado con rol `SUPER_ADMIN`; la autorización efectiva sigue estando en el backend. El catálogo de agentes, workflows e integraciones reutiliza los endpoints existentes. Las ejecuciones verificadas de n8n no están disponibles y se muestran como no verificadas. El panel no habilita cambios de usuarios, organizaciones, roles o solicitudes de eliminación hasta contar con flujo autorizado, controles de último administrador y auditoría apropiada.
+
+## Integración persistente n8n
+
+Las tres rutas siguientes requieren el secreto de servicio `N8N_WORKFLOW_API_KEY` mediante el header `X-Engrain-Workflow-Key`. No aceptan JWT de usuario. Si el secreto del backend no está configurado devuelven `503 WORKFLOW_INTEGRATION_DISABLED`; si falta o no coincide el header devuelven `401 WORKFLOW_AUTHENTICATION_REQUIRED`. El cuerpo debe ser un objeto vacío `{}`; otros campos se rechazan con `422`.
+
+| Método y endpoint | Acción | Resultado agregado |
+| --- | --- | --- |
+| `POST /internal/n8n/wf-01/maintenance-reminders/run` | Evalúa planes activos con consentimiento explícito; crea avisos idempotentes según vencimiento y kilometraje registrado no simulado. | Conteos de planes revisados, candidatos, avisos y errores. |
+| `POST /internal/n8n/wf-02/work-order-status/run` | Procesa eventos durables generados en la misma transacción que un cambio real de estado de orden; notifica a propietarios actuales. | Conteos de eventos, avisos, saltos y errores. No cambia el estado de la orden. |
+| `POST /internal/n8n/wf-03/deletion-requests/run` | Notifica eventos de solicitudes de eliminación y recuerda al equipo solicitudes pendientes de revisión. | Conteos agregados y `destructiveActions: 0`. No elimina cuentas. |
+
+El esquema de outbox se incorpora en la migración `20261207120000_n8n_workflow_outbox`; debe aplicarse mediante el proceso de migración revisado antes de habilitar los workflows. Los JSON exportados están en `n8n/workflows/` y se importan inactivos. La guía operativa y el estado de la validación en instancia se documentan en `n8n/README.md`.
 
 ### Agentes vehiculares ejecutables — ampliación
 

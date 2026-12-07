@@ -1,5 +1,6 @@
 import type { UserRole } from "../../generated/prisma/client";
 
+import { AppError } from "../../shared/errors/app-error";
 import { prisma } from "../../lib/prisma";
 import { writeAudit } from "../../shared/services/audit.service";
 
@@ -15,6 +16,9 @@ type CreateOrganizationInput = {
 
 export const organizationService = {
   async create(actor: Actor, input: CreateOrganizationInput, requestId?: string) {
+    if (actor.role !== "SUPER_ADMIN") {
+      throw new AppError(403, "FORBIDDEN", "Only a platform administrator may create organizations.");
+    }
     const membershipRole: UserRole = input.type === "WORKSHOP" ? "WORKSHOP_ADMIN" : "DEALERSHIP_ADMIN";
 
     return prisma.$transaction(async (transaction) => {

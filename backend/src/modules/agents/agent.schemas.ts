@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { AGENT_IDS } from "./agent.catalog";
 
 export const agentChatSchema = z.object({
+  agentId: z.enum(AGENT_IDS).optional(),
   question: z.string().trim().min(3).max(3_000),
-  vehicleId: z.string().trim().min(8).max(64).optional(),
-  organizationId: z.string().trim().min(8).max(64).optional(),
-  conversationId: z.string().trim().min(8).max(64).optional(),
+  vehicleId: z.string().cuid().optional(),
+  organizationId: z.string().cuid().optional(),
+  conversationId: z.string().cuid().optional(),
   stream: z.boolean().default(false)
 }).strict();
 

@@ -32,8 +32,39 @@ describe("provider data minimization", () => {
     expect(result).toEqual({ count: 3, openCount: 2 });
   });
 
-  it("never sends evidence, recovered documents, or unrestricted history to a provider", () => {
-    for (const toolName of ["getVehicleDocuments", "getVehicleHistory", "getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"]) {
+  it("sends only cited, bounded excerpts from authorized RAG sources", () => {
+    const result = minimizeProviderToolData("retrieveAutomotiveKnowledge", {
+      retrievalStrategy: "POSTGRES_FTS",
+      sources: [{ documentId: "doc-secret", chunkId: "chunk-secret", title: "Engine manual", sourceType: "RAG_CHUNK", excerpt: "Inspect the intake system.", sourceEntityId: "entity-secret", metadata: { ownerEmail: "private@example.test" } }]
+    });
+    expect(EXTERNAL_AGENT_TOOLS.has("retrieveAutomotiveKnowledge")).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("doc-secret");
+    expect(JSON.stringify(result)).not.toContain("chunk-secret");
+    expect(JSON.stringify(result)).not.toContain("entity-secret");
+    expect(JSON.stringify(result)).not.toContain("private@example.test");
+    expect(result).toMatchObject({ retrievalStrategy: "POSTGRES_FTS", sources: [{ title: "Engine manual", sourceType: "RAG_CHUNK", excerpt: "Inspect the intake system." }] });
+  });
+
+  it("sends only aggregate evidence metadata and saved-study status to the provider", () => {
+    const evidence = minimizeProviderToolData("getVehicleDocuments", {
+      count: 1,
+      documents: [{ id: "evidence-secret", type: "INVOICE", mimeType: "application/pdf", fileName: "customer-name.pdf", sha256: "hash-secret", linkedRecordId: "record-secret" }]
+    });
+    expect(evidence).toEqual({ count: 1, byType: { INVOICE: 1 }, byMimeType: { "application/pdf": 1 }, binaryContentAccessed: false });
+    expect(JSON.stringify(evidence)).not.toContain("evidence-secret");
+    expect(JSON.stringify(evidence)).not.toContain("customer-name");
+
+    const study = minimizeProviderToolData("getOfficialVehicleStudy", {
+      studyId: "study-secret", available: true,
+      sections: [{ key: "REGISTRY", status: "AVAILABLE", provenance: "OFFICIAL", checkedAt: "2026-12-01T00:00:00Z", result: { ownerName: "Private" }, isSimulated: false }]
+    });
+    expect(JSON.stringify(study)).not.toContain("study-secret");
+    expect(JSON.stringify(study)).not.toContain("Private");
+    expect(study).toMatchObject({ available: true, sections: [{ key: "REGISTRY", status: "AVAILABLE", provenance: "OFFICIAL", isSimulated: false }] });
+  });
+
+  it("never sends unrestricted history to a provider", () => {
+    for (const toolName of ["getVehicleHistory"]) {
       expect(EXTERNAL_AGENT_TOOLS.has(toolName)).toBe(false);
       expect(minimizeProviderToolData(toolName, { owner: "Private", documentText: "secret" })).toEqual({ unavailableToExternalProvider: true });
     }

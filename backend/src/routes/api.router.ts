@@ -23,8 +23,10 @@ import { maintenanceRouter } from "../modules/maintenances/maintenance.router";
 import { vehicleStudyRouter } from "../modules/vehicle-studies/vehicle-study.router";
 import { vehicleTriageRouter } from "../modules/vehicle-triage/vehicle-triage.router";
 import { historyCoverageRouter } from "../modules/history-coverage/history-coverage.router";
+import { privacyRouter } from "../modules/governance/privacy.router";
 import { vehicleVerificationRouter } from "../modules/vehicle-verifications/vehicle-verification.router";
 import { notificationRouter } from "../modules/maintenances/notifications.router";
+import { n8nWorkflowRouter } from "../modules/automation/n8n-workflows.router";
 
 export const apiRouter = Router();
 
@@ -58,8 +60,10 @@ apiRouter.use("/external-queries", externalQueryRouter);
 apiRouter.use("/assistant", assistantRouter);
 apiRouter.use("/rag", ragRouter);
 apiRouter.use("/governance", governanceRouter);
+apiRouter.use("/privacy", privacyRouter);
 apiRouter.use("/decisions", decisionRouter);
 apiRouter.use("/notifications", notificationRouter);
+apiRouter.use("/internal/n8n", n8nWorkflowRouter);
 apiRouter.use("/evidences", createDeferredResourceRouter("evidences"));
 apiRouter.use("/transfers", transferRouter);
 apiRouter.use("/passports/public", publicPassportRouter);

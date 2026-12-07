@@ -15,6 +15,7 @@ import { MaintenancePlanningAgent } from '../../components/ai/MaintenancePlannin
 import { VehicleResearchAgent } from '../../components/ai/VehicleResearchAgent';
 import { RegisteredReadOnlyAgent } from '../../components/ai/RegisteredReadOnlyAgent';
 import { WorkshopOperationsAgent } from '../../components/ai/WorkshopOperationsAgent';
+import { GenerativeAgentChat } from '../../components/ai/GenerativeAgentChat';
 
 type Preview = {
   executionId: string;
@@ -103,6 +104,7 @@ export const WorkshopAiHubPage: React.FC = () => {
         </div>}
       </>}
     </section>
+    <GenerativeAgentChat context="workshop" vehicles={vehicles} demo={demo} />
     <HistoryConsistencyAgent vehicles={vehicles} demo={demo} />
     <RegisteredReadOnlyAgent agentId="AG-02" vehicles={vehicles} demo={demo} />
     <DiagnosticAgent vehicles={vehicles} demo={demo} />

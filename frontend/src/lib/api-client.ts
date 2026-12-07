@@ -158,3 +158,22 @@ export async function apiClientPdf(endpoint: string, body: object): Promise<Blob
   }
   return response.blob();
 }
+
+export async function apiClientBlob(endpoint: string): Promise<Blob> {
+  if (!API_BASE_URL) throw new ApiError('La API no está configurada para esta aplicación.', 'API_NOT_CONFIGURED', 0);
+  if (Capacitor.isNativePlatform()) {
+    let valid = false;
+    try { const base = new URL(API_BASE_URL); valid = Boolean(import.meta.env.VITE_API_BASE_URL) && base.protocol === 'https:' && !base.username && !base.password; } catch { /* Fail closed. */ }
+    if (!valid) throw new ApiError('Configura una API HTTPS para Android.', 'API_NOT_CONFIGURED', 0);
+  }
+  const token = getAuthToken();
+  const response = await fetch(`${API_BASE_URL.replace(/\/+$/, '')}/${endpoint.replace(/^\/+/, '')}`, {
+    method: 'GET', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }, cache: 'no-store'
+  });
+  if (!response.ok) {
+    let message = 'No se pudieron descargar los datos.';
+    try { const payload = await response.json() as ApiErrorResponse; if (!payload.success) message = payload.error.message || message; } catch { /* Keep generic message. */ }
+    throw new ApiError(message, 'DOWNLOAD_FAILED', response.status);
+  }
+  return response.blob();
+}

@@ -130,9 +130,9 @@ export const workOrderService = {
     }
 
     try {
-      const allowed = new Set(['status', 'title', 'description', 'closedAt']);
+      const allowed = new Set(['status', 'title', 'description', 'receptionMileageKm', 'completionMileageKm', 'items']);
       if (Object.entries(updates).some(([key, value]) => value !== undefined && !allowed.has(key))) {
-        throw new Error('Esta modificación de la orden todavía no está disponible en modo real.');
+        throw new Error('La API no permite guardar uno o más de los campos solicitados en modo real.');
       }
       // Filtrar campos estrictos permitidos por el backend (updateWorkOrderSchema.strict())
       const payload: Record<string, any> = {};

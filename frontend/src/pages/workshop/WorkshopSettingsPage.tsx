@@ -11,10 +11,9 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { Select } from '../../components/ui/Select';
 import { Modal } from '../../components/ui/Modal';
 import { workshopService } from '../../services/workshopService';
-import { Workshop, WorkshopMember, WorkshopMemberRole } from '../../types/workshop';
+import { Workshop, WorkshopMember } from '../../types/workshop';
 import { useToast } from '../../hooks/useToast';
 import { PageLoading } from '../../components/ui/Loading';
 
@@ -30,16 +29,10 @@ export const WorkshopSettingsPage: React.FC = () => {
   const [taxId, setTaxId] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
-  const [website, setWebsite] = useState('');
-  const [weekdaysHours, setWeekdaysHours] = useState('');
-  const [saturdayHours, setSaturdayHours] = useState('');
 
   // Add Member modal state
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
-  const [newMemberName, setNewMemberName] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
-  const [newMemberRole, setNewMemberRole] = useState<WorkshopMemberRole>('TECHNICIAN');
-  const [newMemberSpecialty, setNewMemberSpecialty] = useState('');
 
   useEffect(() => {
     const load = async () => {
@@ -52,11 +45,6 @@ export const WorkshopSettingsPage: React.FC = () => {
           setTaxId(currentWs.taxId || '');
           setPhone(currentWs.phone || '');
           setAddress(currentWs.address || '');
-          setWebsite(currentWs.website || '');
-          if (currentWs.hours) {
-            setWeekdaysHours(currentWs.hours.weekdays);
-            setSaturdayHours(currentWs.hours.saturday);
-          }
           const mems = await workshopService.getMembers(currentWs.id);
           setMembers(mems);
         }
@@ -76,15 +64,9 @@ export const WorkshopSettingsPage: React.FC = () => {
     try {
       const updated = await workshopService.updateWorkshop(workshop.id, {
         name,
-        taxId,
-        phone,
-        address,
-        website,
-        hours: {
-          weekdays: weekdaysHours,
-          saturday: saturdayHours,
-          sunday: 'Cerrado',
-        },
+        taxId: taxId || null,
+        phone: phone || null,
+        address: address || null,
       });
       setWorkshop(updated);
       success('Configuración guardada', 'Los datos del taller fueron actualizados correctamente.');
@@ -95,20 +77,15 @@ export const WorkshopSettingsPage: React.FC = () => {
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!workshop || !newMemberName || !newMemberEmail) return;
+    if (!workshop || !newMemberEmail) return;
     try {
       const newMember = await workshopService.addMember(workshop.id, {
-        name: newMemberName,
         email: newMemberEmail,
-        role: newMemberRole,
-        specialty: newMemberSpecialty,
       });
       setMembers([...members, newMember]);
       success('Miembro registrado', `${newMember.name} fue registrado en el equipo del taller.`);
       setIsAddMemberModalOpen(false);
-      setNewMemberName('');
       setNewMemberEmail('');
-      setNewMemberSpecialty('');
     } catch (err: any) {
       toastError('Error al añadir miembro', err.message);
     }
@@ -145,7 +122,7 @@ export const WorkshopSettingsPage: React.FC = () => {
                   onChange={(e) => setName(e.target.value)}
                 />
                 <Input
-                  label="RFC / Identificación Fiscal"
+                  label="Identificación tributaria"
                   value={taxId}
                   onChange={(e) => setTaxId(e.target.value)}
                 />
@@ -154,15 +131,9 @@ export const WorkshopSettingsPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
                   label="Teléfono de Contacto"
-                  placeholder="+52 55 ..."
+                  placeholder="Teléfono de contacto"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                />
-                <Input
-                  label="Sitio Web / Portal"
-                  placeholder="https://..."
-                  value={website}
-                  onChange={(e) => setWebsite(e.target.value)}
                 />
               </div>
 
@@ -171,24 +142,6 @@ export const WorkshopSettingsPage: React.FC = () => {
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
               />
-
-              <div className="pt-2 border-t border-graphite-700/60 space-y-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-graphite-400 block">
-                  Horarios de Atención
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    label="Lunes a Viernes"
-                    value={weekdaysHours}
-                    onChange={(e) => setWeekdaysHours(e.target.value)}
-                  />
-                  <Input
-                    label="Sábados"
-                    value={saturdayHours}
-                    onChange={(e) => setSaturdayHours(e.target.value)}
-                  />
-                </div>
-              </div>
 
               <div className="pt-3">
                 <Button type="submit" size="sm" variant="primary" leftIcon={<Save className="w-4 h-4" />}>
@@ -226,12 +179,9 @@ export const WorkshopSettingsPage: React.FC = () => {
                   <div className="space-y-0.5">
                     <p className="font-bold text-platinum">{mem.name}</p>
                     <p className="text-[11px] text-graphite-400">{mem.email}</p>
-                    {mem.specialty && (
-                      <p className="text-[10px] text-brand font-mono pt-0.5">{mem.specialty}</p>
-                    )}
                   </div>
-                  <Badge variant={mem.role === 'ADMIN' ? 'warning' : 'default'} size="sm">
-                    {mem.role}
+                  <Badge variant={mem.role === 'WORKSHOP_ADMIN' ? 'warning' : 'default'} size="sm">
+                    {mem.role === 'WORKSHOP_ADMIN' ? 'Administración' : 'Mecánica'}
                   </Badge>
                 </div>
               ))}
@@ -258,38 +208,16 @@ export const WorkshopSettingsPage: React.FC = () => {
       <Modal
         isOpen={isAddMemberModalOpen}
         onClose={() => setIsAddMemberModalOpen(false)}
-        title="Acreditar Técnico o Asesor"
-        description="Registra al personal autorizado para ejecutar diagnósticos y sellar órdenes."
+        title="Agregar mecánico"
+        description="La persona debe tener una cuenta ENGRAIN activa. Se agregará con permisos de mecánico en este taller."
       >
         <form onSubmit={handleAddMember} className="space-y-4">
           <Input
-            label="Nombre Completo"
-            placeholder="Ej. Ing. Mateo Valenzuela"
-            value={newMemberName}
-            onChange={(e) => setNewMemberName(e.target.value)}
-          />
-          <Input
             label="Correo Electrónico"
             type="email"
-            placeholder="mateo@precisionmotors.mx"
+            placeholder="mecanico@taller.cr"
             value={newMemberEmail}
             onChange={(e) => setNewMemberEmail(e.target.value)}
-          />
-          <Select
-            label="Rol Operativo"
-            value={newMemberRole}
-            onChange={(e) => setNewMemberRole(e.target.value as any)}
-            options={[
-              { value: 'TECHNICIAN', label: 'Técnico Especialista' },
-              { value: 'ADVISOR', label: 'Asesor de Servicio' },
-              { value: 'ADMIN', label: 'Administrador de Taller' },
-            ]}
-          />
-          <Input
-            label="Especialidad Técnica"
-            placeholder="Ej. Inyección Electrónica, Frenos ABS, Aire Acondicionado..."
-            value={newMemberSpecialty}
-            onChange={(e) => setNewMemberSpecialty(e.target.value)}
           />
 
           <div className="pt-3 border-t border-graphite-700/60 flex items-center justify-end gap-3">
@@ -302,7 +230,7 @@ export const WorkshopSettingsPage: React.FC = () => {
               Cancelar
             </Button>
             <Button type="submit" variant="primary" size="sm">
-              Acreditar Miembro
+              Agregar mecánico
             </Button>
           </div>
         </form>

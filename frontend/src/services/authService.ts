@@ -20,10 +20,26 @@ export const authService = {
     const { role, ...account } = credentials;
     const data = await apiClient<AuthResponseData>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ ...account, role: role === 'WORKSHOP_ADMIN' ? 'WORKSHOP_ADMIN' : 'VEHICLE_OWNER' }),
+      body: JSON.stringify({ ...account, role: role === 'WORKSHOP_ADMIN' ? 'WORKSHOP_ADMIN' : 'VEHICLE_OWNER', acceptedDocumentIds: credentials.acceptedDocumentIds }),
     });
     setAuthToken(data.accessToken);
     return { ...data, user: normalizeUser(data.user) };
+  },
+
+  async requestPasswordReset(email: string): Promise<{ message: string }> {
+    return apiClient<{ message: string }>("/auth/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+      skipAuth: true
+    });
+  },
+
+  async completePasswordReset(token: string, password: string): Promise<{ message: string }> {
+    return apiClient<{ message: string }>("/auth/password-reset/complete", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+      skipAuth: true
+    });
   },
 
   async getMe(): Promise<{ user: User }> {

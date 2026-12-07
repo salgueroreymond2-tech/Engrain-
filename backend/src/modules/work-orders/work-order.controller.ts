@@ -485,7 +485,7 @@ export const updateWorkOrder: RequestHandler = asyncHandler(async (request, resp
         current = await transaction.workOrder.findUniqueOrThrow({ where: { id: workOrder.id }, include: workOrderInclude });
       }
     }
-    await transaction.auditLog.create({
+    const workOrderAudit = await transaction.auditLog.create({
       data: {
         actorUserId: actor.id,
         organizationId: workOrder.organizationId,
@@ -497,6 +497,16 @@ export const updateWorkOrder: RequestHandler = asyncHandler(async (request, resp
         metadata: { changedFields, status: current.status, closedAtSetByServer: terminalStatuses.has(current.status) }
       }
     });
+    if (current.status !== currentBeforeUpdate.status) {
+      await transaction.n8nWorkflowEvent.create({
+        data: {
+          eventKey: `work-order-status:${workOrderAudit.id}`,
+          eventType: "WORK_ORDER_STATUS_CHANGED",
+          entityId: current.id,
+          status: current.status
+        }
+      });
+    }
     return current;
   });
 

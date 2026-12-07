@@ -1,9 +1,13 @@
 import { compare, hash } from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import type { Prisma, User } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../shared/errors/app-error";
 import { writeAudit } from "../../shared/services/audit.service";
+import { passwordResetEmailConfigured, sendPasswordResetEmail } from "./password-reset-email.service";
+import { env } from "../../config/env";
+import { isValidWorkshopInvitation } from "./workshop-registration.policy";
 import {
   createTokenPair,
   getRefreshExpiresAt,
@@ -15,7 +19,7 @@ import {
 type RegisterInput = {
   name: string; email: string; password: string;
   role?: "VEHICLE_OWNER" | "WORKSHOP_ADMIN";
-  workshopName?: string; phone?: string; address?: string;
+  workshopName?: string; workshopInviteCode?: string; phone?: string; address?: string; acceptedDocumentIds?: string[];
 };
 type LoginInput = { email: string; password: string };
 type ClientContext = { userAgent?: string; ipAddress?: string; requestId?: string };
@@ -73,9 +77,26 @@ const createSession = async (client: DbClient, user: User, context: ClientContex
 
 export const authService = {
   async register(input: RegisterInput, context: ClientContext) {
+    if (input.role === "WORKSHOP_ADMIN" && !isValidWorkshopInvitation(input.workshopInviteCode, env.WORKSHOP_SIGNUP_INVITE_SECRET)) {
+      throw new AppError(403, "WORKSHOP_INVITATION_REQUIRED", "El registro de talleres requiere una invitación válida.");
+    }
     const passwordHash = await hash(input.password, 12);
 
     return prisma.$transaction(async (transaction) => {
+      const publishedLegalDocuments = await transaction.privacyDocument.findMany({
+        where: { type: { in: ["TERMS", "PRIVACY_POLICY"] }, status: "PUBLISHED", effectiveAt: { lte: new Date() } },
+        select: { id: true, type: true }, orderBy: { effectiveAt: "desc" }
+      });
+      const requiredTypes = ["TERMS", "PRIVACY_POLICY"] as const;
+      const currentDocuments = requiredTypes.map((type) => publishedLegalDocuments.find((document) => document.type === type));
+      if (currentDocuments.some((document) => !document)) {
+        throw new AppError(503, "LEGAL_DOCUMENTS_INCOMPLETE", "Registration is temporarily unavailable until current terms and privacy documents are published.");
+      }
+      const requiredIds = currentDocuments.map((document) => document!.id).sort();
+      const acceptedIds = [...new Set(input.acceptedDocumentIds ?? [])].sort();
+      if (requiredIds.length !== acceptedIds.length || requiredIds.some((id, index) => id !== acceptedIds[index])) {
+        throw new AppError(422, "LEGAL_ACCEPTANCE_REQUIRED", "Accept the current terms and privacy policy to register.");
+      }
       const existing = await transaction.user.findUnique({ where: { email: input.email } });
       if (existing) {
         throw new AppError(409, "EMAIL_ALREADY_REGISTERED", "An account with this email already exists.");
@@ -84,6 +105,13 @@ export const authService = {
       const user = await transaction.user.create({
         data: { name: input.name, email: input.email, passwordHash, role: input.role ?? "VEHICLE_OWNER" }
       });
+      if (currentDocuments.every(Boolean)) {
+        await transaction.privacyConsent.createMany({ data: currentDocuments.map((document) => ({
+          userId: user.id, documentId: document!.id,
+          purpose: document!.type === "TERMS" ? "TERMS_ACCEPTANCE" : "PRIVACY_NOTICE_ACKNOWLEDGEMENT",
+          status: "GRANTED" as const, method: "REGISTRATION_CHECKBOX", requestId: context.requestId, grantedAt: new Date()
+        })) });
+      }
       if (user.role === "WORKSHOP_ADMIN") {
         const workshopName = input.workshopName?.trim();
         if (!workshopName) throw new AppError(422, "WORKSHOP_NAME_REQUIRED", "A workshop name is required to create a workshop account.");
@@ -146,6 +174,44 @@ export const authService = {
         transaction
       );
       return { user: publicUser(user), ...tokens };
+    });
+  },
+
+  async requestPasswordReset(email: string) {
+    if (!passwordResetEmailConfigured()) throw new AppError(503, "PASSWORD_RESET_UNAVAILABLE", "La recuperación por correo aún no está configurada.");
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, isActive: true } });
+    if (!user?.isActive) return;
+    const now = new Date();
+    const recentSince = new Date(now.getTime() - 60_000);
+    const recent = await prisma.passwordResetToken.findFirst({ where: { userId: user.id, usedAt: null, expiresAt: { gt: now }, createdAt: { gt: recentSince } }, select: { id: true } });
+    if (recent) return;
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = hashToken(token);
+    const expiresAt = new Date(now.getTime() + 30 * 60_000);
+    let issued = false;
+    await prisma.$transaction(async (transaction) => {
+      const current = await transaction.passwordResetToken.findFirst({ where: { userId: user.id, usedAt: null, expiresAt: { gt: now }, createdAt: { gt: recentSince } }, select: { id: true } });
+      if (current) return;
+      await transaction.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } });
+      await transaction.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
+      issued = true;
+    });
+    if (issued) void sendPasswordResetEmail(email, token).catch(() => console.error("Password reset email delivery failed."));
+  },
+
+  async completePasswordReset(token: string, password: string, requestId?: string) {
+    const tokenHash = hashToken(token);
+    const passwordHash = await hash(password, 12);
+    const now = new Date();
+    await prisma.$transaction(async (transaction) => {
+      const reset = await transaction.passwordResetToken.findUnique({ where: { tokenHash }, select: { id: true, userId: true, expiresAt: true, usedAt: true, user: { select: { isActive: true } } } });
+      if (!reset || reset.usedAt || reset.expiresAt <= now || !reset.user.isActive) throw new AppError(400, "PASSWORD_RESET_INVALID", "El enlace no es válido o ya venció. Solicita uno nuevo.");
+      const consumed = await transaction.passwordResetToken.updateMany({ where: { id: reset.id, tokenHash, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
+      if (consumed.count !== 1) throw new AppError(400, "PASSWORD_RESET_INVALID", "El enlace no es válido o ya venció. Solicita uno nuevo.");
+      await transaction.user.update({ where: { id: reset.userId }, data: { passwordHash } });
+      await transaction.authSession.updateMany({ where: { userId: reset.userId, revokedAt: null }, data: { revokedAt: now } });
+      await transaction.passwordResetToken.updateMany({ where: { userId: reset.userId, id: { not: reset.id }, usedAt: null }, data: { usedAt: now } });
+      await writeAudit({ actorUserId: reset.userId, action: "UPDATE", entityType: "UserPassword", entityId: reset.userId, requestId, metadata: { source: "password_reset", sessionsRevoked: true } }, transaction);
     });
   },
 
