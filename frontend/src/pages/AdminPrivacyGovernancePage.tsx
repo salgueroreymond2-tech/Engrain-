@@ -37,7 +37,7 @@ export function AdminPrivacyGovernancePage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  if (user?.role !== 'PLATFORM_ADMIN' && user?.role !== 'SUPER_ADMIN') return <Navigate to="/" replace/>;
+  if (user?.role !== 'SUPER_ADMIN') return <Navigate to="/" replace/>;
 
   const review = async (request: AdminRequest, status: 'APPROVED' | 'REJECTED') => {
     const rationale = rationales[request.id]?.trim() ?? '';

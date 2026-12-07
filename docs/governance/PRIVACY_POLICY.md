@@ -1,19 +1,29 @@
-# Nota de privacidad y tratamiento de datos — borrador operativo
+# ENGRAIN — borrador operativo de privacidad
 
-Este documento describe controles técnicos del MVP; **no constituye una política pública definitiva ni una declaración de cumplimiento legal**. Antes de producción se requiere revisión por asesoría jurídica, responsable de producto y seguridad.
+**Documento interno. No es la política pública vigente ni una opinión jurídica.** La versión mostrada a usuarios debe ser creada, revisada y publicada por la persona responsable desde el panel de gobernanza.
 
-## Finalidades y minimización
+## Tratamiento previsto
 
-ENGRAIN trata identidad y acceso para autenticar; datos técnicos para crear trazabilidad vehicular; y metadatos/hashes de IA para auditar sus resultados. Sólo se solicitan campos necesarios para cada flujo. Los resultados de IA no se usan para decidir de forma autónoma una transferencia, certificar una reparación ni atribuir fraude.
+ENGRAIN procesa datos de cuenta para autenticación; datos del vehículo y registros de servicio para gestionar el historial; y metadatos de ejecución para mantener auditoría. Las solicitudes opcionales de marketing y analítica se guardan separadas de la aceptación de términos y del aviso de privacidad. Los proveedores generativos habilitados reciben sólo el contexto técnico mínimo autorizado; no reciben nombres, correos, VIN, placas, sesiones, credenciales ni archivos de evidencia.
 
-Los enlaces de pasaporte filtran propietarios, contactos, grants, snapshots privados, archivos y claves de almacenamiento. Los proveedores externos de IA, si se habilitan, reciben exclusivamente el contexto técnico autorizado y minimizado indicado en el inventario; no reciben identidad, credenciales ni binarios.
+El acceso a vehículo, órdenes, evidencia y pasaportes se controla por permisos del backend. Los archivos se alojan en almacenamiento privado. Los periodos de retención, el tratamiento de respaldos, las transferencias internacionales y los datos de terceros necesitan reglas aprobadas antes de ofrecer la supresión como una operación completada.
 
-## Marco de referencia costarricense
+## Referencias legales por confirmar
 
-La Ley N.º 8968 persigue la autodeterminación informativa y aplica al tratamiento automatizado o manual de datos personales en bases públicas o privadas. La ley contempla consentimiento informado y deber de confidencialidad. La reforma publicada en 2024 añadió obligaciones de informar vulnerabilidades de seguridad al titular y a la autoridad dentro de 72 horas, además de iniciar una revisión. Véanse el texto oficial de la [Ley 8968](https://www.imprentanacional.go.cr/pub/2011/09/05/COMP_05_09_2011.html) y la [reforma de 2024](https://www.imprentanacional.go.cr/pub/2024/02/07/COMP_07_02_2024.html).
+- La [Ley N.º 8968 publicada en La Gaceta](https://www.imprentanacional.go.cr/pub/2011/09/05/COMP_05_09_2011.html) es una fuente primaria para revisar el régimen costarricense de datos personales; la aplicabilidad y el texto consolidado vigente deben ser confirmados por asesoría jurídica.
+- El documento publicado en La Gaceta el [7 de febrero de 2024](https://www.imprentanacional.go.cr/pub/2024/02/07/COMP_07_02_2024.html) se titula como proyecto de adición de los artículos 12 bis y 12 ter y consigna que el expediente aún no tenía comisión asignada. Este documento, por sí solo, no permite afirmar que la propuesta de notificación de incidentes en 72 horas se convirtiera en ley.
+- La publicación del [16 de octubre de 2026](https://www.imprentanacional.go.cr/pub/2026/10/16/ALCA139_16_10_2026.pdf) incluye otra propuesta legislativa de reforma a la Ley 8968. Su publicación no equivale a promulgación.
 
-Este MVP no afirma cumplir esos requisitos. Antes de tratar datos reales se debe confirmar base jurídica, avisos y mecanismos de consentimiento cuando correspondan, canales para derechos de titulares, retención, transferencias internacionales, contratos con encargados, región efectiva de almacenamiento, respuesta a incidentes y obligaciones sectoriales aplicables.
+Estas referencias no sustituyen la consulta de legislación consolidada, reglamentos, criterios de PRODHAB ni revisión legal del modelo de ENGRAIN. El proyecto no declara cumplimiento jurídico.
 
-## Solicitudes e incidentes
+## Funciones disponibles y límites
 
-No hay aún una ruta pública automatizada para derechos de acceso, rectificación, supresión u oposición. Las solicitudes deben escalarse al responsable designado y no resolverse mediante IA. Ante un incidente, preservar auditoría, limitar acceso, evaluar alcance y activar el proceso jurídico/operativo aplicable; Trust Center ofrece evidencia técnica, no asesoría legal.
+- La política y los términos se almacenan versionados, con hash SHA-256 y estado de publicación. El sitio público sólo muestra versiones publicadas y vigentes.
+- El registro requiere aceptación explícita de los dos documentos actuales y persiste cada aceptación con la versión vinculada. No se inventan consentimientos retroactivos.
+- El centro autenticado permite consultar documentos, preferencias opcionales, solicitudes y su estado; el acceso a los datos propios requiere aprobación y genera una descarga sin caché.
+- La solicitud de rectificación se registra y revisa, pero su aprobación no modifica datos por sí sola.
+- La solicitud de eliminación se reautentica, se revisa y ofrece un análisis de impacto de sólo lectura. No hay ejecución de borrado/anonimización porque faltan reglas aprobadas de retención y evaluación de referencias de terceros. No se presenta como completada.
+
+## Pendientes antes de producción
+
+Asesoría jurídica debe aprobar el contenido público, base/finalidad de tratamiento, plazos de respuesta y conservación por categoría, manejo de respaldos, transferencias y proveedores. El responsable de seguridad y producto debe definir retención y pruebas de borrado por categoría. Después deben añadirse ejecución idempotente, evidencia verificable, invalidación de accesos, notificación de resultado y pruebas aisladas con datos sintéticos. No ejecutar borrados contra producción durante esta validación.

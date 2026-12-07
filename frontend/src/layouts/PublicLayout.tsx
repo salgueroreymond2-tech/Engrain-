@@ -22,7 +22,7 @@ export const PublicLayout: React.FC = () => (
     <footer className="bg-surface-sidebar px-6 py-12 text-white lg:px-10">
       <div className="mx-auto flex max-w-7xl flex-col gap-8 border-t border-white/10 pt-10 md:flex-row md:items-end md:justify-between">
         <div><BrandLogo tone="on-dark" /><p className="mt-4 max-w-sm text-sm leading-6 text-white/60">Gestión vehicular con historial organizado, evidencia autorizada y decisiones más informadas.</p></div>
-        <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-white/60"><Link to="/login" className="hover:text-white">Acceso propietarios</Link><Link to="/register?role=WORKSHOP_ADMIN" className="hover:text-white">Registro talleres</Link><a href="/#pasaporte" className="hover:text-white">Pasaporte digital</a></div>
+        <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-white/60"><Link to="/login" className="hover:text-white">Acceso propietarios</Link><Link to="/register?role=WORKSHOP_ADMIN" className="hover:text-white">Registro talleres</Link><Link to="/legal/privacy" className="hover:text-white">Política de privacidad</Link><Link to="/legal/terms" className="hover:text-white">Términos y condiciones</Link><a href="/#pasaporte" className="hover:text-white">Pasaporte digital</a></div>
         <p className="text-xs text-white/60">© {new Date().getFullYear()} ENGRAIN</p>
       </div>
     </footer>

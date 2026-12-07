@@ -4,6 +4,24 @@ Para conocer el estado real del lanzamiento y sus bloqueos, consultar [la audito
 
 ENGRAIN reduce la incertidumbre de la compra de vehículos usados mediante un historial digital verificable, diagnósticos OBD2 y evidencia asociada a cada intervención.
 
+## Arquitectura y stack
+
+ENGRAIN es un monolito modular con una API REST versionada; no crea un servicio por cada dominio. El flujo principal es:
+
+```text
+React / Vite (web y Capacitor Android)
+                 │ HTTPS /api/v1
+                 ▼
+Express / TypeScript ── módulos de negocio, auth y agentes
+                 │ Prisma
+                 ▼
+       PostgreSQL administrado por Supabase
+```
+
+Integraciones externas opcionales son llamadas desde el backend. n8n se conecta a endpoints internos mediante una credencial de servicio configurada por el operador; no contiene lógica autoritativa de datos.
+
+Stack: Node.js 22+, TypeScript, React 18, Vite, Express 5, Prisma 7, PostgreSQL/Supabase, Vitest, Playwright y Capacitor para Android.
+
 ## MVP
 
 - API REST versionada en `/api/v1`.
@@ -21,26 +39,34 @@ Para verlo localmente, inicia backend con `npm run dev` y frontend con `npm --pr
 
 ## Inicio rápido
 
-1. Copia `backend/.env.example` como `backend/.env`, usa la URL PostgreSQL de Supabase en `DATABASE_URL` y ajusta los secretos JWT.
-2. Instala las dependencias: `npm install`.
-3. Genera el cliente de Prisma: `npm run db:generate`.
-4. Crea la base de datos y aplica la migración versionada: `npm run db:migrate`.
-5. Carga datos ficticios: `npm run db:seed`.
-6. Inicia el servicio: `npm run dev`.
+Requisitos: Node.js 22 o superior y npm. El backend exige Node 22 por el SDK de Jev.
+
+1. Copia `backend/.env.example` a `backend/.env`; conserva `DATABASE_URL` en una instancia local desechable y reemplaza los secretos de desarrollo por valores locales. El ejemplo no contiene credenciales productivas.
+2. Instala cada paquete: `npm install`, `npm ci --prefix backend` y `npm ci --prefix frontend`.
+3. Valida y genera el cliente Prisma: `npm run db:validate` y `npm run db:generate`. La configuración de Prisma está en `backend/prisma.config.ts`, el modelo en `backend/prisma/schema.prisma` y las migraciones en `backend/prisma/migrations/`.
+4. Crea una base local vacía y aplica las migraciones: `npm run db:migrate`. No uses `migrate dev` contra Supabase o producción.
+5. Opcionalmente, carga fixtures ficticios solo en `localhost` y en una base `engrain_dev`, `engrain_test` o `engrain_demo`. En PowerShell configura `ENGRAIN_ALLOW_DEMO_SEED=true` y `ENGRAIN_DEMO_SEED_PASSWORD` sintética de al menos 16 caracteres antes de `npm run db:seed`; el seed rechaza hosts remotos.
+6. Inicia backend con `npm run dev` y frontend con `npm --prefix frontend run dev`.
 
 La comprobación de disponibilidad queda en `GET /api/v1/health`.
 
+Comandos habituales: backend `npm run build` y `npm run test:backend`; frontend `npm --prefix frontend run build`, `npm --prefix frontend run lint` y `npm --prefix frontend test`.
+
+## Pruebas FWD
+
+Ejecuta el conjunto reproducible de pruebas unitarias de backend y frontend desde la raíz:
+
+```bash
+npm test
+```
+
+El comando incluye los tests deterministas y mocks de proveedores externos. Los casos que escriben PostgreSQL quedan desactivados por defecto; para activarlos, consulta [el reporte de pruebas FWD](docs/FWD_TEST_REPORT.md) y usa exclusivamente las bases locales desechables indicadas ahí. Nunca actives estas variables apuntando a Supabase o producción. E2E de navegador requiere servidores y configuración local; se ejecuta aparte con `npm --prefix frontend run test:e2e`.
+
 ## Variables de entorno
 
-El inventario completo de variables, sus valores de ejemplo y comentarios se mantiene en [`backend/.env.example`](backend/.env.example). Configura los secretos únicamente en el entorno del backend; no uses prefijos `VITE_` ni los copies al frontend. En producción, usa secretos JWT aleatorios distintos, una URL de base de datos Supabase, orígenes CORS HTTPS explícitos, `TRUST_PROXY_HOPS` según la topología del proxy y `PASSWORD_RESET_URL` HTTPS. Para habilitar altas de talleres, configura `WORKSHOP_SIGNUP_INVITE_SECRET` con al menos 32 caracteres aleatorios y entrega invitaciones por un canal privado. El servicio falla de forma cerrada si ese secreto no está configurado.
+El listado comentado y sin secretos está en [`backend/.env.example`](backend/.env.example); `backend/src/config/env.ts` valida nombres, formatos y valores por defecto. Producción necesita `NODE_ENV`, `DATABASE_URL`, `CORS_ORIGIN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` y un `PUBLIC_PASSPORT_URL` HTTPS. Configura `TRUST_PROXY_HOPS` según la topología real.
 
-Los nombres cubiertos por el archivo de ejemplo son:
-
-- Plataforma y autenticación: `NODE_ENV`, `PORT`, `TRUST_PROXY_HOPS`, `LOG_LEVEL`, `CORS_ORIGIN`, `ENABLE_SWAGGER`, `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`, `PASSWORD_RESET_URL`, `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, `WORKSHOP_SIGNUP_INVITE_SECRET`.
-- IA, agentes y RAG: `AI_PROVIDER`, `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_REQUEST_TIMEOUT_MS`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, `DEEPSEEK_ADVANCED_MODEL`, `DEEPSEEK_EXTERNAL_DATA_MINIMIZATION_APPROVED`, `DEEPSEEK_REQUEST_TIMEOUT_MS`, `DEEPSEEK_MAX_OUTPUT_TOKENS`, `AI_AGENT_MAX_MODEL_CALLS`, `AI_AGENT_MAX_TOOL_CALLS`, `AI_AGENT_MAX_CONTEXT_CHARS`, `AI_AGENT_RATE_LIMIT_WINDOW_MS`, `AI_AGENT_RATE_LIMIT_MAX`, `RAG_MAX_CHUNKS`, `RAG_MAX_CONTEXT_CHARS`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_WORKERS_AI_TOKEN`, `CLEF_MODEL`, `CLEF_REQUEST_TIMEOUT_MS`, `JEV_MODE`, `JEV_PROVIDER`, `TYPESAFE_API_KEY`, `TYPESAFE_MODEL`, `TYPESAFE_ENABLED`, `JEV_TIMEOUT_MS`, `JEV_MIN_CONFIDENCE`, `JEV_ROAD_RISK_THRESHOLD`, `JEV_CRITICAL_URGENCY_THRESHOLD`, `JEV_ALLOW_DEMO_FALLBACK`, `OPENROUTER_API_KEY`, `AI_GATEWAY_API_KEY`.
-- Fuentes externas, pasaportes y almacenamiento: `EGOBYTES_ENABLED`, `EGOBYTES_API_KEY`, `EGOBYTES_REPORT_ENCRYPTION_KEY`, `PUBLIC_PASSPORT_URL`, `PASSPORT_PUBLIC_RATE_LIMIT_WINDOW_MS`, `PASSPORT_PUBLIC_RATE_LIMIT_MAX`, `EXTERNAL_CREDENTIAL_ENCRYPTION_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_SIGNED_URL_TTL_SECONDS`.
-
-Los valores del archivo son sólo una plantilla de desarrollo. Nunca publiques archivos `.env`, claves, tokens o URLs de conexión con credenciales.
+Las integraciones activan variables por separado: IA usa `DEEPSEEK_API_KEY` (o la clave del proveedor seleccionado); almacenamiento privado requiere conjuntamente `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`; correo de recuperación requiere `RESEND_API_KEY`, `AUTH_EMAIL_FROM` y `PASSWORD_RESET_URL`; automatizaciones n8n requieren `N8N_WORKFLOW_API_KEY`; Egobytes requiere autorización, `EGOBYTES_API_KEY` y su clave de cifrado persistente. Mantén todas las claves sólo en el entorno del backend. No uses prefijos `VITE_` para secretos ni publiques archivos `.env` o URLs de conexión con credenciales.
 
 ## Estructura
 
@@ -57,6 +83,8 @@ backend/
 ```
 
 Consulta la documentación de producto, arquitectura, datos, seguridad y contrato en [`docs/`](docs/PROJECT_CONTEXT.md).
+
+Para configurar e importar los flujos n8n, consulta [`n8n/README.md`](n8n/README.md) y [`docs/N8N_WORKFLOWS.md`](docs/N8N_WORKFLOWS.md). Los exports no llevan credenciales y permanecen inactivos hasta configurar el endpoint HTTPS y la credencial dentro de tu instancia n8n.
 
 El simulador integrado de ENGRAIN Scanner está en `/owner/diagnostics`. No conecta hardware y sólo permite guardar escenarios en vehículos marcados como demostración. Para límites, permisos y pruebas, consulta [`docs/SCANNER.md`](docs/SCANNER.md); para seguridad y preparación de producción, consulta [`docs/OWASP_2025.md`](docs/OWASP_2025.md) y [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
@@ -115,3 +143,9 @@ La respuesta muestra `execution.mode`, `execution.provider`, `execution.modeReas
 OpenRouter y Vercel AI Gateway quedan como opciones futuras. Sus claves (`OPENROUTER_API_KEY` y `AI_GATEWAY_API_KEY`) son distintas y todavía no hay adaptadores activos; no se aceptan como credenciales de TypeSafe ni se reportan como proveedores disponibles. DeepSeek y los agentes existentes mantienen su flujo independiente.
 
 La referencia completa está en [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md), Swagger en `/docs` y el estado de validación en [`docs/BACKEND_PROGRESS.md`](docs/BACKEND_PROGRESS.md).
+
+## Despliegue y límites conocidos
+
+La guía de despliegue y Railway está en [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) y [`docs/RAILWAY_STAGING.md`](docs/RAILWAY_STAGING.md). El pipeline de GitHub Actions está en `.github/workflows/ci.yml`; la presencia del workflow no confirma que las reglas de protección de ramas estén activadas en GitHub. El estado de ramas, referencias de PR y límites de la auditoría está documentado en [`docs/FWD_REPOSITORY_AUDIT.md`](docs/FWD_REPOSITORY_AUDIT.md).
+
+El scanner físico requiere hardware compatible; el simulador está identificado como simulado. Las consultas de INS, Dekra, Cosevi y Hacienda dependen de autorización/API oficial y varias permanecen manuales. Jev y DeepSeek dependen de aprobación, credenciales y disponibilidad del proveedor. Las integraciones PostgreSQL y de proveedores deben demostrarse en staging antes de presentarlas como verificadas en producción. Consulta [`docs/FWD_TEST_REPORT.md`](docs/FWD_TEST_REPORT.md) para resultados y pruebas aún condicionadas por infraestructura local.

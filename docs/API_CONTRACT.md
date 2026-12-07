@@ -798,6 +798,10 @@ La migración `20261122160000_history_coverage_gap_detector` está creada pero n
 
 `POST /vehicles/:id/egobytes-report/pdf` recibe `{ "reportId": "..." }` y descarga el informe previamente guardado, sin una nueva consulta. Los informes son información registral/proporcionada por Egobytes y estimaciones referenciales; no certifican titularidad, cobertura de fuentes ni estado mecánico. No afirmar consulta directa a Hacienda o COSEVI cuando el dato proviene del proveedor.
 
+## Decodificación VIN NHTSA vPIC
+
+`POST /vehicles/:id/vin-decode` recibe `{}` y requiere sesión, acceso OWNER/MANAGE al vehículo y un VIN guardado de 17 caracteres válidos. Sólo después de una acción explícita consulta desde Express `https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/{VIN}?format=json&modelyear={year}` con timeout de 10 segundos. La respuesta queda normalizada a una lista de campos de fabricante; el servidor audita proveedor, resultado y hash del VIN, sin guardar el VIN completo ni el payload de proveedor. Respuestas sin datos son `200` con estado `NO_DATA`; errores de timeout, HTTP o formato devuelven error controlado. La pantalla del propietario es `VpicVinDecodePanel` en el expediente del vehículo. NHTSA vPIC no confirma titularidad, registro costarricense, accidentes, impuestos, marchamo, revisión técnica, multas, mantenimiento ni condición mecánica. Cobertura de vehículos fuera del alcance de los reportes manufactureros puede ser incompleta.
+
 
 Los resultados incluyen `metrics.calendarYearsWithoutEngrainEvents`, que identifica años calendario intermedios sin eventos registrados en Engrain. Es un indicador de disponibilidad de datos y no prueba que el vehículo no recibiera servicios en esos años.
 

@@ -37,14 +37,25 @@ DATABASE_URL="postgresql://...?[sslmode=require]"
 ## Aplicación local
 
 ```bash
-cp backend/.env.example backend/.env
 npm install
+npm run db:validate
 npm run db:generate
 npm run db:migrate
-npm run db:seed
 ```
 
-Para un entorno desplegado se usa `npm --prefix backend run prisma:deploy`; nunca `migrate dev` en producción. En una red IPv4, usar la URL **Session pooler** de Supabase con `sslmode=require`; reservar la URL directa para migraciones cuando sea accesible. El seeder sólo contiene datos ficticios y es idempotente sobre sus correos, VIN, tax IDs, número de serie y referencia de orden.
+Configura `DATABASE_URL` para una instancia PostgreSQL **local aislada** llamada `engrain_dev`, `engrain_test` o `engrain_demo`. Nunca apuntes el seed a Supabase. Para ejecutarlo en PowerShell, habilítalo explícitamente y proporciona una clave sintética local de al menos 16 caracteres:
+
+```powershell
+$env:ENGRAIN_ALLOW_DEMO_SEED = "true"
+$env:ENGRAIN_DEMO_SEED_PASSWORD = "<contraseña sintética local de 16 caracteres o más>"
+npm run db:seed
+Remove-Item Env:ENGRAIN_ALLOW_DEMO_SEED
+Remove-Item Env:ENGRAIN_DEMO_SEED_PASSWORD
+```
+
+El seed falla antes de conectarse si la autorización no está habilitada, el host no es loopback, el nombre de base no es uno de los tres nombres permitidos o falta una contraseña sintética. Usa el cliente generado en `backend/src/generated/prisma` con `PrismaPg`. El fixture idempotente contiene solo cuentas `@engrain.test`, taller, propietario, vehículo, mantenimiento, orden y lecturas simuladas.
+
+Para desplegar migraciones aprobadas se usa `npm --prefix backend run prisma:deploy`; nunca `migrate dev` ni el seed en producción. No usar `prisma migrate reset` en Supabase. La comprobación estática ejecutable es `npm run db:validate`; la validación del chain sobre una base vacía requiere PostgreSQL local aislado.
 
 ## Diseño y aislamiento
 
@@ -68,6 +79,8 @@ User ──< OrganizationMember >── Organization ──1 Workshop
 - `VehiclePassport` compartible requiere token único, estado activo y no expirado; sólo contiene un snapshot explícitamente autorizado.
 
 ## Entidades
+
+El diagrama lógico ASCII de esta sección es el entregable conceptual previo y se conserva. El ER físico exhaustivo, generado desde Prisma, está en [ER_PRISMA.md](database/ER_PRISMA.md); el diccionario completo de columnas y restricciones está en [DATA_DICTIONARY.md](database/DATA_DICTIONARY.md), y la comparación estática de migraciones en [MIGRATION_AUDIT.md](database/MIGRATION_AUDIT.md). Regenerarlos con `npm run db:docs`.
 
 | Tabla PostgreSQL | Modelo Prisma | Finalidad |
 | --- | --- | --- |

@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,7 @@ vi.mock('../services/privacyService', () => ({ privacyService: services }));
 import { ToastProvider } from '../context/ToastContext';
 import { PrivacyCenterPage } from './PrivacyCenterPage';
 
-const renderPage = () => render(<ToastProvider><PrivacyCenterPage /></ToastProvider>);
+const renderPage = () => render(<MemoryRouter><ToastProvider><PrivacyCenterPage /></ToastProvider></MemoryRouter>);
 
 describe('PrivacyCenterPage', () => {
   beforeEach(() => {

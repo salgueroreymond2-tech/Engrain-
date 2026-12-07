@@ -1,5 +1,13 @@
 # Evidencia FWD — gobernanza de datos personales
 
+## Actualización de auditoría — 7 de diciembre de 2026
+
+El sitio ahora ofrece rutas públicas para la política y los términos publicados desde la base; si una versión no está publicada, muestra ese estado y no inventa texto. El centro de cuenta enlaza a esas páginas. El backend sigue exigiendo y guardando, en la misma transacción del registro, aceptación explícita de los identificadores vigentes. Se añadieron pruebas de persistencia para esa aceptación. La cola administrativa requiere rol `SUPER_ADMIN`; aprobar o calcular impacto de eliminación exige identidad reautenticada.
+
+La eliminación efectiva permanece **bloqueada y no implementada**: no se encontró un catálogo de retención aprobado por categoría ni reglas para respaldos, datos contables, evidencia u órdenes que también afectan a terceros. Las solicitudes pueden registrarse, auditarse, revisarse y analizarse en modo de sólo lectura; no se ejecuta una supresión ni se permite completar una solicitud de eliminación como si ya se hubiera realizado. La rectificación también requiere acción humana documentada; una aprobación administrativa no modifica datos por sí sola.
+
+La revisión de fuentes oficiales detectó que el texto de febrero de 2024 citado anteriormente es un proyecto legislativo, no evidencia de una reforma promulgada. Se corrigió `docs/governance/PRIVACY_POLICY.md` para no afirmar que el plazo de 72 horas se convirtió en ley. Debe revisarse nuevamente el texto consolidado con asesoría jurídica antes de publicar la política o configurar plazos. No se creó ni publicó contenido legal ficticio.
+
 Estado: incremento inicial implementado; validación jurídica, migración aislada y ejecución de supresión permanecen pendientes.
 
 ## Trazabilidad

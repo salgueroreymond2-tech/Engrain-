@@ -29,6 +29,7 @@ import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/V
 import { vehicleVerificationService } from '../../services/vehicleVerificationService';
 import { getAuthToken } from '../../lib/api-client';
 import { EgobytesReportPanel } from '../../components/vehicle-study/EgobytesReportPanel';
+import { VpicVinDecodePanel } from '../../components/vehicle-study/VpicVinDecodePanel';
 
 export const OwnerVehicleDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -139,6 +140,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
       )}
 
       <EgobytesReportPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} onVinSaved={(vin) => setVehicle((current) => current ? { ...current, vin } : current)} />
+      <VpicVinDecodePanel vehicleId={vehicle.id} vin={vehicle.vin} modelYear={vehicle.year} isDemo={isDemo} />
       <VehicleInstitutionalStudyPanel vehicleId={vehicle.id} plate={vehicle.plate} isDemo={isDemo} />
 
       {verificationCertificates.length > 0 && <Card>

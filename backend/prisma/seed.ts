@@ -1,15 +1,19 @@
+import "dotenv/config";
 import { hash } from "bcryptjs";
 import { createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { assertSafeDemoSeedTarget, requireDemoSeedPassword } from "../src/shared/security/demo-seed-safety";
 
 import { vehicleInformationProviders } from "../src/modules/external-data/providers/registry";
 
-const prisma = new PrismaClient();
-const demoPassword = "EngrainDemo!2026";
+const databaseUrl = assertSafeDemoSeedTarget(process.env.DATABASE_URL, process.env.ENGRAIN_ALLOW_DEMO_SEED);
+const demoPassword = requireDemoSeedPassword(process.env.ENGRAIN_DEMO_SEED_PASSWORD);
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
 const sha256 = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const normalizeCatalogName = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 const catalogSlug = (value: string) => normalizeCatalogName(value).replace(/\s+/g, "-");
@@ -203,7 +207,7 @@ async function main() {
   }
   await prisma.auditLog.create({ data: { actorUserId: superAdmin.id, vehicleId: vehicle.id, action: "CREATE", entityType: "Seed", entityId: vehicle.id, metadata: { fictional: true } } });
 
-  console.info("ENGRAIN seed completed. Demo password for all fictional users: EngrainDemo!2026");
+  console.info("ENGRAIN synthetic seed completed. Fictional accounts were written to the explicitly allowed local database.");
 }
 
 async function seedDiagnosticCodeCatalog(uploadedByUserId: string) {

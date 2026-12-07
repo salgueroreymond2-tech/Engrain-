@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
@@ -11,14 +11,16 @@ import { deepSeekProvider } from "./modules/ai/deepseek.provider";
 import { resetTrustQueryRateLimitForTests } from "./modules/trust-engine/trust-rate-limit";
 import { resetVehicleTriageRateLimitForTests } from "./modules/vehicle-triage/vehicle-triage-rate-limit";
 import { typeSafeJevProvider } from "./modules/vehicle-triage/type-safe-jev.provider";
+import { assertIsolatedTestDatabase } from "./shared/security/test-database-safety";
+import { requireDemoSeedPassword } from "./shared/security/demo-seed-safety";
 
 const describeSupabase = process.env.RUN_INTEGRATION_TESTS === "true" ? describe : describe.skip;
-const demoPassword = "EngrainDemo!2026";
+const demoPassword = () => requireDemoSeedPassword(process.env.ENGRAIN_DEMO_SEED_PASSWORD);
 
 const login = async (email: string) => {
   const response = await request(app)
     .post("/api/v1/auth/login")
-    .send({ email, password: demoPassword })
+    .send({ email, password: demoPassword() })
     .expect(200);
   return response.body.data as { accessToken: string };
 };
@@ -31,7 +33,12 @@ beforeEach(() => {
   resetVehicleTriageRateLimitForTests();
 });
 
-describeSupabase("Supabase trust integration", () => {
+describeSupabase("seeded PostgreSQL trust integration", () => {
+  beforeAll(() => {
+    assertIsolatedTestDatabase(process.env.DATABASE_URL, process.env.RUN_INTEGRATION_TESTS, "engrain_test");
+    demoPassword();
+  });
+
   it("authenticates demo accounts and enforces workshop grant isolation", async () => {
     const [owner, mechanic, salesAgent] = await Promise.all([
       login("owner@engrain.test"),
