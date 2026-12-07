@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "test": "vitest run --configLoader runner",
     "test:watch": "vitest --configLoader runner",
+    "verify:vpic-live": "npm run build && node scripts/verify-vpic-live.cjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
