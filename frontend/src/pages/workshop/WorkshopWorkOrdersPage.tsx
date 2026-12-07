@@ -37,6 +37,7 @@ const STEPS = [
 export const WorkshopWorkOrdersPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { success, warning, error: toastError } = useToast();
+  const demoMode = isExplicitDemoMode();
 
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -68,6 +69,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
   const [newItemType, setNewItemType] = useState<'PROCEDURE' | 'PART' | 'DIAGNOSTIC' | 'SUPPLY'>('PROCEDURE');
   const [newItemQty, setNewItemQty] = useState(1);
   const [newItemPrice, setNewItemPrice] = useState(500);
+  const lineItemsSubtotal = (activeOrder?.items ?? []).reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
 
   useEffect(() => {
     if (!evidenceFile || !evidenceFile.type.startsWith('image/')) { setEvidencePreviewUrl(null); return; }
@@ -167,26 +169,15 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
 
     const currentItems = activeOrder.items || [];
     const updatedItems = [...currentItems, newItem];
-    const subtotal = updatedItems.reduce((acc, it) => acc + it.totalPrice, 0);
-    const tax = subtotal * 0.16;
-    const total = subtotal + tax;
-
-    const updated = await workOrderService.updateWorkOrder(activeOrder.id, {
-      items: updatedItems,
-      budget: {
-        subtotal,
-        tax,
-        total,
-        status: activeOrder.budget?.status || 'PENDING_APPROVAL',
-      },
-    });
-
-    if (updated) {
+    try {
+      const updated = await workOrderService.updateWorkOrder(activeOrder.id, { items: updatedItems });
       setActiveOrder(updated);
       setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
       setNewItemDesc('');
       setNewItemPartNumber('');
-      success('Procedimiento agregado', 'El presupuesto ha sido actualizado.');
+      success('Concepto guardado', 'La partida quedó vinculada a la orden en el servidor.');
+    } catch (err: any) {
+      toastError('No se pudo guardar el concepto', err.message);
     }
   };
 
@@ -227,12 +218,12 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       const status: NonNullable<WorkOrderItem['status']> = it.type === 'PART' || it.type === 'SUPPLY' ? (completed ? 'USED' : 'REQUESTED') : (completed ? 'COMPLETED' : 'PENDING');
       return { ...it, completed, status };
     });
-    const updated = await workOrderService.updateWorkOrder(activeOrder.id, {
-      items: updatedItems,
-    });
-    if (updated) {
+    try {
+      const updated = await workOrderService.updateWorkOrder(activeOrder.id, { items: updatedItems });
       setActiveOrder(updated);
       setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
+    } catch (err: any) {
+      toastError('No se pudo actualizar la actividad', err.message);
     }
   };
 
@@ -518,8 +509,8 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                           </td>
                           <td className="p-2.5 font-medium">{it.description}</td>
                           <td className="p-2.5 text-center font-mono">{it.quantity}</td>
-                          <td className="p-2.5 text-right font-mono">${it.unitPrice.toLocaleString()}</td>
-                          <td className="p-2.5 text-right font-mono font-bold text-brand">${it.totalPrice.toLocaleString()}</td>
+                          <td className="p-2.5 text-right font-mono">{it.unitPrice.toLocaleString('es-CR')}</td>
+                          <td className="p-2.5 text-right font-mono font-bold text-brand">{it.totalPrice.toLocaleString('es-CR')}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -527,7 +518,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                 </div>
 
                 {/* Financial Summary */}
-                {activeOrder.budget ? <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60 flex justify-end">
+                {demoMode && activeOrder.budget ? <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60 flex justify-end">
                   <div className="w-64 space-y-1 text-xs">
                     <div className="flex justify-between text-graphite-400">
                       <span>Subtotal:</span>
@@ -542,7 +533,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       <span className="font-mono text-brand">${activeOrder.budget?.total.toLocaleString() || 0} MXN</span>
                     </div>
                   </div>
-                </div> : <p className="text-xs text-graphite-400">No hay un presupuesto persistido para esta orden.</p>}
+                </div> : activeOrder.items?.length ? <div className="p-3 rounded-xl bg-carbon-900 border border-graphite-700/60 flex justify-end"><div className="w-64 space-y-1 text-xs"><div className="flex justify-between text-graphite-300"><span>Subtotal de conceptos guardados:</span><span className="font-mono text-platinum">{lineItemsSubtotal.toLocaleString('es-CR')}</span></div><p className="border-t border-graphite-700 pt-2 text-[11px] text-graphite-400">La API conserva las partidas y sus montos unitarios. La moneda y los impuestos no están configurados en este contrato.</p></div></div> : <p className="text-xs text-graphite-400">Todavía no hay conceptos persistidos para esta orden.</p>}
 
                 {/* Add procedure form */}
                 {activeOrder.status !== 'COMPLETED' && (
@@ -576,7 +567,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       <div className="flex gap-1.5">
                         <Input
                           type="number"
-                          placeholder="Precio"
+                          placeholder="Monto unitario"
                           value={newItemPrice}
                           onChange={(e) => setNewItemPrice(Number(e.target.value))}
                           className="text-xs"
@@ -612,20 +603,20 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       }
                       size="sm"
                     >
-                      {activeOrder.budget?.status || 'SIN PRESUPUESTO'}
+                      {demoMode ? activeOrder.budget?.status || 'SIN PRESUPUESTO' : 'AUTORIZACIÓN NO CONECTADA'}
                     </Badge>
                   </div>
 
                   <p className="text-xs text-graphite-400 leading-relaxed">
-                    {activeOrder.budget ? <>Total informativo: <strong className="text-brand font-mono">${activeOrder.budget.total.toLocaleString()} MXN</strong>.</> : 'No hay total de presupuesto registrado. La aprobación digital del propietario no está disponible en esta instalación.'}
+                    {demoMode && activeOrder.budget ? <>Importe de demostración: <strong className="text-brand font-mono">${activeOrder.budget.total.toLocaleString()} MXN</strong>.</> : activeOrder.items?.length ? <>Suma de conceptos: <strong className="text-brand font-mono">{lineItemsSubtotal.toLocaleString('es-CR')}</strong>. No incluye impuesto, moneda ni aprobación del propietario.</> : 'Aún no hay conceptos guardados. La aprobación digital del propietario no está conectada.'}
                   </p>
 
                   <div className="p-3 rounded-lg bg-carbon border border-graphite-700/50 text-[11px] text-graphite-400">
                     <Info className="w-3.5 h-3.5 text-brand inline mr-1" />
-                    <strong>Aviso de Demostración:</strong> La aprobación final requiere firma digital del cliente en la API. En este entorno puedes simular la autorización para continuar con el flujo técnico.
+                    {demoMode ? <><strong>Aviso de demostración:</strong> la aprobación sólo se simula en este navegador y no constituye una autorización real.</> : <><strong>Integración pendiente:</strong> todavía no hay una ruta de consentimiento del propietario; esta pantalla no registra una aprobación real.</>}
                   </div>
 
-                  {activeOrder.status !== 'COMPLETED' && (
+                  {demoMode && activeOrder.status !== 'COMPLETED' && (
                     <div className="pt-2 flex gap-3">
                       <Button
                         size="sm"
@@ -820,8 +811,8 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
                       <span className="font-semibold text-trust">{activeOrder.evidences?.length || 0} guardadas</span>
                     </div>
                     <div>
-                      <span className="text-graphite-400 block">Importe Facturado:</span>
-                      <span className="font-mono font-bold text-brand">{activeOrder.budget ? `$${activeOrder.budget.total.toLocaleString()} MXN` : 'No registrado'}</span>
+                      <span className="text-graphite-400 block">Monto de conceptos:</span>
+                      <span className="font-mono font-bold text-brand">{activeOrder.items?.length ? lineItemsSubtotal.toLocaleString('es-CR') : 'No registrado'}</span>
                     </div>
                   </div>
 

@@ -96,6 +96,11 @@ El cliente nunca registra ni pone tokens en URL. El refresh token rota al usarse
 | `GET /organizations/me` | Sesión activa | — | `200`, `401` |
 | `POST /organizations` | Sólo `SUPER_ADMIN` | `name`, `type` (`WORKSHOP`/`DEALERSHIP`), `taxId?`, `email?`, `phone?`, `address?` | `201`, `401`, `403`, `409`, `422` |
 | `POST /workshops` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | `organizationId`, `name`, `phone?`, `address?` | `201`, `403`, `404`, `409` |
+| `GET /workshops` | Sesión activa; sólo talleres con membresía activa del usuario, salvo `SUPER_ADMIN` | — | `200`, `401` |
+| `GET /workshops/:id` | Mecánico/administrador miembro activo o `SUPER_ADMIN` | CUID `id` | `200`, `404` |
+| `PATCH /workshops/:id` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | `name?`, `taxId?`, `phone?`, `address?`; al menos un campo | `200`, `403`, `404`, `422`; perfil y auditoría en transacción |
+| `GET /workshops/:id/members` | Mecánico/administrador miembro activo o `SUPER_ADMIN` | CUID `id` | `200`, `404`; miembros activos de ese taller |
+| `POST /workshops/:id/members` | `WORKSHOP_ADMIN` de la organización o `SUPER_ADMIN` | correo de una cuenta activa cuyo rol global ya sea `MECHANIC` | `201`, `403`, `404`, `409`, `422`; no crea cuentas ni concede roles administrativos |
 | `GET /workshops/:id/vehicles` | Miembro activo del taller o `SUPER_ADMIN` | CUID `id` | `200`, `404` |
 
 Crear una organización desde la API administrativa incorpora la membresía de tipo correspondiente; las cuentas regulares no pueden asignarse membresías administrativas por esta ruta. Un taller se vincula uno-a-uno con una organización `WORKSHOP`.
@@ -720,6 +725,7 @@ Todas las rutas usan `/api/v1`, JWT y sesión activa. El selector de intención 
 | --- | --- | --- | --- |
 | `GET /ai/agents` | Sesión activa | — | `200`, `401`; lista agentes y capacidades según rol |
 | `POST /ai/chat` | Sesión activa; vehículo autorizado para agentes vehiculares; membresía activa para organización | `question` (3–3000), `vehicleId?`, `organizationId?`, `conversationId?`, `stream?` | `200`, `401`, `403`, `404`, `409`, `422`, `429` |
+| `POST /ai/chat` (selección explícita) | Igual que arriba; agente incluido en catálogo del rol | `agentId?` runtime (`vehicle-knowledge-assistant`, `vehicle-diagnostic`, `maintenance`, `vehicle-history`, `evidence-reviewer`, `workshop-assistant`, `vehicle-research`, `vehicle-purchase-advisor`, `digital-passport-assistant`) | `agentId` se mapea uno-a-uno al catálogo aprobado AG-02/03/04/05/06/07/08/09/12; no habilita capacidades ajenas al rol |
 | `GET /ai/conversations?limit=30` | Creador; se vuelven a comprobar grants y membresías | `limit` 1–100 | `200`, `401`, `422` |
 | `GET /ai/conversations/:id` | Creador con contexto todavía autorizado | CUID `id` | `200`, `404` |
 | `GET /ai/conversations/:id/messages` | Creador con contexto todavía autorizado | CUID `id` | `200`, `404` |

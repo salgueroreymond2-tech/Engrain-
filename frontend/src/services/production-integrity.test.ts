@@ -7,21 +7,34 @@ const { request, demo } = vi.hoisted(() => ({ request: vi.fn(), demo: vi.fn(() =
 vi.mock('../lib/api-client', () => ({ apiClient: request }));
 vi.mock('../lib/demo-mode', () => ({ isExplicitDemoMode: demo }));
 
-describe('aislamiento de demostración y datos reales', () => {
+describe('separation of explicit demo and server-backed data', () => {
   beforeEach(() => { request.mockReset(); demo.mockReturnValue(false); });
-  it('no convierte un error de red del taller en datos simulados', async () => {
-    request.mockRejectedValue(new Error('Servicio no disponible'));
-    await expect(workshopService.getWorkshops()).rejects.toThrow('Servicio no disponible');
+
+  it('does not turn a workshop network error into mock data', async () => {
+    request.mockRejectedValue(new Error('Service unavailable'));
+    await expect(workshopService.getWorkshops()).rejects.toThrow('Service unavailable');
   });
-  it('no convierte un error de evidencia real en un registro simulado', async () => {
-    request.mockRejectedValue(new Error('Servicio no disponible'));
-    await expect(evidenceService.registerEvidence({ type: 'PDF', category: 'DOCUMENT', fileName: 'prueba.pdf', mimeType: 'application/pdf', sizeBytes: 20 })).rejects.toThrow('Servicio no disponible');
+
+  it('does not expose calls to deferred evidence endpoints', () => {
+    expect(evidenceService).not.toHaveProperty('createUploadIntent');
+    expect(evidenceService).not.toHaveProperty('registerEvidence');
+    expect(evidenceService).not.toHaveProperty('deleteEvidence');
   });
-  it('no afirma haber guardado campos de orden que la API no admite', async () => {
-    await expect(workOrderService.updateWorkOrder('order-1', { items: [] })).rejects.toThrow('todavía no está disponible');
+
+  it('persists work order items accepted by the server contract', async () => {
+    request.mockResolvedValue({ id: 'order-1', items: [] });
+    await workOrderService.updateWorkOrder('order-1', { items: [] });
+    expect(request).toHaveBeenCalledWith('/work-orders/order-1', expect.objectContaining({ method: 'PATCH' }));
+  });
+
+  it('does not claim unsupported work order fields were saved', async () => {
+    await expect(workOrderService.updateWorkOrder('order-1', {
+      budget: { subtotal: 1, tax: 0, total: 1, status: 'PENDING_APPROVAL' },
+    })).rejects.toThrow('La API no permite guardar uno o más de los campos solicitados');
     expect(request).not.toHaveBeenCalled();
   });
-  it('devuelve sólo los datos confirmados por el servidor al crear una orden', async () => {
+
+  it('returns only server-confirmed fields when creating a work order', async () => {
     request.mockResolvedValue({ id: 'server-order', title: 'Servicio' });
     const result = await workOrderService.createWorkOrder({ vehicleId: 'vehicle-1', title: 'Servicio', technicianName: 'Ejemplo' });
     expect(result).toEqual({ id: 'server-order', title: 'Servicio' });
