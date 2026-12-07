@@ -20,9 +20,9 @@ Los cuatro commits exclusivos de `ray` están fechados el 7 de diciembre de 2026
 ## Pull requests e integración
 
 - El mensaje del commit actual de `origin/main` identifica el merge de PR #34.
-- `refs/pull/35/head` coincidía con `origin/ray` en `4c97111`, por lo que los commits de esta auditoría se enviarán al PR existente #35, sin abrir otro PR ni crear una rama.
-- El protocolo Git remoto expone referencias numeradas hasta PR #35, pero no permite consultar por sí solo títulos, estado abierto/cerrado, revisiones ni checks. El GitHub CLI no está disponible en este entorno y la conexión de GitHub para este agente no está instalada; por eso no se afirma el estado actual de todos los PRs ni del check run de #35.
-- El workflow de CI existe en `.github/workflows/ci.yml`: corre en push, pull request y ejecución manual; fija Node 22, provisiona PostgreSQL efímero, aplica migraciones, compila backend/frontend, ejecuta sus suites unitarias, audita dependencias y ejecuta Gitleaks con historial completo (`fetch-depth: 0`). El job no activa los tres grupos DB opt-in; sus 17 casos continúan omitidos en CI mientras no se agregue una etapa local segura.
+- El PR existente #35 apunta de `ray` a `main`; se actualizó ese PR, sin abrir otro ni crear ramas.
+- PR #35 quedó abierto con el título `chore(repo): improve FWD repository structure documentation and checks`. En el commit `5476e00`, los cuatro checks de CI (pruebas y Gitleaks, en push y PR) finalizaron en `SUCCESS`.
+- CI provisiona PostgreSQL efímero y ejecuta `prisma migrate deploy`, validando el replay de migraciones en una base aislada. Las suites unitarias todavía omiten 17 pruebas que requieren configuración PostgreSQL adicional; la validación de migraciones no equivale a ejecutar esos casos.
 - Reglas de protección de `main`, aprobaciones requeridas y configuración de merge queue viven en los ajustes de GitHub, no en el repositorio; no se pudieron inspeccionar desde esta sesión. No se cambió `main`.
 
 ## README y configuración
@@ -37,9 +37,9 @@ El `.env.example` de backend ahora usa una URL **local sintética** para `engrai
 
 - Los únicos archivos de entorno rastreados son `backend/.env.example` y `frontend/.env.example`; no se encontró un `.env` real rastreado.
 - Una búsqueda redacted de patrones de alta confianza (tokens GitHub, AWS access keys, tokens Slack, claves `sk-` y claves PEM privadas) en el historial Git alcanzable y en la punta actual no detectó coincidencias. La búsqueda no sustituye un escaneo de entropía completo.
-- Gitleaks está configurado en el workflow para leer historial completo. No hay binario local Gitleaks ni resultados accesibles del check remoto en esta sesión, por lo que queda pendiente confirmar el resultado de ese job después del push.
+- Gitleaks está configurado en el workflow con historial completo (`fetch-depth: 0`); el job remoto de PR #35 pasó. La revisión local por patrones de alta confianza también resultó sin coincidencias.
 - Si el escaneo remoto encuentra una credencial real, revocar/rotar con el proveedor y registrar únicamente el archivo/commit, nunca el valor. No se reescribió el historial.
 
 ## Alcance de este PR y estado de `main`
 
-Las correcciones documentales, la limpieza de artefactos y el endurecimiento de `.env.example` se incorporan a `ray`/PR #35. El flujo `main` queda sin cambios locales ni remotos. Tras aprobar el PR, GitHub debe integrar y ejecutar CI antes de que `main` contenga este contenido; esta auditoría no simula esa integración.
+Las correcciones documentales, la limpieza de artefactos y el endurecimiento de `.env.example` están en `ray`/PR #35. `main` queda sin cambios locales ni remotos. Tras aprobar el PR, GitHub debe integrar el cambio para que `main` lo contenga. No se inspeccionó la configuración de protección de ramas; los checks exitosos no prueban por sí solos que esa regla esté activada.
