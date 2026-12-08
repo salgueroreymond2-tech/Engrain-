@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Mail, Lock, User as UserIcon, ArrowRight, Wrench, Shield, Building2, Phone, MapPin } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, ArrowRight, Wrench, Shield, Building2, Phone, MapPin, ChevronDown, FileText } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { Button } from '../components/ui/Button';
@@ -200,11 +200,38 @@ export const RegisterPage: React.FC = () => {
           {...register('password')}
         />
 
-        {termsDocument && privacyDocument && <div className="space-y-3 rounded-xl border border-line p-4 text-sm text-ink">
-          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" {...register('acceptedTerms')} onClick={() => setLegalDocumentsError('')} /><span>Acepto los <strong>{termsDocument.title}</strong>, versión {termsDocument.version}.</span></label>
-          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" {...register('acceptedPrivacy')} onClick={() => setLegalDocumentsError('')} /><span>Confirmo que leí la <strong>{privacyDocument.title}</strong>, versión {privacyDocument.version}.</span></label>
-          {[termsDocument, privacyDocument].map((document) => <details key={document.id} className="rounded-lg bg-surface p-3"><summary className="cursor-pointer font-semibold">Leer {document.title}</summary><div className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs leading-5">{document.content}</div><p className="mt-2 text-[10px] text-muted">SHA-256 {document.contentSha256}</p></details>)}
-        </div>}
+        {termsDocument && privacyDocument && <section aria-labelledby="legal-acceptance-title" className="space-y-4 rounded-2xl border border-primary-200 bg-primary-50/70 p-4 text-sm text-ink sm:p-5">
+          <header className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-primary shadow-sm"><FileText aria-hidden="true" className="h-5 w-5" /></span>
+            <div className="min-w-0">
+              <h2 id="legal-acceptance-title" className="font-bold text-ink">Documentos legales</h2>
+              <p className="mt-1 text-xs leading-5 text-muted">Lee y acepta ambos documentos vigentes para crear tu cuenta.</p>
+            </div>
+          </header>
+
+          <div className="grid gap-2.5">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3.5 leading-6 transition-colors hover:border-primary-300 has-[:checked]:border-primary has-[:checked]:bg-white">
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" {...register('acceptedTerms')} onClick={() => setLegalDocumentsError('')} />
+              <span className="min-w-0">Acepto los <strong>{termsDocument.title}</strong>, versión <strong>{termsDocument.version}</strong>.</span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3.5 leading-6 transition-colors hover:border-primary-300 has-[:checked]:border-primary has-[:checked]:bg-white">
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" {...register('acceptedPrivacy')} onClick={() => setLegalDocumentsError('')} />
+              <span className="min-w-0">Confirmo que leí la <strong>{privacyDocument.title}</strong>, versión <strong>{privacyDocument.version}</strong>.</span>
+            </label>
+          </div>
+
+          <div className="space-y-2">
+            {[termsDocument, privacyDocument].map((document) => <details key={document.id} className="group overflow-hidden rounded-xl border border-line bg-white open:border-primary-200">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 font-semibold text-ink outline-none transition-colors hover:bg-secondary-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                <span className="flex min-w-0 items-center gap-2.5"><FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">Leer {document.type === 'TERMS' ? 'términos y condiciones' : 'política de privacidad'}</span></span>
+                <span className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-secondary-50 px-2 py-0.5 text-[10px] font-semibold text-muted">v{document.version}</span><ChevronDown aria-hidden="true" className="h-4 w-4 text-muted transition-transform group-open:rotate-180" /></span>
+              </summary>
+              <div className="border-t border-line px-4 py-3">
+                <div className="max-h-64 overflow-y-auto whitespace-pre-wrap pr-2 text-xs leading-6 text-muted sm:max-h-72">{document.content}</div>
+              </div>
+            </details>)}
+          </div>
+        </section>}
         {legalDocumentsLoading && <p role="status" className="text-xs text-muted">Cargando términos y política de privacidad vigentes…</p>}
         {!legalDocumentsLoading && hasIncompleteLegalDocuments && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">El registro se habilitará cuando estén publicados los términos y la política de privacidad vigentes.</p>}
         {legalDocumentsError && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">{legalDocumentsError}</p>}
