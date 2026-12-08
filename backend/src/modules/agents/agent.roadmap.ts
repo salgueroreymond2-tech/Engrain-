@@ -37,4 +37,4 @@ const mechanicVisible = new Set(['AG-01', 'AG-02', 'AG-03', 'AG-04', 'AG-05', 'A
 
 export const plannedAgentsFor = (role: UserRole) => plannedAgents
   .filter(([id]) => role === 'SUPER_ADMIN' || role === 'WORKSHOP_ADMIN' || (role === 'VEHICLE_OWNER' && ownerVisible.has(id)) || (role === 'MECHANIC' && mechanicVisible.has(id)))
-  .map(([id, name, category]) => ({ id, name, category, status: id === 'AG-05' ? 'AVAILABLE' as const : ['AG-02', 'AG-03', 'AG-04', 'AG-06', 'AG-07', 'AG-08', 'AG-09', 'AG-10', 'AG-12', 'AG-13'].includes(id) ? 'PARTIAL' as const : 'IN_DEVELOPMENT' as const, executable: ['AG-02', 'AG-03', 'AG-04', 'AG-05', 'AG-06', 'AG-07', 'AG-08', 'AG-09', 'AG-10', 'AG-12'].includes(id) }));
+  .map(([id, name, category]) => ({ id, name, category, status: id === 'AG-05' ? 'AVAILABLE' as const : ['AG-02', 'AG-03', 'AG-04', 'AG-06', 'AG-07', 'AG-08', 'AG-09', 'AG-12'].includes(id) ? 'PARTIAL' as const : 'IN_DEVELOPMENT' as const, executable: ['AG-02', 'AG-03', 'AG-04', 'AG-05', 'AG-06', 'AG-07', 'AG-08', 'AG-09', 'AG-12'].includes(id) }));
