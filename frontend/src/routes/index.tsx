@@ -102,6 +102,7 @@ export const router = createBrowserRouter([
         { path: 'workflows', element: <AdminCatalogPage mode="workflows" /> },
         { path: 'integrations', element: <AdminCatalogPage mode="integrations" /> },
         { path: 'governance', element: <AdminGovernancePage /> },
+        { path: 'privacy', element: <AdminPrivacyGovernancePage /> },
         { path: 'audit', element: <AdminAuditPage /> },
         { path: 'reports', element: <AdminReportsPage /> },
       ],
@@ -177,8 +178,6 @@ export const router = createBrowserRouter([
       ],
     }],
   },
-
-  { path: '/admin/privacy', element: <ProtectedRoute />, children: [{ index: true, element: <AdminPrivacyGovernancePage /> }] },
 
   // 404 Route
   {

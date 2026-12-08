@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Activity, Building2, ClipboardList, FileBarChart2, Gauge, LogOut, ShieldCheck, Users, Workflow, Bot, Plug } from 'lucide-react';
+import { Activity, Building2, ClipboardList, FileBarChart2, Gauge, LogOut, ShieldCheck, Users, Workflow, Bot, Plug, FileText } from 'lucide-react';
 import { BrandLogo } from '../../../components/layout/BrandLogo';
 import { useAuth } from '../../../context/AuthContext';
 
@@ -12,6 +12,7 @@ const links = [
   { to: '/admin/workflows', label: 'Automatizaciones', icon: Workflow },
   { to: '/admin/integrations', label: 'Integraciones', icon: Plug },
   { to: '/admin/governance', label: 'Gobernanza', icon: ShieldCheck },
+  { to: '/admin/privacy', label: 'Solicitudes de privacidad', icon: FileText },
   { to: '/admin/audit', label: 'Bitácora', icon: ClipboardList },
   { to: '/admin/reports', label: 'Reportes', icon: FileBarChart2 },
 ];

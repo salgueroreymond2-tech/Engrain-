@@ -22,3 +22,8 @@ export type AdminOrganization = {
   workshop: { id: string; name: string; isActive: boolean } | null;
   _count: { members: number; workOrders: number; maintenanceRecords: number };
 };
+
+export type AdminOrganizationMember = {
+  id: string; role: string; status: 'ACTIVE' | 'INVITED' | 'SUSPENDED'; joinedAt: string; createdAt: string;
+  user: { id: string; name: string; email: string; role: string; isActive: boolean };
+};
