@@ -823,9 +823,13 @@ Todos los endpoints `/api/v1/admin/*` requieren JWT y el rol global `SUPER_ADMIN
 | --- | --- | --- |
 | `GET /admin/overview` | Métricas agregadas reales, desglose de vehículos reales/demostración y actividad de auditoría reciente minimizada | 200 `{ success, data }`; 401/403 |
 | `GET /admin/users?page=&limit=&search=&role=&status=` | Datos administrativos permitidos y membresías organizacionales; nunca contraseñas, hashes, sesiones ni tokens | 200 con elementos y paginación; 401/403/422 |
+| `PATCH /admin/users/:id` | Cambia `role` y/o `isActive`; revoca sesiones al cambiar rol o suspender cuenta, protege el último `SUPER_ADMIN` y sincroniza roles de membresías activas compatibles | 200; 401/403/404/409/422 |
 | `GET /admin/organizations?page=&limit=&search=&role=&status=&type=` | Organizaciones, taller vinculado y conteos agregados de miembros, órdenes y mantenimientos | 200 con elementos y paginación; 401/403/422 |
+| `PATCH /admin/organizations/:id` | Cambia estado de organización y, opcionalmente, estado de perfil de taller | 200; 401/403/404/409/422 |
+| `GET /admin/organizations/:id/members` | Lista paginada de membresías con filtros y perfil administrativo seguro | 200; 401/403/404/422 |
+| `PATCH /admin/organizations/:id/members/:memberId` | Cambia rol/estado de una membresía; valida tipo de organización y protege a su último administrador activo | 200; 401/403/404/409/422 |
 
-El panel web está en `/admin` y sólo enruta al usuario autenticado con rol `SUPER_ADMIN`; la autorización efectiva sigue estando en el backend. El catálogo de agentes, workflows e integraciones reutiliza los endpoints existentes. Las ejecuciones verificadas de n8n no están disponibles y se muestran como no verificadas. El panel no habilita cambios de usuarios, organizaciones, roles o solicitudes de eliminación hasta contar con flujo autorizado, controles de último administrador y auditoría apropiada.
+El panel web está en `/admin`; la autorización efectiva se valida en el backend como `SUPER_ADMIN`. Incluye cambios auditados de usuarios, organizaciones, perfiles de taller y membresías, con revocación de sesiones y protección del último administrador. La gestión de privacidad está en `/admin/privacy`; la aprobación de una solicitud no ejecuta eliminación de datos. Las ejecuciones reales de n8n siguen sin estar verificadas.
 
 ## Integración persistente n8n
 
