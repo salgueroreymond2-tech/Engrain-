@@ -47,7 +47,9 @@ export const OwnerGaragePage: React.FC = () => {
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [brands, setBrands] = useState<CatalogBrand[]>([]);
+  const [brandsLoading, setBrandsLoading] = useState(true);
   const [models, setModels] = useState<CatalogModel[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
   const [years, setYears] = useState<CatalogYear[]>([]);
   const [trims, setTrims] = useState<CatalogTrim[]>([]);
   const [catalogReferenceImage, setCatalogReferenceImage] = useState<CatalogVehicleImage | null>(null);
@@ -72,15 +74,21 @@ export const OwnerGaragePage: React.FC = () => {
   useEffect(() => { void refreshVehicles(); }, []);
   useEffect(() => {
     let active = true;
-    catalogService.getBrands().then((result) => { if (active) setBrands(result); })
-      .catch(() => { if (active) setCatalogWarning('El catálogo no respondió. Puedes registrar marca y modelo manualmente.'); });
+    catalogService.getBrands().then((result) => {
+      if (!active) return;
+      setBrands(result);
+      if (result.length === 0) setCatalogWarning('El catálogo no tiene marcas disponibles. Puedes ingresar los datos manualmente.');
+    }).catch(() => { if (active) setCatalogWarning('El catálogo no respondió. Puedes registrar marca y modelo manualmente.'); })
+      .finally(() => { if (active) setBrandsLoading(false); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
     let active = true;
-    if (!draft.brandId || manualEntry) { setModels([]); return () => { active = false; }; }
+    if (!draft.brandId || manualEntry) { setModels([]); setModelsLoading(false); return () => { active = false; }; }
+    setModelsLoading(true);
     catalogService.getModels(draft.brandId).then((result) => { if (active) setModels(result); })
-      .catch(() => { if (active) { setModels([]); setCatalogWarning('No se pudieron consultar los modelos de esta marca. Puedes completar los datos manualmente.'); } });
+      .catch(() => { if (active) { setModels([]); setCatalogWarning('No se pudieron consultar los modelos de esta marca. Puedes completar los datos manualmente.'); } })
+      .finally(() => { if (active) setModelsLoading(false); });
     return () => { active = false; };
   }, [draft.brandId, manualEntry]);
   useEffect(() => {
@@ -300,12 +308,11 @@ export const OwnerGaragePage: React.FC = () => {
 
           {step === 1 && <section className="space-y-4">
             <div className="flex items-center justify-between gap-3"><h3 className="font-display font-bold text-platinum">¿Qué vehículo vas a registrar?</h3><button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => { setManualEntry((value) => !value); setField('brandId', ''); setField('modelId', ''); setField('modelYearId', ''); setField('trimId', ''); }}>{manualEntry ? 'Usar catálogo' : 'Ingresar manualmente'}</button></div>
-            {!manualEntry && brands.length > 0 ? <>
+            {!manualEntry && brandsLoading ? <p role="status" className="rounded-xl border border-graphite-700 bg-carbon-900 px-3 py-3 text-sm text-graphite-400">Cargando marcas del catálogo…</p> : !manualEntry && brands.length > 0 ? <>
               <Select label="Marca" value={draft.brandId} placeholder="Selecciona una marca" options={brands.map((brand) => ({ value: brand.id, label: brand.name }))} onChange={(event) => { const brand = brands.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, brandId: event.target.value, make: brand?.name || '', modelId: '', model: '', year: '', modelYearId: '', trimId: '' })); }} />
-              <Select label="Modelo" value={draft.modelId} placeholder={draft.brandId ? 'Selecciona un modelo' : 'Primero selecciona una marca'} disabled={!draft.brandId || models.length === 0} options={models.map((model) => ({ value: model.id, label: model.registralStyle ? `${model.name} · ${model.registralStyle}` : model.name }))} onChange={(event) => { const model = models.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, modelId: event.target.value, model: model?.name || '', year: '', modelYearId: '', trimId: '' })); }} />
-              {catalogWarning && <p className="text-xs text-warning">{catalogWarning}</p>}
-              {brands.length === 0 && <p className="text-xs text-graphite-400">El catálogo está vacío; usa el ingreso manual.</p>}
+              <Select label="Modelo" value={draft.modelId} placeholder={!draft.brandId ? 'Primero selecciona una marca' : modelsLoading ? 'Cargando modelos…' : models.length ? 'Selecciona un modelo' : 'No hay modelos disponibles'} disabled={!draft.brandId || modelsLoading || models.length === 0} options={models.map((model) => ({ value: model.id, label: model.registralStyle ? `${model.name} · ${model.registralStyle}` : model.name }))} onChange={(event) => { const model = models.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, modelId: event.target.value, model: model?.name || '', year: '', modelYearId: '', trimId: '' })); }} />
             </> : <div className="grid gap-4 sm:grid-cols-2"><Input label="Marca" value={draft.make} onChange={(event) => setField('make', event.target.value)} maxLength={80} required /><Input label="Modelo" value={draft.model} onChange={(event) => setField('model', event.target.value)} maxLength={80} required /></div>}
+            {(manualEntry || (!brandsLoading && brands.length === 0)) && catalogWarning && <p className="text-xs text-warning">{catalogWarning}</p>}
             {selectedBrand && selectedModel && <p className="rounded-lg bg-carbon-900 px-3 py-2 text-xs text-graphite-300">Selección del catálogo: <strong className="text-platinum">{selectedBrand.name} {selectedModel.name}</strong>. El vínculo se guarda en la ficha del vehículo.</p>}
           </section>}
 
