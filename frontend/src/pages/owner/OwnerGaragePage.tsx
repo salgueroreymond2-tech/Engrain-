@@ -49,8 +49,12 @@ export const OwnerGaragePage: React.FC = () => {
   const [brands, setBrands] = useState<CatalogBrand[]>([]);
   const [brandsLoading, setBrandsLoading] = useState(true);
   const [brandsLoadAttempt, setBrandsLoadAttempt] = useState(0);
+  const [brandSuggestionsOpen, setBrandSuggestionsOpen] = useState(false);
+  const [brandActiveIndex, setBrandActiveIndex] = useState(-1);
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelSuggestionsOpen, setModelSuggestionsOpen] = useState(false);
+  const [modelActiveIndex, setModelActiveIndex] = useState(-1);
   const [years, setYears] = useState<CatalogYear[]>([]);
   const [trims, setTrims] = useState<CatalogTrim[]>([]);
   const [catalogReferenceImage, setCatalogReferenceImage] = useState<CatalogVehicleImage | null>(null);
@@ -135,12 +139,37 @@ export const OwnerGaragePage: React.FC = () => {
 
   const selectedBrand = useMemo(() => brands.find((brand) => brand.id === draft.brandId), [brands, draft.brandId]);
   const selectedModel = useMemo(() => models.find((model) => model.id === draft.modelId), [models, draft.modelId]);
+  const brandQuery = draft.make.trim().toLocaleLowerCase('es');
+  const modelQuery = draft.model.trim().toLocaleLowerCase('es');
+  const filteredBrands = useMemo(() => brandQuery ? brands.filter((brand) => brand.name.toLocaleLowerCase('es').startsWith(brandQuery)).slice(0, 8) : [], [brandQuery, brands]);
+  const filteredModels = useMemo(() => modelQuery ? models.filter((model) => model.name.toLocaleLowerCase('es').startsWith(modelQuery)).slice(0, 8) : [], [modelQuery, models]);
   const selectedYear = useMemo(() => years.find((modelYear) => modelYear.id === draft.modelYearId), [years, draft.modelYearId]);
   const selectableYears = useMemo(() => years.filter((modelYear) => modelYear.yearKind === 'MODEL_YEAR'), [years]);
   const selectedTrim = useMemo(() => trims.find((trim) => trim.id === draft.trimId), [trims, draft.trimId]);
 
   const setField = <K extends keyof VehicleDraft>(field: K, value: VehicleDraft[K]) => setDraft((current) => ({ ...current, [field]: value }));
-  const resetForm = () => { setDraft(EMPTY_DRAFT); setPhoto(null); setFormError(''); setStep(1); setManualEntry(false); };
+  const chooseBrand = (brand: CatalogBrand) => {
+    setDraft((current) => ({ ...current, brandId: brand.id, make: brand.name, modelId: '', model: '', year: '', modelYearId: '', trimId: '' }));
+    setBrandSuggestionsOpen(false);
+    setBrandActiveIndex(-1);
+    setModelSuggestionsOpen(false);
+  };
+  const chooseModel = (model: CatalogModel) => {
+    setDraft((current) => ({ ...current, modelId: model.id, model: model.name, year: '', modelYearId: '', trimId: '' }));
+    setModelSuggestionsOpen(false);
+    setModelActiveIndex(-1);
+  };
+  const handleSuggestionKeyDown = <T extends { id: string }>(event: React.KeyboardEvent<HTMLInputElement>, options: T[], activeIndex: number, setActiveIndex: React.Dispatch<React.SetStateAction<number>>, choose: (option: T) => void, close: () => void) => {
+    if (!options.length) {
+      if (event.key === 'Escape') close();
+      return;
+    }
+    if (event.key === 'ArrowDown') { event.preventDefault(); setActiveIndex((index) => Math.min(index + 1, options.length - 1)); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setActiveIndex((index) => Math.max(index - 1, 0)); }
+    else if (event.key === 'Enter' && activeIndex >= 0) { event.preventDefault(); choose(options[activeIndex]); }
+    else if (event.key === 'Escape') close();
+  };
+  const resetForm = () => { setDraft(EMPTY_DRAFT); setPhoto(null); setFormError(''); setStep(1); setManualEntry(false); setBrandSuggestionsOpen(false); setModelSuggestionsOpen(false); setBrandActiveIndex(-1); setModelActiveIndex(-1); };
   const openForm = () => { resetForm(); setIsModalOpen(true); };
   const choosePhoto = (file: File | undefined) => {
     if (!file) return;
@@ -318,18 +347,30 @@ export const OwnerGaragePage: React.FC = () => {
           {step === 1 && <section className="space-y-4">
             <div className="flex items-center justify-between gap-3"><h3 className="font-display font-bold text-platinum">¿Qué vehículo vas a registrar?</h3><button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => { setManualEntry((value) => !value); setField('brandId', ''); setField('modelId', ''); setField('modelYearId', ''); setField('trimId', ''); }}>{manualEntry ? 'Usar catálogo' : 'Ingresar manualmente'}</button></div>
             {!manualEntry && brandsLoading ? <p role="status" className="rounded-xl border border-graphite-700 bg-carbon-900 px-3 py-3 text-sm text-graphite-400">Cargando marcas del catálogo…</p> : !manualEntry && brands.length > 0 ? <>
-              <Input id="vehicle-brand" label="Marca" list="vehicle-brand-options" value={draft.make} placeholder="Escribe para buscar, por ejemplo: Toyota" onChange={(event) => {
-                const value = event.target.value;
-                const brand = brands.find((item) => item.name.trim().toLocaleLowerCase('es') === value.trim().toLocaleLowerCase('es'));
-                setDraft((current) => ({ ...current, brandId: brand?.id || '', make: brand?.name || value, modelId: '', model: '', year: '', modelYearId: '', trimId: '' }));
-              }} maxLength={80} required />
-              <datalist id="vehicle-brand-options">{brands.map((brand) => <option key={brand.id} value={brand.name} />)}</datalist>
-              <Input id="vehicle-model" label="Modelo" list="vehicle-model-options" value={draft.model} placeholder={!draft.brandId ? 'Primero elige una marca' : modelsLoading ? 'Cargando modelos…' : 'Escribe para buscar un modelo'} disabled={!draft.brandId || modelsLoading} onChange={(event) => {
-                const value = event.target.value;
-                const model = models.find((item) => item.name.trim().toLocaleLowerCase('es') === value.trim().toLocaleLowerCase('es'));
-                setDraft((current) => ({ ...current, modelId: model?.id || '', model: model?.name || value, year: '', modelYearId: '', trimId: '' }));
-              }} maxLength={80} required />
-              <datalist id="vehicle-model-options">{models.map((model) => <option key={model.id} value={model.name} label={model.registralStyle ? `${model.name} · ${model.registralStyle}` : model.name} />)}</datalist>
+              <div className="relative">
+                <Input id="vehicle-brand" label="Marca" role="combobox" aria-autocomplete="list" aria-expanded={brandSuggestionsOpen && brandQuery.length > 0} aria-controls="vehicle-brand-options" aria-activedescendant={brandActiveIndex >= 0 ? `vehicle-brand-option-${brandActiveIndex}` : undefined} value={draft.make} placeholder="Escribe para buscar, por ejemplo: Toyota" onFocus={() => { if (brandQuery.length > 0) setBrandSuggestionsOpen(true); }} onBlur={() => window.setTimeout(() => setBrandSuggestionsOpen(false), 120)} onKeyDown={(event) => handleSuggestionKeyDown(event, filteredBrands, brandActiveIndex, setBrandActiveIndex, chooseBrand, () => setBrandSuggestionsOpen(false))} onChange={(event) => {
+                  const value = event.target.value;
+                  const brand = brands.find((item) => item.name.trim().toLocaleLowerCase('es') === value.trim().toLocaleLowerCase('es'));
+                  setDraft((current) => ({ ...current, brandId: brand?.id || '', make: brand?.name || value, modelId: '', model: '', year: '', modelYearId: '', trimId: '' }));
+                  setBrandActiveIndex(-1);
+                  setBrandSuggestionsOpen(value.trim().length > 0);
+                }} maxLength={80} required />
+                {brandSuggestionsOpen && brandQuery.length > 0 && <div id="vehicle-brand-options" role="listbox" aria-label="Sugerencias de marca" className="absolute inset-x-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-graphite-200 bg-white p-1 shadow-xl">
+                  {filteredBrands.length ? filteredBrands.map((brand, index) => <button id={`vehicle-brand-option-${index}`} key={brand.id} type="button" role="option" aria-selected={index === brandActiveIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseBrand(brand)} className={`block min-h-10 w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition-colors ${index === brandActiveIndex ? 'bg-primary/15' : 'hover:bg-primary/10'}`}>{brand.name}</button>) : <p className="px-3 py-2 text-sm text-graphite-500">No hay marcas que coincidan.</p>}
+                </div>}
+              </div>
+              <div className="relative">
+                <Input id="vehicle-model" label="Modelo" role="combobox" aria-autocomplete="list" aria-expanded={modelSuggestionsOpen && modelQuery.length > 0} aria-controls="vehicle-model-options" aria-activedescendant={modelActiveIndex >= 0 ? `vehicle-model-option-${modelActiveIndex}` : undefined} value={draft.model} placeholder={!draft.brandId ? 'Primero elige una marca' : modelsLoading ? 'Cargando modelos…' : 'Escribe para buscar un modelo'} disabled={!draft.brandId || modelsLoading} onFocus={() => { if (modelQuery.length > 0) setModelSuggestionsOpen(true); }} onBlur={() => window.setTimeout(() => setModelSuggestionsOpen(false), 120)} onKeyDown={(event) => handleSuggestionKeyDown(event, filteredModels, modelActiveIndex, setModelActiveIndex, chooseModel, () => setModelSuggestionsOpen(false))} onChange={(event) => {
+                  const value = event.target.value;
+                  const model = models.find((item) => item.name.trim().toLocaleLowerCase('es') === value.trim().toLocaleLowerCase('es'));
+                  setDraft((current) => ({ ...current, modelId: model?.id || '', model: model?.name || value, year: '', modelYearId: '', trimId: '' }));
+                  setModelActiveIndex(-1);
+                  setModelSuggestionsOpen(value.trim().length > 0);
+                }} maxLength={80} required />
+                {modelSuggestionsOpen && modelQuery.length > 0 && <div id="vehicle-model-options" role="listbox" aria-label="Sugerencias de modelo" className="absolute inset-x-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-graphite-200 bg-white p-1 shadow-xl">
+                  {filteredModels.length ? filteredModels.map((model, index) => <button id={`vehicle-model-option-${index}`} key={model.id} type="button" role="option" aria-selected={index === modelActiveIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseModel(model)} className={`block min-h-10 w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition-colors ${index === modelActiveIndex ? 'bg-primary/15' : 'hover:bg-primary/10'}`}><span className="block">{model.name}</span>{model.registralStyle && <span className="block text-xs text-graphite-500">{model.registralStyle}</span>}</button>) : <p className="px-3 py-2 text-sm text-graphite-500">No hay modelos que coincidan.</p>}
+                </div>}
+              </div>
             </> : <div className="grid gap-4 sm:grid-cols-2"><Input label="Marca" value={draft.make} onChange={(event) => setField('make', event.target.value)} maxLength={80} required /><Input label="Modelo" value={draft.model} onChange={(event) => setField('model', event.target.value)} maxLength={80} required /></div>}
             {(manualEntry || (!brandsLoading && brands.length === 0)) && catalogWarning && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5"><p className="min-w-0 flex-1 text-xs leading-5 text-warning">{catalogWarning}</p><Button type="button" size="sm" variant="outline" disabled={brandsLoading} onClick={() => setBrandsLoadAttempt((attempt) => attempt + 1)}>Reintentar catálogo</Button></div>}
             {selectedBrand && selectedModel && <p className="rounded-lg bg-carbon-900 px-3 py-2 text-xs text-graphite-300">Selección del catálogo: <strong className="text-platinum">{selectedBrand.name} {selectedModel.name}</strong>. El vínculo se guarda en la ficha del vehículo.</p>}
