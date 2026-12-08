@@ -56,6 +56,19 @@ export class PrivacyGovernanceService {
     return document;
   }
 
+  async discardDraft(id: string, actor: Actor, requestId?: string) {
+    requireAdmin(actor);
+    return prisma.$transaction(async (transaction) => {
+      const document = await transaction.privacyDocument.findUnique({ where: { id } });
+      if (!document) throw new AppError(404, "PRIVACY_DOCUMENT_NOT_FOUND", "The requested document is not available.");
+      if (document.status !== "DRAFT") throw new AppError(409, "PRIVACY_DOCUMENT_NOT_DRAFT", "Only draft documents can be discarded.");
+
+      await transaction.privacyDocument.delete({ where: { id } });
+      await writeAudit({ actorUserId: actor.id, action: "DELETE", entityType: "PrivacyDocument", entityId: id, requestId, metadata: { type: document.type, version: document.version, status: document.status, contentSha256: document.contentSha256, reason: "Draft discarded by super administrator." } }, transaction);
+      return { id, discarded: true as const };
+    });
+  }
+
   async publishDocument(id: string, actor: Actor, input: { legalReviewConfirmed: true; rationale: string }, requestId?: string) {
     requireAdmin(actor);
     const document = await prisma.privacyDocument.findUnique({ where: { id } });

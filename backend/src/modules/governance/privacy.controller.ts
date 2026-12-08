@@ -53,6 +53,12 @@ export const createPrivacyDocumentDraft: RequestHandler = asyncHandler(async (re
   response.status(201).json({ success: true, data: { document } });
 });
 
+export const discardPrivacyDocumentDraft: RequestHandler = asyncHandler(async (request, response) => {
+  const { id } = request.params as { id: string };
+  await privacyGovernanceService.discardDraft(id, response.locals.auth!, response.locals.requestId);
+  response.status(200).json({ success: true, data: { id, discarded: true } });
+});
+
 export const publishPrivacyDocument: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   const document = await privacyGovernanceService.publishDocument(id, response.locals.auth!, request.body, response.locals.requestId);
