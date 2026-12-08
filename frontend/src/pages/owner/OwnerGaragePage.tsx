@@ -48,6 +48,7 @@ export const OwnerGaragePage: React.FC = () => {
   const [photoPreview, setPhotoPreview] = useState('');
   const [brands, setBrands] = useState<CatalogBrand[]>([]);
   const [brandsLoading, setBrandsLoading] = useState(true);
+  const [brandsLoadAttempt, setBrandsLoadAttempt] = useState(0);
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [years, setYears] = useState<CatalogYear[]>([]);
@@ -74,14 +75,21 @@ export const OwnerGaragePage: React.FC = () => {
   useEffect(() => { void refreshVehicles(); }, []);
   useEffect(() => {
     let active = true;
+    setBrandsLoading(true);
+    setCatalogWarning('');
     catalogService.getBrands().then((result) => {
       if (!active) return;
       setBrands(result);
       if (result.length === 0) setCatalogWarning('El catálogo no tiene marcas disponibles. Puedes ingresar los datos manualmente.');
-    }).catch(() => { if (active) setCatalogWarning('El catálogo no respondió. Puedes registrar marca y modelo manualmente.'); })
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      const detail = cause instanceof Error ? cause.message : '';
+      setBrands([]);
+      setCatalogWarning(`El catálogo no respondió${detail ? `: ${detail}` : '.'} Puedes reintentar o registrar marca y modelo manualmente.`);
+    })
       .finally(() => { if (active) setBrandsLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [brandsLoadAttempt]);
   useEffect(() => {
     let active = true;
     if (!draft.brandId || manualEntry) { setModels([]); setModelsLoading(false); return () => { active = false; }; }
@@ -312,7 +320,7 @@ export const OwnerGaragePage: React.FC = () => {
               <Select label="Marca" value={draft.brandId} placeholder="Selecciona una marca" options={brands.map((brand) => ({ value: brand.id, label: brand.name }))} onChange={(event) => { const brand = brands.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, brandId: event.target.value, make: brand?.name || '', modelId: '', model: '', year: '', modelYearId: '', trimId: '' })); }} />
               <Select label="Modelo" value={draft.modelId} placeholder={!draft.brandId ? 'Primero selecciona una marca' : modelsLoading ? 'Cargando modelos…' : models.length ? 'Selecciona un modelo' : 'No hay modelos disponibles'} disabled={!draft.brandId || modelsLoading || models.length === 0} options={models.map((model) => ({ value: model.id, label: model.registralStyle ? `${model.name} · ${model.registralStyle}` : model.name }))} onChange={(event) => { const model = models.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, modelId: event.target.value, model: model?.name || '', year: '', modelYearId: '', trimId: '' })); }} />
             </> : <div className="grid gap-4 sm:grid-cols-2"><Input label="Marca" value={draft.make} onChange={(event) => setField('make', event.target.value)} maxLength={80} required /><Input label="Modelo" value={draft.model} onChange={(event) => setField('model', event.target.value)} maxLength={80} required /></div>}
-            {(manualEntry || (!brandsLoading && brands.length === 0)) && catalogWarning && <p className="text-xs text-warning">{catalogWarning}</p>}
+            {(manualEntry || (!brandsLoading && brands.length === 0)) && catalogWarning && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5"><p className="min-w-0 flex-1 text-xs leading-5 text-warning">{catalogWarning}</p><Button type="button" size="sm" variant="outline" disabled={brandsLoading} onClick={() => setBrandsLoadAttempt((attempt) => attempt + 1)}>Reintentar catálogo</Button></div>}
             {selectedBrand && selectedModel && <p className="rounded-lg bg-carbon-900 px-3 py-2 text-xs text-graphite-300">Selección del catálogo: <strong className="text-platinum">{selectedBrand.name} {selectedModel.name}</strong>. El vínculo se guarda en la ficha del vehículo.</p>}
           </section>}
 
