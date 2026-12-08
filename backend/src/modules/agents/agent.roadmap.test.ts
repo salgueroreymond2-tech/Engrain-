@@ -6,8 +6,8 @@ describe('Catálogo de capacidades planificadas', () => {
     expect(plannedAgents).toHaveLength(28);
     expect(new Set(plannedAgents.map(([id]) => id)).size).toBe(28);
     expect(plannedAgents.map(([id]) => id)).toEqual(Array.from({ length: 28 }, (_, i) => `AG-${String(i + 1).padStart(2, '0')}`));
-    expect(plannedAgentsFor('SUPER_ADMIN').filter((agent) => agent.executable).map((agent) => agent.id)).toEqual(['AG-02', 'AG-03', 'AG-04', 'AG-05', 'AG-06', 'AG-07', 'AG-08', 'AG-09', 'AG-10', 'AG-12']);
-    expect(plannedAgentsFor('SUPER_ADMIN').filter((agent) => agent.executable)).toHaveLength(10);
+    expect(plannedAgentsFor('SUPER_ADMIN').filter((agent) => agent.executable).map((agent) => agent.id)).toEqual(['AG-02', 'AG-03', 'AG-04', 'AG-05', 'AG-06', 'AG-07', 'AG-08', 'AG-09', 'AG-12']);
+    expect(plannedAgentsFor('SUPER_ADMIN').filter((agent) => agent.executable)).toHaveLength(9);
     expect(plannedAgentsFor('SUPER_ADMIN').filter((agent) => !agent.executable).every((agent) => agent.status !== 'AVAILABLE')).toBe(true);
   });
 
