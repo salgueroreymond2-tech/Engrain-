@@ -34,7 +34,19 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
 
   if (!normalized) {
     if (env.NODE_ENV !== "test") {
-      console.error("Unexpected request error", { requestId: response.locals.requestId ?? "unknown" });
+      const errorType = (error instanceof Error ? error.name : typeof error)
+        .replace(/[^A-Za-z0-9_.-]/g, "")
+        .slice(0, 80);
+      const errorCode = typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(error.code)
+        ? error.code
+        : undefined;
+
+      // Keep provider/database messages and request data out of production logs.
+      console.error("Unexpected request error", {
+        requestId: response.locals.requestId ?? "unknown",
+        errorType,
+        ...(errorCode ? { errorCode } : {})
+      });
     }
     normalized = new AppError(500, "INTERNAL_ERROR", "An unexpected error occurred.");
   }
