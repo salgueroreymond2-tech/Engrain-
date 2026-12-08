@@ -3,7 +3,7 @@ import { AuthResponseData, LoginCredentials, RegisterCredentials, User } from '.
 
 const normalizeUser = (user: AuthResponseData['user']): AuthResponseData['user'] => ({
   ...user,
-  role: ({ VEHICLE_OWNER: 'OWNER', MECHANIC: 'TECHNICIAN', DEALERSHIP_ADMIN: 'DEALER_ADMIN', SUPER_ADMIN: 'PLATFORM_ADMIN' } as Record<string, User['role']>)[user.role] ?? user.role,
+  role: ({ VEHICLE_OWNER: 'OWNER', MECHANIC: 'TECHNICIAN', DEALERSHIP_ADMIN: 'DEALER_ADMIN' } as Record<string, User['role']>)[user.role] ?? user.role,
 });
 
 export const authService = {
