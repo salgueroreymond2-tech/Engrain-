@@ -42,12 +42,12 @@ export interface CatalogVehicleImage {
 
 export const catalogService = {
   async getBrands() {
-    const result = await apiClient<{ brands: CatalogBrand[] }>('/catalog/brands', { params: { limit: 100, offset: 0 } });
+    const result = await apiClient<{ brands: CatalogBrand[] }>('/catalog/brands', { params: { limit: 50, offset: 0 } });
     return result.brands;
   },
 
   async getModels(brandId: string) {
-    const result = await apiClient<{ models: CatalogModel[] }>(`/catalog/brands/${brandId}/models`, { params: { limit: 100, offset: 0 } });
+    const result = await apiClient<{ models: CatalogModel[] }>(`/catalog/brands/${brandId}/models`, { params: { limit: 50, offset: 0 } });
     return result.models;
   },
 

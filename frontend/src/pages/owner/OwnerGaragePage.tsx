@@ -152,6 +152,7 @@ export const OwnerGaragePage: React.FC = () => {
   const validateStep = () => {
     setFormError('');
     if (step === 1 && (!draft.make.trim() || !draft.model.trim())) return 'Indica la marca y el modelo.';
+    if (step === 1 && !manualEntry && brands.length > 0 && !draft.brandId) return 'Elige una marca de las sugerencias del cat\u00e1logo.';
     if (step === 2) {
       const year = Number(draft.year);
       if (!Number.isInteger(year) || year < 1886 || year > new Date().getFullYear() + 1) return 'Ingresa un año válido.';
@@ -317,8 +318,18 @@ export const OwnerGaragePage: React.FC = () => {
           {step === 1 && <section className="space-y-4">
             <div className="flex items-center justify-between gap-3"><h3 className="font-display font-bold text-platinum">¿Qué vehículo vas a registrar?</h3><button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => { setManualEntry((value) => !value); setField('brandId', ''); setField('modelId', ''); setField('modelYearId', ''); setField('trimId', ''); }}>{manualEntry ? 'Usar catálogo' : 'Ingresar manualmente'}</button></div>
             {!manualEntry && brandsLoading ? <p role="status" className="rounded-xl border border-graphite-700 bg-carbon-900 px-3 py-3 text-sm text-graphite-400">Cargando marcas del catálogo…</p> : !manualEntry && brands.length > 0 ? <>
-              <Select label="Marca" value={draft.brandId} placeholder="Selecciona una marca" options={brands.map((brand) => ({ value: brand.id, label: brand.name }))} onChange={(event) => { const brand = brands.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, brandId: event.target.value, make: brand?.name || '', modelId: '', model: '', year: '', modelYearId: '', trimId: '' })); }} />
-              <Select label="Modelo" value={draft.modelId} placeholder={!draft.brandId ? 'Primero selecciona una marca' : modelsLoading ? 'Cargando modelos…' : models.length ? 'Selecciona un modelo' : 'No hay modelos disponibles'} disabled={!draft.brandId || modelsLoading || models.length === 0} options={models.map((model) => ({ value: model.id, label: model.registralStyle ? `${model.name} · ${model.registralStyle}` : model.name }))} onChange={(event) => { const model = models.find((item) => item.id === event.target.value); setDraft((current) => ({ ...current, modelId: event.target.value, model: model?.name || '', year: '', modelYearId: '', trimId: '' })); }} />
+              <Input id="vehicle-brand" label="Marca" list="vehicle-brand-options" value={draft.make} placeholder="Escribe para buscar, por ejemplo: Toyota" onChange={(event) => {
+                const value = event.target.value;
+                const brand = brands.find((item) => item.name.trim().toLocaleLowerCase('es') === value.trim().toLocaleLowerCase('es'));
+                setDraft((current) => ({ ...current, brandId: brand?.id || '', make: brand?.name || value, modelId: '', model: '', year: '', modelYearId: '', trimId: '' }));
+              }} maxLength={80} required />
+              <datalist id="vehicle-brand-options">{brands.map((brand) => <option key={brand.id} value={brand.name} />)}</datalist>
+              <Input id="vehicle-model" label="Modelo" list="vehicle-model-options" value={draft.model} placeholder={!draft.brandId ? 'Primero elige una marca' : modelsLoading ? 'Cargando modelos…' : 'Escribe para buscar un modelo'} disabled={!draft.brandId || modelsLoading} onChange={(event) => {
+                const value = event.target.value;
+                const model = models.find((item) => item.name.trim().toLocaleLowerCase('es') === value.trim().toLocaleLowerCase('es'));
+                setDraft((current) => ({ ...current, modelId: model?.id || '', model: model?.name || value, year: '', modelYearId: '', trimId: '' }));
+              }} maxLength={80} required />
+              <datalist id="vehicle-model-options">{models.map((model) => <option key={model.id} value={model.name} label={model.registralStyle ? `${model.name} · ${model.registralStyle}` : model.name} />)}</datalist>
             </> : <div className="grid gap-4 sm:grid-cols-2"><Input label="Marca" value={draft.make} onChange={(event) => setField('make', event.target.value)} maxLength={80} required /><Input label="Modelo" value={draft.model} onChange={(event) => setField('model', event.target.value)} maxLength={80} required /></div>}
             {(manualEntry || (!brandsLoading && brands.length === 0)) && catalogWarning && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5"><p className="min-w-0 flex-1 text-xs leading-5 text-warning">{catalogWarning}</p><Button type="button" size="sm" variant="outline" disabled={brandsLoading} onClick={() => setBrandsLoadAttempt((attempt) => attempt + 1)}>Reintentar catálogo</Button></div>}
             {selectedBrand && selectedModel && <p className="rounded-lg bg-carbon-900 px-3 py-2 text-xs text-graphite-300">Selección del catálogo: <strong className="text-platinum">{selectedBrand.name} {selectedModel.name}</strong>. El vínculo se guarda en la ficha del vehículo.</p>}
