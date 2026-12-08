@@ -9,6 +9,10 @@ const envSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   DATABASE_URL: z.string().min(1).default("postgresql://engrain:engrain@localhost:5432/engrain"),
+  DATABASE_SSL_CA_BASE64: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().trim().max(65_536).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/).optional()
+  ),
   EGOBYTES_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   EGOBYTES_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
   EGOBYTES_REPORT_ENCRYPTION_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
