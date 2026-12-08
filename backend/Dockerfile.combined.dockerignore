@@ -1,0 +1,12 @@
+.git
+.worktrees
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+frontend/android
+frontend/playwright-report
+frontend/test-results
+backend/coverage
+backend/src/generated
