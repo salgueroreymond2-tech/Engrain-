@@ -52,6 +52,8 @@ export const privacyService = {
   adminDocuments: () => apiClient<{ documents: PrivacyDocumentAdmin[] }>('/privacy/admin/documents'),
   createDraft: (body: { type: PrivacyDocument['type']; version: string; title: string; content: string; effectiveAt: string }) =>
     apiClient<{ document: PrivacyDocumentAdmin }>('/privacy/admin/documents', { method: 'POST', body: JSON.stringify(body) }),
+  discardDraft: (id: string) =>
+    apiClient<{ id: string; discarded: true }>(`/privacy/admin/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   publishDocument: (id: string, body: { legalReviewConfirmed: true; rationale: string }) =>
     apiClient<{ document: PrivacyDocument }>('/privacy/admin/documents/' + encodeURIComponent(id) + '/publish', { method: 'POST', body: JSON.stringify(body) }),
   reviewRequest: (id: string, body: { status: 'APPROVED' | 'REJECTED'; rationale: string }) =>
