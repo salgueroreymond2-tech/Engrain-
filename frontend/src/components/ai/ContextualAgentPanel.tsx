@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Sparkles, CalendarClock, AlertCircle } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
+import { agentReasonLabel } from './agent-outcome';
 
 export type ContextualModule = 'garage' | 'maintenance' | 'history' | 'diagnostics' | 'evidence' | 'research' | 'purchase' | 'passport' | 'knowledge' | 'workshop';
 type Result = { answer: string; provider: 'DEEPSEEK' | 'LOCAL_EVIDENCE'; model: string | null; evidenceSufficient: boolean; humanReviewStatus: string; limitations: string[]; sources: Array<{ key: string; title: string }>; totalTokens: number | null; fallbackReason: string | null; isSimulated: boolean; reused?: boolean; generatedAt?: string };
@@ -104,7 +105,7 @@ export function ContextualAgentPanel({ module, vehicleId, organizationId, revisi
     catch { setError('No se pudo consultar el estado del análisis.'); }
     finally { setRefreshing(false); }
   };
-  return <section aria-label="Asistencia contextual ENGRAIN" className="space-y-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+  return <section aria-label="Asistencia contextual ENGRAIN" className="space-y-4 rounded-2xl border border-line bg-[var(--color-surface)] p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-bold text-ink"><Sparkles className="h-4 w-4 text-primary-600" />Asistencia ENGRAIN</h3><span className="text-xs text-muted">{task?.catalogId ?? (preventive ? 'AG-04' : 'Contexto autorizado')}</span></div>
     {error && <p role="alert" className="flex items-start gap-2 text-sm text-red-700"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
     {!inspection && !error && <p role="status" className="text-sm text-muted">Revisando los registros disponibles…</p>}
@@ -140,7 +141,7 @@ export function ContextualAgentPanel({ module, vehicleId, organizationId, revisi
       <div className="flex flex-wrap gap-2 text-xs text-muted"><strong>{result.provider === 'DEEPSEEK' ? result.reused ? 'Explicación DeepSeek reutilizada' : 'Explicación generativa DeepSeek' : 'Resumen local · sin respuesta generativa'}</strong>{result.isSimulated && <span>Datos de demostración</span>}<span>{(result.generatedAt || task?.createdAt) && new Date(result.generatedAt || task!.createdAt).toLocaleString('es-CR')}</span></div>
       {result.reused && <p className="text-xs text-muted">Se recuperó un análisis guardado; esta consulta no volvió a invocar al proveedor.</p>}
       <p className="whitespace-pre-wrap break-words text-sm leading-6">{result.answer}</p>
-      {result.fallbackReason && <p className="text-xs text-muted">Modo local: {result.fallbackReason}</p>}
+      {result.fallbackReason && <p className="text-xs text-muted">{agentReasonLabel(result.fallbackReason)}</p>}
       {result.sources.length > 0 && <details className="text-xs text-muted"><summary className="cursor-pointer font-semibold">Fuentes utilizadas ({result.sources.length})</summary><ul className="mt-2 space-y-1">{result.sources.map((source) => <li key={source.key}>[{source.key}] {source.title}</li>)}</ul></details>}
       {result.limitations.map((message) => <p key={message} className="text-xs leading-5 text-muted">{message}</p>)}
       {result.humanReviewStatus === 'PENDING_HUMAN_REVIEW' && <p className="text-xs font-semibold text-primary-700">Requiere revisión humana.</p>}

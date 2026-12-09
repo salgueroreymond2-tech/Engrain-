@@ -76,7 +76,7 @@ export class ContextualAgentService {
       input.vehicleId ? this.db.vehicleStudy.aggregate({ where: { vehicleId: input.vehicleId }, _max: { updatedAt: true }, _count: true }) : null,
       this.db.organizationMember.findMany({ where: { userId: actor.id, status: "ACTIVE" }, select: { organizationId: true, role: true }, orderBy: { organizationId: "asc" } })
     ]);
-    return digestContext({ events, maintenance, orders, documents, schedules, vehicle, model, evidence, scans, studies, memberships, role: actor.role,
+    return digestContext({ routingPolicy: "contextual-standard-v1", events, maintenance, orders, documents, schedules, vehicle, model, evidence, scans, studies, memberships, role: actor.role,
       day: ["garage", "maintenance", "workshop"].includes(input.module) ? nowDay(now) : undefined,
       privacyApproved: env.DEEPSEEK_EXTERNAL_DATA_MINIMIZATION_APPROVED, providerConfigured: Boolean(env.DEEPSEEK_API_KEY), modelId: env.DEEPSEEK_MODEL });
   }
