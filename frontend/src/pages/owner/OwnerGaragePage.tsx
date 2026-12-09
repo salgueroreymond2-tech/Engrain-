@@ -28,9 +28,9 @@ const STEPS = ['Marca y modelo', 'Año y versión', 'Color y fotografía', 'Dato
 
 type VehicleDraft = {
   make: string; model: string; brandId: string; modelId: string; year: string; modelYearId: string; trimId: string;
-  color: string; customColor: string; plate: string; vin: string; mileageKm: string;
+  color: string; customColor: string; plate: string; mileageKm: string;
 };
-const EMPTY_DRAFT: VehicleDraft = { make: '', model: '', brandId: '', modelId: '', year: '', modelYearId: '', trimId: '', color: '', customColor: '', plate: '', vin: '', mileageKm: '' };
+const EMPTY_DRAFT: VehicleDraft = { make: '', model: '', brandId: '', modelId: '', year: '', modelYearId: '', trimId: '', color: '', customColor: '', plate: '', mileageKm: '' };
 
 const fileError = (file: File) => {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return 'Usa una imagen JPG, PNG o WebP.';
@@ -190,7 +190,6 @@ export const OwnerGaragePage: React.FC = () => {
     }
     if (step === 4) {
       if (!draft.plate.trim()) return 'Ingresa la placa del vehículo.';
-      if (draft.vin.trim() && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(draft.vin.trim())) return 'El VIN debe tener 17 caracteres válidos.';
       if (!Number.isInteger(Number(draft.mileageKm)) || Number(draft.mileageKm) < 0 || Number(draft.mileageKm) > 5_000_000) return 'Ingresa un kilometraje válido.';
     }
     if (step === 5 && (!draft.color.trim() || (draft.color === 'Otro' && !draft.customColor.trim()))) return 'Selecciona o describe el color exterior.';
@@ -210,7 +209,7 @@ export const OwnerGaragePage: React.FC = () => {
     setFormError('');
     try {
       const created = await vehicleService.createVehicle({
-        make: draft.make.trim(), model: draft.model.trim(), year: Number(draft.year), vin: draft.vin.trim().toUpperCase() || undefined,
+        make: draft.make.trim(), model: draft.model.trim(), year: Number(draft.year),
         plate: draft.plate.trim() || undefined, mileageKm: Number(draft.mileageKm), exteriorColor: draft.color === 'Otro' ? draft.customColor.trim() : draft.color,
         dataSource: 'MANUAL', catalogModelYearId: manualEntry ? undefined : draft.modelYearId || undefined,
         catalogTrimId: manualEntry ? undefined : draft.trimId || undefined,
@@ -391,9 +390,9 @@ export const OwnerGaragePage: React.FC = () => {
             <div className="rounded-xl border border-dashed border-graphite-600 bg-carbon-900 p-4"><label htmlFor="vehicle-registration-photo" className="block cursor-pointer text-sm font-semibold text-platinum">Fotografía del vehículo <span className="font-normal text-graphite-400">(opcional, hasta 10 MB)</span></label><input id="vehicle-registration-photo" type="file" accept="image/jpeg,image/png,image/webp" className="mt-3 block w-full text-xs text-graphite-300 file:mr-3 file:rounded-lg file:border-0 file:bg-graphite-700 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-platinum" onChange={(event) => choosePhoto(event.target.files?.[0])} />{photoPreview ? <img src={photoPreview} alt="Vista previa de la foto del vehículo" className="mt-3 h-40 w-full rounded-xl object-cover" /> : catalogReferenceImage && <><img src={catalogReferenceImage.url} alt={`Referencia visual de ${draft.year} ${draft.make} ${draft.model}`} className="mt-3 h-40 w-full rounded-xl object-cover" /><p className="mt-2 text-[10px] text-graphite-400">Imagen de referencia del catálogo · licencia {catalogReferenceImage.license}{catalogReferenceImage.author ? ` · ${catalogReferenceImage.author}` : ''}{catalogReferenceImage.sourceUrl ? <> · <a className="underline" href={catalogReferenceImage.sourceUrl} target="_blank" rel="noreferrer">fuente</a></> : ''}</p></>}</div>
           </section>}
 
-          {step === 4 && <section className="space-y-4"><h3 className="font-display font-bold text-platinum">Datos del vehículo</h3><Input label="Placa" value={draft.plate} onChange={(event) => setField('plate', event.target.value.toUpperCase())} maxLength={20} required placeholder="Ej. ABC123" /><Input label="VIN (opcional)" value={draft.vin} onChange={(event) => setField('vin', event.target.value.toUpperCase())} maxLength={17} minLength={17} placeholder="17 caracteres" helperText="Si no lo conoces, puedes añadirlo después. Engrain todavía no lo obtiene automáticamente de las instituciones." /><Input label="Kilometraje registrado (km)" type="number" min="0" max="5000000" value={draft.mileageKm} onChange={(event) => setField('mileageKm', event.target.value)} required placeholder="Ej. 78000" /></section>}
+          {step === 4 && <section className="space-y-4"><h3 className="font-display font-bold text-platinum">Datos del vehículo</h3><Input label="Placa" value={draft.plate} onChange={(event) => setField('plate', event.target.value.toUpperCase())} maxLength={20} required placeholder="Ej. ABC123" /><p className="text-sm text-muted">El VIN se incorporará desde la información registral cuando el proveedor lo devuelva. No necesitás escribirlo.</p><Input label="Kilometraje registrado (km)" type="number" min="0" max="5000000" value={draft.mileageKm} onChange={(event) => setField('mileageKm', event.target.value)} required placeholder="Ej. 78000" /></section>}
 
-          {step === 5 && <section className="space-y-4"><h3 className="font-display font-bold text-platinum">Confirma la ficha</h3><div className="grid gap-2 rounded-xl bg-carbon-900 p-4 text-sm sm:grid-cols-2"><p><span className="text-graphite-400">Vehículo</span><br /><strong>{draft.year} {draft.make} {draft.model}</strong></p><p><span className="text-graphite-400">Versión</span><br /><strong>{selectedTrim?.name || 'No indicada'}</strong></p><p><span className="text-graphite-400">Color</span><br /><strong>{draft.color === 'Otro' ? draft.customColor : draft.color || 'No indicado'}</strong></p><p><span className="text-graphite-400">Placa</span><br /><strong>{draft.plate || 'No indicada'}</strong></p><p><span className="text-graphite-400">VIN</span><br /><strong className="font-mono">{draft.vin || 'Pendiente'}</strong></p><p><span className="text-graphite-400">Kilometraje</span><br /><strong>{Number(draft.mileageKm || 0).toLocaleString()} km</strong></p><p><span className="text-graphite-400">Fotografía</span><br /><strong>{photo ? photo.name : 'Sin foto'}</strong></p></div><p className="text-xs leading-relaxed text-graphite-400">Este registro inicia el expediente del vehículo. No confirma titularidad ni que se hayan realizado mantenimientos no documentados.</p></section>}
+          {step === 5 && <section className="space-y-4"><h3 className="font-display font-bold text-platinum">Confirma la ficha</h3><div className="grid gap-2 rounded-xl bg-carbon-900 p-4 text-sm sm:grid-cols-2"><p><span className="text-graphite-400">Vehículo</span><br /><strong>{draft.year} {draft.make} {draft.model}</strong></p><p><span className="text-graphite-400">Versión</span><br /><strong>{selectedTrim?.name || 'No indicada'}</strong></p><p><span className="text-graphite-400">Color</span><br /><strong>{draft.color === 'Otro' ? draft.customColor : draft.color || 'No indicado'}</strong></p><p><span className="text-graphite-400">Placa</span><br /><strong>{draft.plate || 'No indicada'}</strong></p><p><span className="text-graphite-400">VIN</span><br /><strong className="font-mono">Pendiente de la consulta registral</strong></p><p><span className="text-graphite-400">Kilometraje</span><br /><strong>{Number(draft.mileageKm || 0).toLocaleString()} km</strong></p><p><span className="text-graphite-400">Fotografía</span><br /><strong>{photo ? photo.name : 'Sin foto'}</strong></p></div><p className="text-xs leading-relaxed text-graphite-400">Este registro inicia el expediente del vehículo. No confirma titularidad ni que se hayan realizado mantenimientos no documentados.</p></section>}
         </div>
       </Modal>
     </div>

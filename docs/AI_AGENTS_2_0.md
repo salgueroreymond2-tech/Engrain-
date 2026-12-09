@@ -50,7 +50,7 @@ No hay evidencia de ocho ejecuciones reales completas para esta entrega. Las cap
 | Expediente → Ficha técnica | AG-08: resume estudios guardados, sin nuevas consultas facturables al proveedor. AG-02 se activa con «Consultar conocimiento técnico documentado». |
 | Pasaporte | AG-12: resumen interno; no crea enlaces ni cambia visibilidad. |
 | Inicio del taller y órdenes | AG-07: contexto de organización seleccionada y membresía comprobada. Un cierre también activa revisión de historial y metadatos de evidencia. |
-| Actividad IA del propietario/taller | Últimas tareas, estados, errores y tokens. Se retira el chat de estas pantallas y se agrupan las herramientas anteriores en «Revisión manual de registros». |
+| Actividad IA del propietario/taller | Últimas tareas, estados, errores y tokens. Se retiran el chat y los formularios manuales anteriores. El propietario selecciona vehículo y área para ver resultados contextuales; el taller conserva su recepción operativa. |
 | Administración, resumen y agentes | Metadatos de tareas del sistema, sin respuestas/preguntas de terceros; cada consulta se audita. |
 
 ### Activadores reales
@@ -131,8 +131,8 @@ Resultados locales del 9 de diciembre de 2026:
 
 | Verificación | Resultado |
 | --- | --- |
-| Vitest backend, última suite completa | **404 aprobadas, 0 fallidas, 17 omitidas**; 77 archivos aprobados y 3 suites de integración condicionadas. |
-| Vitest frontend, última suite completa | **88 aprobadas, 0 fallidas, 0 omitidas**, con dos workers. |
+| Vitest backend, última suite completa | **408 aprobadas, 0 fallidas, 17 omitidas**; 77 archivos aprobados y 3 suites de integración condicionadas. |
+| Vitest frontend, última suite completa | **90 aprobadas, 0 fallidas, 0 omitidas**, con dos workers. |
 | Repetición del componente contextual después de los ajustes finales | **10 aprobadas**, incluido registro explícito de kilometraje, discrepancia y resultado reutilizado. |
 | Build backend | **Aprobado**, TypeScript estricto. |
 | Typecheck frontend (`lint`) y build React/Vite | **Aprobados**. El build advierte sobre chunks grandes y comentarios de dependencias; no se modificaron dependencias para ocultar esas advertencias. |
@@ -174,3 +174,10 @@ GROUP BY metadata->>'agentId';
 ```
 
 El conteo ayuda a localizar evidencia; no sustituye revisar un caso útil, sus fuentes, permisos, resultado visible y manejo de error por cada agente. AG-02 requiere documentos realmente indexados y citados. Hasta completar esos recorridos, el requisito académico de ocho agentes demostrados continúa **sin verificar en vivo**.
+
+
+### Ajustes de asistencia y ficha vehicular
+
+El acceso «Abrir asistencia» del inicio lleva a `/owner/ai-hub?vehicleId=...`, donde se ejecuta la inspección contextual del vehículo autorizado. No redirige a Scanner. El centro ya no monta los agentes manuales ni campos de conversación. Las pantallas de registro y expediente no solicitan VIN: el backend lo completa desde una respuesta verificada de Egobytes, incluso desde el informe privado guardado, sin repetir consultas pagadas. Se retira el bloque independiente «Historial de instituciones» del expediente, conservando los datos y las limitaciones realmente devueltos por Egobytes. No se afirma que el proveedor cubra una consulta oficial COSEVI.
+
+Verificación de estos ajustes: `ai-hub.spec.ts` tiene **dos recorridos Chromium aprobados** con respuestas sintéticas: acceso desde inicio a asistencia sin chat, cambio de área y vista móvil; recuperación del VIN desde informe guardado, recarga sin nueva consulta pagada y ausencia de formulario VIN y bloque institucional duplicado. El controlador de informes y la identificación vehicular tienen **17 pruebas dirigidas aprobadas**, incluyendo aislamiento, placa cambiada, VIN inválido, conservación de un VIN existente e idempotencia. Las pruebas no acreditan una nueva consulta real a Egobytes ni una llamada real a DeepSeek.

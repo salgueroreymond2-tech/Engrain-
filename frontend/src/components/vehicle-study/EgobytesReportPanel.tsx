@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiClient, apiClientPdf } from '../../lib/api-client';
 import { Button } from '../ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 
 type Values = Record<string, unknown>;
-type Report = { reportId: string; checkedAt: string; completeness: string | null; charged: boolean | null; report: Values; plateClass?: string; vinSaveStatus?: 'SAVED' | 'ALREADY_SET' | 'NOT_AVAILABLE' | 'INVALID' | 'CONFLICT' | 'SAVE_FAILED'; savedVin?: string };
+type VinState = { vinSaveStatus?: 'PENDING_SAVE' | 'SAVED' | 'ALREADY_SET' | 'NOT_AVAILABLE' | 'INVALID' | 'CONFLICT' | 'SAVE_FAILED'; savedVin?: string };
+type Report = VinState & { reportId: string; checkedAt: string; completeness: string | null; charged: boolean | null; report: Values; plateClass?: string };
 const object = (value: unknown): Values => value && typeof value === 'object' && !Array.isArray(value) ? value as Values : {};
 const shown = (value: unknown): string => value === null || value === undefined || value === '' ? 'No disponible' : typeof value === 'boolean' ? value ? 'Sí' : 'No' : String(value);
 const label: Record<string, string> = { marca: 'Marca', estilo: 'Modelo / estilo', ano_fabricacion: 'Año de fabricación', vin: 'VIN', color: 'Color', valor_hacienda: 'Valor fiscal informado', numero_motor: 'Número de motor', modelo: 'Modelo de motor', cilindrada: 'Cilindrada', cilindros: 'Cilindros', combustible: 'Combustible', potencia: 'Potencia', nombre: 'Nombre', tipo_identificacion: 'Tipo de identificación', numero_identificacion: 'Identificación', posee: 'Registros informados', tipo: 'Tipo', descripcion: 'Descripción', tomo: 'Tomo', asiento: 'Asiento', secuencia: 'Secuencia', fecha: 'Fecha', fecha_inclusion: 'Fecha de inclusión', fecha_levantamiento: 'Fecha de levantamiento', autoridad_judicial: 'Autoridad judicial', boleta: 'Boleta', en_tramite: 'En trámite', estado: 'Estado', calculada_el: 'Fecha de registro', nota: 'Observación', anio: 'Año de estimación', total: 'Total estimado', moneda: 'Moneda', referencial: 'Referencial' };
@@ -26,13 +27,29 @@ export const EgobytesReportPanel = ({ vehicleId, plate, isDemo, onVinSaved }: { 
   const [busy, setBusy] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(!isDemo);
   const [error, setError] = useState('');
+  const currentVehicleRef = useRef(vehicleId);
+  useEffect(() => { currentVehicleRef.current = vehicleId; }, [vehicleId]);
+  const onVinSavedRef = useRef(onVinSaved);
+  useEffect(() => { onVinSavedRef.current = onVinSaved; }, [onVinSaved]);
   useEffect(() => {
     let active = true;
     setResult(null); setPlateClass(''); setError('');
     if (isDemo) { setLoadingSaved(false); return () => { active = false; }; }
     setLoadingSaved(true);
     apiClient<{ saved: Report | null }>(`/vehicles/${vehicleId}/egobytes-report`)
-      .then(({ saved }) => { if (active) { setResult(saved); if (saved?.plateClass) setPlateClass(saved.plateClass); } })
+      .then(async ({ saved }) => {
+        if (!active) return;
+        setResult(saved);
+        if (saved?.plateClass) setPlateClass(saved.plateClass);
+        if (saved?.vinSaveStatus === 'PENDING_SAVE') {
+          try {
+            const state = await apiClient<VinState>(`/vehicles/${vehicleId}/egobytes-report/sync-vin`, { method: 'POST', body: JSON.stringify({}) });
+            if (!active) return;
+            setResult({ ...saved, ...state });
+            if (state.savedVin) onVinSavedRef.current?.(state.savedVin);
+          } catch { if (active) setResult({ ...saved, vinSaveStatus: 'SAVE_FAILED' }); }
+        } else if (saved?.savedVin) onVinSavedRef.current?.(saved.savedVin);
+      })
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'No se pudo cargar la información guardada.'); })
       .finally(() => { if (active) setLoadingSaved(false); });
     return () => { active = false; };
@@ -41,11 +58,23 @@ export const EgobytesReportPanel = ({ vehicleId, plate, isDemo, onVinSaved }: { 
     setBusy(true); setError('');
     try {
       const received = await apiClient<Report>(`/vehicles/${vehicleId}/egobytes-report`, { method: 'POST', body: JSON.stringify({ plateClass }) });
+      if (currentVehicleRef.current !== vehicleId) return;
       setResult(received);
-      if (received.vinSaveStatus === 'SAVED' && received.savedVin) onVinSaved?.(received.savedVin);
+      if (received.savedVin) onVinSavedRef.current?.(received.savedVin);
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo completar la consulta.'); }
-    finally { setBusy(false); }
+    catch (cause) { if (currentVehicleRef.current === vehicleId) setError(cause instanceof Error ? cause.message : 'No se pudo completar la consulta.'); }
+    finally { if (currentVehicleRef.current === vehicleId) setBusy(false); }
+  };
+  const retryVin = async () => {
+    if (!result) return;
+    setBusy(true); setError('');
+    try {
+      const state = await apiClient<VinState>(`/vehicles/${vehicleId}/egobytes-report/sync-vin`, { method: 'POST', body: JSON.stringify({}) });
+      if (currentVehicleRef.current !== vehicleId) return;
+      setResult({ ...result, ...state });
+      if (state.savedVin) onVinSavedRef.current?.(state.savedVin);
+    } catch { if (currentVehicleRef.current === vehicleId) setError('No se pudo sincronizar el VIN guardado. La información registral se conserva.'); }
+    finally { if (currentVehicleRef.current === vehicleId) setBusy(false); }
   };
   const download = async () => {
     if (!result) return;
@@ -68,7 +97,7 @@ export const EgobytesReportPanel = ({ vehicleId, plate, isDemo, onVinSaved }: { 
       {result.vinSaveStatus === 'SAVED' && <p role="status" className="text-sm text-brand">El VIN se guardó en la información del vehículo.</p>}
       {result.vinSaveStatus === 'INVALID' && <p role="status" className="text-sm text-warning">El VIN informado no tiene un formato válido y no se guardó.</p>}
       {result.vinSaveStatus === 'CONFLICT' && <p role="status" className="text-sm text-warning">No se pudo guardar el VIN porque hay un conflicto con el registro. Revisá los datos del vehículo.</p>}
-      {result.vinSaveStatus === 'SAVE_FAILED' && <p role="status" className="text-sm text-warning">No se pudo guardar el VIN. Podés intentar agregarlo desde el expediente.</p>}
+      {result.vinSaveStatus === 'SAVE_FAILED' && <div className="space-y-2"><p role="status" className="text-sm text-warning">La información se conserva, pero no se pudo sincronizar el VIN con la ficha.</p><Button type="button" variant="secondary" onClick={() => void retryVin()} disabled={busy}>Reintentar guardar VIN</Button></div>}
       <div className="grid gap-3 md:grid-cols-2">
         <Section title="Vehículo" value={data.vehiculo} />
         <Section title="Motor" value={data.motor} />
