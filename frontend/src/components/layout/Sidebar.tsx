@@ -51,6 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { label: 'Diagnósticos OBD2', path: '/workshop/diagnostics', icon: <Activity className="w-4 h-4" /> },
     { label: 'Actividad IA', path: '/workshop/ai-hub', icon: <Sparkles className="w-4 h-4" /> },
     { label: 'Configuración Taller', path: '/workshop/settings', icon: <Settings className="w-4 h-4" /> },
+    { label: 'Mi cuenta', path: '/workshop/account', icon: <Settings className="w-4 h-4" /> },
   ];
 
   const ownerNav: NavItem[] = [
@@ -60,6 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { label: 'Diagnósticos OBD2', path: '/owner/diagnostics', icon: <Activity className="w-4 h-4" /> },
     { label: 'Pasaporte Digital', path: '/owner/passport', icon: <Shield className="w-4 h-4" /> },
     { label: 'Actividad IA', path: '/owner/ai-hub', icon: <Sparkles className="w-4 h-4" /> },
+    { label: 'Mi cuenta', path: '/owner/account', icon: <Settings className="w-4 h-4" /> },
   ];
 
   const navItems = type === 'workshop' ? workshopNav : ownerNav;

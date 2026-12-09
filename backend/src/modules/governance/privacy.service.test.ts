@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
     notification: { upsert: vi.fn() },
     vehicleOwnership: { count: vi.fn(), findMany: vi.fn() }, maintenanceRecord: { count: vi.fn(), findMany: vi.fn() }, workOrder: { count: vi.fn(), findMany: vi.fn() }, serviceEvidence: { count: vi.fn(), findMany: vi.fn() }, authSession: { count: vi.fn() }, vehiclePassport: { count: vi.fn() }, aIConversation: { count: vi.fn() },
     user: { findUnique: vi.fn() },
-    $transaction: vi.fn()
+    $transaction: vi.fn(), $queryRaw: vi.fn()
   };
   return { prisma, compare: vi.fn(), writeAudit: vi.fn() };
 });
@@ -28,6 +28,7 @@ describe("privacy governance persistence", () => {
     vi.clearAllMocks();
     mocks.prisma.$transaction.mockImplementation((operation: (client: typeof mocks.prisma) => unknown) => operation(mocks.prisma));
     mocks.compare.mockResolvedValue(true);
+    mocks.prisma.privacyRequest.findFirst.mockResolvedValue(null);
   });
 
   it("creates legal documents as drafts and hashes the exact content", async () => {
@@ -64,6 +65,26 @@ describe("privacy governance persistence", () => {
     expect(JSON.stringify(createArg)).not.toContain("secret");
     expect(createArg.data.status).toBe("UNDER_REVIEW");
     expect(createArg.data.identityVerifiedAt).toBeInstanceOf(Date);
+  });
+
+  it("returns an existing account deletion request only after password verification and without duplicate events", async () => {
+    mocks.prisma.user.findUnique.mockResolvedValue({ id: "user1", passwordHash: "bcrypt", isActive: true });
+    const pending = { id: "pending", type: "DELETION", scope: "ACCOUNT", status: "UNDER_REVIEW", identityVerifiedAt: new Date() };
+    mocks.prisma.privacyRequest.findFirst.mockResolvedValue(pending);
+    await expect(privacyGovernanceService.createRequest("user1", { type: "DELETION", scope: "ACCOUNT", description: "Solicito eliminar mi cuenta.", password: "synthetic" })).resolves.toEqual(pending);
+    expect(mocks.compare).toHaveBeenCalledWith("synthetic", "bcrypt");
+    expect(mocks.prisma.$queryRaw).toHaveBeenCalledOnce();
+    expect(mocks.prisma.privacyRequest.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ subjectUserId: "user1", scope: "ACCOUNT" }) }));
+    expect(mocks.prisma.privacyRequest.create).not.toHaveBeenCalled();
+    expect(mocks.prisma.n8nWorkflowEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a wrong password before looking up or creating a deletion request", async () => {
+    mocks.prisma.user.findUnique.mockResolvedValue({ id: "user1", passwordHash: "bcrypt", isActive: true });
+    mocks.compare.mockResolvedValue(false);
+    await expect(privacyGovernanceService.createRequest("user1", { type: "DELETION", scope: "ACCOUNT", description: "Solicito eliminar mi cuenta.", password: "incorrect" })).rejects.toMatchObject({ code: "REAUTHENTICATION_FAILED" });
+    expect(mocks.prisma.privacyRequest.findFirst).not.toHaveBeenCalled();
+    expect(mocks.prisma.privacyRequest.create).not.toHaveBeenCalled();
   });
 
   it("rejects direct completion and only permits a reasoned review from UNDER_REVIEW", async () => {
