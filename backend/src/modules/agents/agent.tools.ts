@@ -14,6 +14,7 @@ import { agentById, type AgentId } from "./agent.catalog";
 import { ServiceVerificationProjections } from "../service-verification/service-verification.service";
 import { vehicleTriageService } from "../vehicle-triage/vehicle-triage.service";
 import { vehicleHistoryCoverageService } from "../history-coverage/history-coverage.service";
+import { preventiveOverview } from "./contextual.preventive";
 
 export type AgentActor = { id: string; role: UserRole };
 export type AgentToolContext = { actor: AgentActor; vehicleId?: string; organizationId?: string; question: string };
@@ -317,6 +318,14 @@ const toolMap: Record<string, AgentTool> = {
   getVehicleInformation: tool("getVehicleInformation", "Returns the basic Engrain vehicle card after rechecking the caller's access.", vehicleInformation),
   getVehicleHistory: tool("getVehicleHistory", "Returns authorized chronological vehicle events and their provenance.", vehicleHistory),
   getVehicleHistoryCoverage: tool("getVehicleHistoryCoverage", "Returns deterministic history coverage, custom or verified interval gaps, unknown history, and record references. Missing documentation is not proof that maintenance did not occur.", vehicleHistoryCoverage),
+  getPreventiveMaintenance: tool("getPreventiveMaintenance", "Reads configured preventive due points and sources; never invents intervals or changes maintenance records.", async (_args, context) => {
+    const vehicleId = await vehicleIdFor(context);
+    const overview = await preventiveOverview(prisma, vehicleId);
+    return { result: overview, sources: overview.items.map((item) => ({ sourceEntityType: "MaintenanceSchedule", sourceEntityId: item.scheduleId,
+      title: item.title, sourceType: item.sourceType, score: 1,
+      excerpt: `${item.reason}; intervalo ${item.intervalKm ?? "desconocido"} km / ${item.intervalDays ?? "desconocido"} días; próximo ${item.nextDueMileageKm ?? "desconocido"} km; fuente ${item.sourceName}.`,
+      metadata: { isSimulated: overview.isSimulated, sourceType: item.sourceType } })) };
+  }),
   getMaintenanceRecords: tool("getMaintenanceRecords", "Returns authorized maintenance and repair entries, keeping their source and simulation flags.", maintenanceRecords),
   getDiagnosticScans: tool("getDiagnosticScans", "Returns authorized OBD2 readings and DTCs; simulation and physical verification are explicit.", diagnosticScans),
   getDiagnosticCodes: tool("getDiagnosticCodes", "Looks up DTC entries stored in Engrain's authorized database knowledge catalog; it does not diagnose a vehicle by itself.", diagnosticCodes,

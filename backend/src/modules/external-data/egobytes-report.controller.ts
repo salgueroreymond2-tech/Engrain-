@@ -15,6 +15,7 @@ import { readSavedReport, saveReport, type SavedEgobytesReport } from "./egobyte
 
 export const egobytesQuerySchema = z.object({ plateClass: z.enum(["particular", "CL", "MOT"]) }).strict();
 export const egobytesPdfSchema = z.object({ reportId: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const egobytesSyncVinSchema = z.object({}).strict();
 const classPlate = (value: string, plateClass: string) => {
   let normalized = value.toUpperCase().replace(/[\s-]/g, "");
   if (plateClass === "CL") normalized = normalized.replace(/^CL/, "");
@@ -31,13 +32,58 @@ const managed = async (id: string, actor: { id: string; role: import("../../gene
 
 const publicReport = (report: SavedEgobytesReport) => ({ reportId: report.reportId, checkedAt: report.checkedAt, source: "Egobytes", report: report.data.datos, completeness: report.data.completitud ?? null, charged: report.data.cobrada ?? null, plateClass: report.plateClass });
 
+type ReportVehicle = { id: string; plate: string | null; vin: string | null };
+type VinState = { vinSaveStatus: "PENDING_SAVE" | "SAVED" | "ALREADY_SET" | "NOT_AVAILABLE" | "INVALID" | "CONFLICT" | "SAVE_FAILED"; savedVin?: string };
+function reportVinState(vehicle: ReportVehicle, returnedVin: string | null | undefined): VinState {
+  if (!returnedVin) return { vinSaveStatus: vehicle.vin ? "ALREADY_SET" : "NOT_AVAILABLE" };
+  const parsed = updateVehicleSchema.safeParse({ vin: returnedVin });
+  if (!parsed.success || !parsed.data.vin) return { vinSaveStatus: "INVALID" };
+  if (vehicle.vin) return vehicle.vin.toUpperCase() === parsed.data.vin
+    ? { vinSaveStatus: "ALREADY_SET", savedVin: vehicle.vin }
+    : { vinSaveStatus: "CONFLICT" };
+  return { vinSaveStatus: "PENDING_SAVE" };
+}
+
+async function persistReportVin(vehicle: ReportVehicle, actor: Parameters<typeof vehicleService.update>[1], returnedVin: string | null | undefined, requestId?: string): Promise<VinState> {
+  const state = reportVinState(vehicle, returnedVin);
+  if (state.vinSaveStatus !== "PENDING_SAVE") return state;
+  // Source validation above and the conditional update prevent replacing an existing VIN.
+  const vin = returnedVin!.trim().toUpperCase();
+  try {
+    await vehicleService.update(vehicle.id, actor, { vin }, requestId, { expectedPlate: vehicle.plate!, vinSource: "EGOBYTES_REGISTRY" });
+    return { vinSaveStatus: "SAVED", savedVin: vin };
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    if (code === "VIN_ALREADY_REGISTERED") {
+      const current = await managed(vehicle.id, actor);
+      if (current.plate === vehicle.plate && current.vin === vin) return { vinSaveStatus: "ALREADY_SET", savedVin: vin };
+    }
+    return { vinSaveStatus: code === "P2002" || code === "VIN_ALREADY_REGISTERED" || code === "VEHICLE_PLATE_CHANGED" ? "CONFLICT" : "SAVE_FAILED" };
+  }
+}
+
 export const getEgobytesReport: RequestHandler = asyncHandler(async (request, response) => {
   const { id } = request.params as { id: string };
   const vehicle = await managed(id, response.locals.auth!);
   const saved = await readSavedReport(id);
   const matches = saved && vehicle.plate && classPlate(vehicle.plate, saved.plateClass) === saved.plate;
   response.setHeader("Cache-Control", "no-store");
-  response.status(200).json({ success: true, data: { saved: matches ? publicReport(saved) : null } });
+  response.status(200).json({ success: true, data: { saved: matches ? { ...publicReport(saved), ...reportVinState(vehicle, saved.data.datos.vehiculo?.vin) } : null } });
+});
+
+// Synchronize an authenticated saved report; never perform a new paid provider query.
+export const syncSavedEgobytesVin: RequestHandler = asyncHandler(async (request, response) => {
+  const { id } = request.params as { id: string };
+  const actor = response.locals.auth!;
+  const vehicle = await managed(id, actor);
+  const saved = await readSavedReport(id);
+  const providerPlate = saved?.data.datos.vehiculo?.placa;
+  if (!saved || !vehicle.plate || !providerPlate || classPlate(vehicle.plate, saved.plateClass) !== saved.plate || classPlate(providerPlate, saved.plateClass) !== saved.plate) {
+    throw new AppError(409, "REPORT_IDENTITY_MISMATCH", "No hay un informe guardado que corresponda a la placa actual.");
+  }
+  const state = await persistReportVin(vehicle, actor, saved.data.datos.vehiculo?.vin, response.locals.requestId);
+  response.setHeader("Cache-Control", "no-store");
+  response.status(200).json({ success: true, data: state });
 });
 
 export const createEgobytesReport: RequestHandler = asyncHandler(async (request, response) => {
@@ -62,22 +108,7 @@ export const createEgobytesReport: RequestHandler = asyncHandler(async (request,
   if (!returnedPlate || classPlate(returnedPlate, plateClass) !== plate) throw new AppError(502, "PROVIDER_PLATE_MISMATCH", "No se pudo verificar que la respuesta corresponda a esta placa.");
   const returnedVin = data.datos.vehiculo?.vin;
   if (vehicle.vin && returnedVin && vehicle.vin.toUpperCase() !== returnedVin.toUpperCase()) throw new AppError(409, "VEHICLE_IDENTITY_MISMATCH", "El VIN registrado difiere del informado por la fuente. Revisá los datos antes de continuar.");
-  let vinSaveStatus: "SAVED" | "ALREADY_SET" | "NOT_AVAILABLE" | "INVALID" | "CONFLICT" | "SAVE_FAILED" = vehicle.vin ? "ALREADY_SET" : "NOT_AVAILABLE";
-  let savedVin: string | undefined;
-  if (!vehicle.vin && returnedVin) {
-    const parsedVin = updateVehicleSchema.safeParse({ vin: returnedVin });
-    if (!parsedVin.success || !parsedVin.data.vin) vinSaveStatus = "INVALID";
-    else {
-      try {
-        await vehicleService.update(id, actor, { vin: parsedVin.data.vin }, response.locals.requestId, { expectedPlate: vehicle.plate, vinSource: "EGOBYTES_REGISTRY" });
-        savedVin = parsedVin.data.vin;
-        vinSaveStatus = "SAVED";
-      } catch (error) {
-        const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-        vinSaveStatus = code === "P2002" || code === "VIN_ALREADY_REGISTERED" || code === "VEHICLE_PLATE_CHANGED" ? "CONFLICT" : "SAVE_FAILED";
-      }
-    }
-  }
+  const vinState = await persistReportVin(vehicle, actor, returnedVin, response.locals.requestId);
   const checkedAt = new Date().toISOString();
   const current = await managed(id, actor);
   if (!current.plate || current.plate !== vehicle.plate) throw new AppError(409, "VEHICLE_PLATE_CHANGED", "La placa cambió durante la consulta; no se guardó el informe.");
@@ -86,7 +117,7 @@ export const createEgobytesReport: RequestHandler = asyncHandler(async (request,
   const saved: SavedEgobytesReport = { reportId, checkedAt, plate, plateClass, data };
   await saveReport(id, saved);
   response.setHeader("Cache-Control", "no-store");
-  response.status(200).json({ success: true, data: { ...publicReport(saved), vinSaveStatus, ...(savedVin ? { savedVin } : {}) } });
+  response.status(200).json({ success: true, data: { ...publicReport(saved), ...vinState } });
 });
 
 export const downloadEgobytesReport: RequestHandler = asyncHandler(async (request, response) => {

@@ -9,7 +9,7 @@ const links = {
     { label: 'Scanner', detail: 'Lecturas y códigos', to: '/owner/diagnostics', icon: Activity },
     { label: 'Mantenimientos', detail: 'Servicios registrados', to: '/owner/maintenance', icon: Wrench },
     { label: 'Pasaporte', detail: 'Información compartida', to: '/owner/passport', icon: ShieldCheck },
-    { label: 'Asistente', detail: 'Consultas y contexto', to: '/owner/ai-hub', icon: Sparkles },
+    { label: 'Asistencia', detail: 'Análisis de tu vehículo', to: '/owner/ai-hub', icon: Sparkles },
   ],
   workshop: [
     { label: 'Órdenes', detail: 'Trabajo registrado', to: '/workshop/work-orders', icon: ClipboardList },

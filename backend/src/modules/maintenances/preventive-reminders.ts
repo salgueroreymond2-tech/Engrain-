@@ -1,4 +1,5 @@
 import { servicePrisma } from "../../lib/prisma";
+import { env } from "../../config/env";
 
 export type PreventiveReminderStatus = "UPCOMING" | "OVERDUE" | "POSTPONED" | "NOT_DUE" | "UNKNOWN";
 
@@ -8,6 +9,8 @@ export type PreventiveReminderInput = {
   currentMileageKm?: number | null;
   postponedUntil?: Date | null;
   now?: Date;
+  warningKm?: number;
+  warningDays?: number;
 };
 
 /** Deterministic thresholds only. Missing mileage is kept unknown, never estimated. */
@@ -23,9 +26,9 @@ export const evaluatePreventiveReminder = (input: PreventiveReminderInput) => {
   if (dueByDate || dueByMileage) {
     return { status: "OVERDUE" as const, reason: dueByDate && dueByMileage ? "Venció por fecha y kilometraje" : dueByDate ? "Venció por fecha" : "Alcanzó el kilometraje configurado", dueByDate, dueByMileage };
   }
-  const upcomingByDate = input.dueAt ? input.dueAt.getTime() - now.getTime() <= 30 * 86_400_000 : false;
+  const upcomingByDate = input.dueAt ? input.dueAt.getTime() - now.getTime() <= (input.warningDays ?? env.PREVENTIVE_WARNING_DAYS) * 86_400_000 : false;
   const upcomingByMileage = input.dueMileageKm != null && input.currentMileageKm != null
-    ? input.dueMileageKm - input.currentMileageKm <= 500
+    ? input.dueMileageKm - input.currentMileageKm <= (input.warningKm ?? env.PREVENTIVE_WARNING_KM)
     : false;
   if (upcomingByDate || upcomingByMileage) {
     return { status: "UPCOMING" as const, reason: upcomingByDate && upcomingByMileage ? "Próximo por fecha y kilometraje" : upcomingByDate ? "Próximo por fecha" : "Próximo por kilometraje", dueByDate, dueByMileage };

@@ -1,3 +1,4 @@
+import { WorkshopContextualPanel } from '../../components/ai/ContextualAgentPanel';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -318,6 +319,7 @@ export const WorkshopWorkOrdersPage: React.FC = () => {
       />
 
       <WorkOrderList orders={orders} vehicles={vehicles} isLoading={isLoading} onSelectOrder={handleOpenDetail} />
+      {!isLoading && <WorkshopContextualPanel revisionKey={orders.map((order) => `${order.id}:${order.status}`).join(',')} />}
 
       <CreateWorkOrderDialog
         isOpen={isCreateModalOpen}

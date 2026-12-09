@@ -38,6 +38,14 @@ export const minimizeProviderToolData = (toolName: string, value: unknown): Json
         isSimulated: data.isSimulated,
         records: asArray(data.records).slice(0, 30).map((item) => pick(item, ["status", "recordSource", "identityStatus", "evidenceStatus", "integrityStatus", "performedAt", "mileageKm", "isSimulated"]))
       };
+    case "getPreventiveMaintenance":
+      return {
+        ...pick(data, ["currentMileageKm", "mileageRecordedAt", "isSimulated", "warningKm", "warningDays"]),
+        items: asArray(data.items).slice(0, 30).map((item) => ({
+          ...pick(item, ["serviceType", "status", "sourceType", "intervalKm", "intervalDays", "nextDueMileageKm", "nextDueAt", "remainingKm"]),
+          lastService: pick(asRecord(item).lastService, ["performedAt", "mileageKm", "recordSource"])
+        }))
+      };
     case "getVehicleMileage":
       return {
         currentMileageKm: data.currentMileageKm,
@@ -99,6 +107,7 @@ export const minimizeProviderToolData = (toolName: string, value: unknown): Json
 };
 
 export const EXTERNAL_AGENT_TOOLS = new Set([
+  "getPreventiveMaintenance",
   "getVehicleInformation",
   "getDiagnosticScans",
   "getDiagnosticCodes",

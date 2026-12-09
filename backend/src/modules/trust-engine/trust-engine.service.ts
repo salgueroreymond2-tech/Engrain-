@@ -1,3 +1,4 @@
+import { enqueueDomainAgents } from "../agents/contextual.queue";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, UserRole, VehicleTrustSignalType } from "../../generated/prisma/client";
 
@@ -199,6 +200,7 @@ export const EvidenceVerificationService = {
         await transaction.evidenceVerification.create({ data: { evidenceId: evidence.id, vehicleId, type: "SERVER_HASH", result: "MATCH", observedSha256: sha256, note: "SHA-256 computed by server from the uploaded bytes. This does not attest file authenticity." } });
         await VehicleHistoryAuditService.append(transaction, { vehicleId, actorUserId: actor.id, action: "EVIDENCE_UPLOADED", entityType: "ServiceEvidence", entityId: evidence.id, snapshotHash: recordSnapshotHash({ evidenceId: evidence.id, sha256, sizeBytes: input.bytes.length, mimeType: input.mimeType }) });
         await writeAudit({ actorUserId: actor.id, organizationId: input.workOrderId ? (await transaction.workOrder.findUnique({ where: { id: input.workOrderId }, select: { organizationId: true } }))?.organizationId : undefined, vehicleId, action: "CREATE", entityType: "ServiceEvidence", entityId: evidence.id, requestId, metadata: { sha256, sizeBytes: input.bytes.length, workOrderId: input.workOrderId, workOrderItemId: input.workOrderItemId, category: input.category ?? "OTHER" } }, transaction);
+        await enqueueDomainAgents(transaction, { type: "DOCUMENT_UPLOADED", actor, vehicleId, eventId: evidence.id });
         return evidence;
       });
       if (previousCount > 0) await FraudSignalService.record({ vehicleId, type: "REUSED_EVIDENCE", entityType: "ServiceEvidence", entityId: created.id, suffix: evidenceFingerprint(sha256), details: { sha256, note: "Identical bytes are already present. This signal requires review and does not allege fraud." } });

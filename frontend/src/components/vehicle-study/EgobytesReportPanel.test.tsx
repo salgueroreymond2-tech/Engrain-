@@ -1,12 +1,36 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EgobytesReportPanel } from './EgobytesReportPanel';
 
 const { query, pdf } = vi.hoisted(() => ({ query: vi.fn(), pdf: vi.fn() }));
 vi.mock('../../lib/api-client', () => ({ apiClient: query, apiClientPdf: pdf }));
 
 describe('Consulta registral vehicular', () => {
+  beforeEach(() => { vi.resetAllMocks(); });
+
+  it('synchronizes a pending VIN from the saved report without repeating a paid query', async () => {
+    const onVinSaved = vi.fn();
+    query.mockResolvedValueOnce({ saved: { reportId: 'a'.repeat(64), checkedAt: '2026-12-01T00:00:00Z', plateClass: 'particular', report: { vehiculo: { vin: '1HGCM82633A004352' } }, vinSaveStatus: 'PENDING_SAVE' } })
+      .mockResolvedValueOnce({ vinSaveStatus: 'SAVED', savedVin: '1HGCM82633A004352' });
+    render(<EgobytesReportPanel vehicleId="vehicle-saved" plate="ABC123" isDemo={false} onVinSaved={onVinSaved} />);
+    expect(await screen.findByText('El VIN se guardó en la información del vehículo.')).toBeInTheDocument();
+    expect(onVinSaved).toHaveBeenCalledWith('1HGCM82633A004352');
+    expect(query.mock.calls.map(([path]) => path)).toEqual(['/vehicles/vehicle-saved/egobytes-report', '/vehicles/vehicle-saved/egobytes-report/sync-vin']);
+    expect(query).toHaveBeenLastCalledWith('/vehicles/vehicle-saved/egobytes-report/sync-vin', { method: 'POST', body: '{}' });
+  });
+
+  it('preserves a saved report if VIN synchronization fails and retries only the saved VIN', async () => {
+    const onVinSaved = vi.fn();
+    query.mockResolvedValueOnce({ saved: { reportId: 'a'.repeat(64), checkedAt: '2026-12-01T00:00:00Z', plateClass: 'particular', report: { vehiculo: { marca: 'MARCA GUARDADA', vin: '1HGCM82633A004352' } }, vinSaveStatus: 'PENDING_SAVE' } })
+      .mockRejectedValueOnce(new Error('No disponible'))
+      .mockResolvedValueOnce({ vinSaveStatus: 'ALREADY_SET', savedVin: '1HGCM82633A004352' });
+    render(<EgobytesReportPanel vehicleId="vehicle-retry" plate="ABC123" isDemo={false} onVinSaved={onVinSaved} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar guardar VIN' }));
+    await waitFor(() => expect(onVinSaved).toHaveBeenCalledWith('1HGCM82633A004352'));
+    expect(screen.getByText('MARCA GUARDADA')).toBeInTheDocument();
+    expect(query.mock.calls.filter(([, options]) => options?.method === 'POST').every(([path]) => path.endsWith('/sync-vin'))).toBe(true);
+  });
   it('requires an explicit plate class and shows unknown and estimated information faithfully', async () => {
     query.mockResolvedValueOnce({ saved: null }).mockResolvedValueOnce({ reportId: 'a'.repeat(64), checkedAt: '2026-12-01T00:00:00Z', completeness: 'parcial', charged: false, report: { vehiculo: { marca: 'TEST', valor_hacienda: '5000000' }, propietarios: [{ nombre: 'Persona ficticia' }], gravamenes: { posee: null }, infracciones: { posee: true, items: [{ tipo: 'REGISTRAL' }] }, vencimiento_dekra: { estado: 'SIN_CONFIRMAR' }, estimaciones: { marchamo: { total: 12345, referencial: true } } } });
     const user = userEvent.setup();

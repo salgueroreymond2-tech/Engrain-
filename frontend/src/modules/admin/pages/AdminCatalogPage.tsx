@@ -4,6 +4,7 @@ import { apiClient } from '../../../lib/api-client';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { AdminError, AdminLoading, AdminPageHeader } from '../components/AdminStates';
+import { AgentActivity } from '../../../components/ai/AgentActivity';
 
 type CatalogMode = 'agents' | 'workflows' | 'integrations';
 type AgentResult = { agents: Array<{ id: string; name: string; description: string; capabilities: string[] }>; plannedAgents: Array<{ id: string; name: string; category: string; status: string; executable: boolean }> };
@@ -26,6 +27,7 @@ export const AdminCatalogPage: React.FC<{ mode: CatalogMode }> = ({ mode }) => {
   }, [mode]);
   return <>
     <AdminPageHeader title={config[mode].title} description={config[mode].description} />
+    {mode === 'agents' && <div className="mb-5"><AgentActivity /></div>}
     {error ? <AdminError message={error} /> : !data ? <AdminLoading /> : mode === 'agents' ? <Agents data={data as AgentResult} /> : mode === 'workflows' ? <Workflows data={data as Workflow[]} /> : <Integrations data={data as Provider[]} />}
   </>;
 };

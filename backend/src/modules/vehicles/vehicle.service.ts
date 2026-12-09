@@ -1,3 +1,4 @@
+import { enqueueDomainAgents } from "../agents/contextual.queue";
 import type { UserRole, VehicleAccessPermission, VehicleDataSource } from "../../generated/prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -217,6 +218,7 @@ export const vehicleService = {
         },
         transaction
       );
+      await enqueueDomainAgents(transaction, { type: "VEHICLE_CREATED", actor, vehicleId: vehicle.id, eventId: vehicle.id });
       return vehicle;
     });
   },

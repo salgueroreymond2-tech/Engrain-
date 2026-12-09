@@ -850,3 +850,28 @@ El esquema de outbox se incorpora en la migración `20261207120000_n8n_workflow_
 AG-02 recupera referencias RAG autorizadas localmente y bloquea señales de prompt injection. AG-06 resume conteos de metadatos de evidencia, sin abrir binarios ni certificar autenticidad. AG-07 resume órdenes del taller autorizado y señala antigüedad para revisión, sin cambiar estados ni asignaciones. AG-09 organiza registros autorizados y fuentes pendientes como lista de comprobación informativa; no aconseja comprar ni certifica estado legal/mecánico. AG-10 agrega evaluaciones de triage sin alterar su revisión humana. AG-12 consulta de sólo lectura la ficha, eventos, mantenimientos, diagnósticos y cobertura para preparar un resumen interno; no crea ni publica un pasaporte. Los resultados incluyen `provider`, `isSimulated`, fuentes, advertencias y auditoría.
 
 Estos endpoints usan recuperación local y reglas deterministas; no significan que se haya ejecutado DeepSeek, Jev u otro proveedor externo. La respuesta generativa externa continúa deshabilitada hasta completar minimización y aprobación operativa del proveedor en Trust Center.
+
+### AI Agents 2.0 — análisis contextuales persistentes
+
+Todas las rutas siguientes se montan bajo `/api/v1`, requieren JWT y consultan roles/permisos vigentes en Express. No se aceptan preguntas, roles, prompts, agentes arbitrarios ni destinatarios en estos cuerpos.
+
+| Método / ruta | Entrada | Respuesta y autorización |
+| --- | --- | --- |
+| `POST /ai/contextual/inspect` | `{ module, vehicleId }` o `{ module: "workshop", organizationId }`, estrictamente uno de los dos contextos. IDs CUID. Módulos: `garage`, `maintenance`, `history`, `diagnostics`, `evidence`, `research`, `purchase`, `passport`, `knowledge`, `workshop`. | `{ enabled, task, preventive? }`. Autoriza recurso, calcula referencias preventivas, reutiliza un resultado de la misma revisión o crea una tarea con clave determinista. Límite de frecuencia de agentes. No llama al proveedor dentro de la petición. |
+| `GET /ai/contextual/tasks/:id` | `ctx_` seguido de 64 caracteres hexadecimales. | Tarea del solicitante y recurso aún autorizado. Devuelve 404 al consultar una tarea ajena; la revocación de acceso también bloquea resultados almacenados. |
+| `GET /ai/contextual/activity` | Sin parámetros. | Últimas 60 tareas autorizadas del solicitante. SUPER_ADMIN consulta metadatos de tareas del sistema y la consulta se audita. No devuelve prompts, respuestas, documentos ni datos de otros usuarios. |
+
+Una tarea incluye `id`, `catalogId`, `agentId`, `module`, `trigger`, `status`, `attempts`, `createdAt`, `errorCode`, `nextAttemptAt` y `result`. Estados: `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`. El resultado validado contiene `answer`, `provider`, `model`, `evidenceSufficient`, `humanReviewStatus`, `limitations`, `sources`, `totalTokens`, `fallbackReason`, `isSimulated`, `reused` y `generatedAt`. `model=null` identifica un cálculo sin modelo. `COMPLETED` con `LOCAL_EVIDENCE` no acredita una llamada generativa; `reused=true` identifica una respuesta guardada, sin una nueva invocación.
+
+`preventive` identifica la última lectura real conocida y su fecha, intervalos con fuente o personalizados, último servicio registrado, vencimiento y kilómetros restantes. Un dato ausente permanece desconocido. Las notificaciones internas se deduplican por plan/vencimiento y requieren el consentimiento del propietario actual. Los servicios simulados no generan alertas reales. El proveedor no cambia mantenimientos, kilometraje ni órdenes.
+
+Las tareas se guardan en `AIQueryLog` con `metadata.kind=CONTEXTUAL_AGENT_TASK` y sin modelo asignado; no representan por sí solas una ejecución generativa. Usan leases con token, reserva de presupuesto por usuario y un máximo de tres intentos. Las respuestas del orquestador mantienen sus mensajes, citas y bitácoras existentes. No hay migración ni segunda base para esta cola. `AI_CONTEXTUAL_ENABLED=false` detiene el procesamiento automático. Ver `docs/AI_AGENTS_2_0.md` para límites y evidencia pendiente.
+
+
+## VIN desde el informe Egobytes guardado
+
+- `GET /api/v1/vehicles/:id/egobytes-report` sigue siendo de solo lectura y no llama al proveedor. En `data.saved` informa `vinSaveStatus`: `PENDING_SAVE` si hay un VIN válido disponible para completar la ficha, `ALREADY_SET` si ya coincide, `INVALID`, `NOT_AVAILABLE` o `CONFLICT`. Solo devuelve `savedVin` cuando corresponde al VIN ya registrado.
+- `POST /api/v1/vehicles/:id/egobytes-report/sync-vin` recibe exclusivamente `{}`, con JWT, validación CUID, autorización para gestionar el vehículo y rate limiting. Lee el informe privado cifrado existente, verifica la placa actual contra ambas placas del informe, valida el VIN y lo guarda mediante actualización condicional y auditoría de procedencia. No consulta Egobytes ni requiere nueva cuota del proveedor.
+- Respuesta: sobre habitual `{ success: true, data: { vinSaveStatus, savedVin? } }`. Puede indicar `SAVED`, `ALREADY_SET`, `NOT_AVAILABLE`, `INVALID`, `CONFLICT` o `SAVE_FAILED`. Nunca reemplaza un VIN existente diferente ni acepta un VIN enviado por el navegador.
+- Errores: 401 sin autenticación; 404 sin autorización/recurso; 409 `REPORT_IDENTITY_MISMATCH` si el informe no corresponde a la placa actual; 422 para campos extra; errores de almacenamiento se conservan como errores reales. Reintentar no realiza consultas pagadas. La autorización se vuelve a comprobar al guardar.
+- El frontend restaura el informe y, solo ante `PENDING_SAVE`, solicita esta sincronización. Actualiza el VIN visible tras confirmación del servidor, conserva el informe ante un fallo y permite reintentar la sincronización sin escribir manualmente el VIN.

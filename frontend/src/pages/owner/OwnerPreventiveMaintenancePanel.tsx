@@ -10,6 +10,7 @@ import { vehicleService } from '../../services/vehicleService';
 import { notificationService, EngrainNotification } from '../../services/notificationService';
 import { Maintenance } from '../../types/maintenance';
 import { Vehicle } from '../../types/vehicle';
+import { ContextualAgentPanel } from '../../components/ai/ContextualAgentPanel';
 
 const statusLabel: Record<string, string> = {
   UPCOMING: 'Próximo', OVERDUE: 'Vencido', POSTPONED: 'Pospuesto', NOT_DUE: 'Al día', UNKNOWN: 'Pendiente de datos', CANCELLED: 'Cancelado',
@@ -24,6 +25,7 @@ export const OwnerPreventiveMaintenancePanel: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [notifications, setNotifications] = useState<EngrainNotification[]>([]);
+  const [contextVehicleId, setContextVehicleId] = useState('');
 
   const reload = async () => {
     const [scheduleData, vehicleData] = await Promise.all([maintenanceService.getMaintenances(), vehicleService.getVehicles()]);
@@ -104,6 +106,8 @@ export const OwnerPreventiveMaintenancePanel: React.FC = () => {
         <Button onClick={() => setShowForm((visible) => !visible)} className="shrink-0"><Plus className="mr-2 h-4 w-4" />Nuevo recordatorio</Button>
       </div>
 
+      {vehicles.length > 1 && <label className="block text-sm font-semibold">Vehículo para el análisis<select className="ml-3 rounded-lg border border-line bg-surface p-2" value={contextVehicleId || vehicles[0]?.id} onChange={(event) => setContextVehicleId(event.target.value)}>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.make} {vehicle.model} · {vehicle.plate || vehicle.year}</option>)}</select></label>}
+      {vehicles[0] && <ContextualAgentPanel module="maintenance" vehicleId={contextVehicleId || vehicles[0].id} revisionKey={maintenances.map((item) => `${item.id}:${item.updatedAt}`).join(',')} onMileageRecorded={reload} />}
       {error && <div role="alert" className="rounded-xl border border-red-500/40 bg-red-950/20 p-3 text-sm text-red-200">{error}</div>}
       {notice && <div role="status" className="rounded-xl border border-brand/30 bg-brand/10 p-3 text-sm text-brand-100">{notice}</div>}
 

@@ -5,17 +5,10 @@ import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { vehicleService } from '../../services/vehicleService';
 import type { Vehicle } from '../../types/vehicle';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { AgentActivity } from '../../components/ai/AgentActivity';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { HistoryConsistencyAgent } from '../../components/ai/HistoryConsistencyAgent';
-import { DiagnosticAgent } from '../../components/ai/DiagnosticAgent';
-import { TriageAgent } from '../../components/ai/TriageAgent';
-import { MaintenancePlanningAgent } from '../../components/ai/MaintenancePlanningAgent';
-import { VehicleResearchAgent } from '../../components/ai/VehicleResearchAgent';
-import { RegisteredReadOnlyAgent } from '../../components/ai/RegisteredReadOnlyAgent';
-import { WorkshopOperationsAgent } from '../../components/ai/WorkshopOperationsAgent';
-import { GenerativeAgentChat } from '../../components/ai/GenerativeAgentChat';
 
 type Preview = {
   executionId: string;
@@ -76,7 +69,8 @@ export const WorkshopAiHubPage: React.FC = () => {
   };
 
   return <div className="space-y-6">
-    <PageHeader title="ENGRAIN AI HUB" description="Herramientas de apoyo para el trabajo del taller, con revisión humana." />
+    <PageHeader title="Actividad de inteligencia artificial" description="Supervisá los análisis automáticos del taller y revisá los resultados." />
+    <AgentActivity />
     <section className="max-w-3xl rounded-2xl border border-line bg-white p-6 shadow-automotive">
       <p className="text-xs font-bold uppercase tracking-wider text-primary-700">AG-13 · Recepción asistida</p>
       <h2 className="mt-2 text-xl font-bold text-ink">Preparar una orden para revisión</h2>
@@ -104,16 +98,6 @@ export const WorkshopAiHubPage: React.FC = () => {
         </div>}
       </>}
     </section>
-    <GenerativeAgentChat context="workshop" vehicles={vehicles} demo={demo} />
-    <HistoryConsistencyAgent vehicles={vehicles} demo={demo} />
-    <RegisteredReadOnlyAgent agentId="AG-02" vehicles={vehicles} demo={demo} />
-    <DiagnosticAgent vehicles={vehicles} demo={demo} />
-    <RegisteredReadOnlyAgent agentId="AG-06" vehicles={vehicles} demo={demo} />
-    <TriageAgent vehicles={vehicles} demo={demo} role="TALLER" />
-    <WorkshopOperationsAgent demo={demo} />
-    <RegisteredReadOnlyAgent agentId="AG-12" vehicles={vehicles} demo={demo} />
-    <MaintenancePlanningAgent vehicles={vehicles} demo={demo} />
-    <VehicleResearchAgent vehicles={vehicles} demo={demo} />
     {!demo && <section className="max-w-3xl rounded-2xl border border-line bg-white p-6 shadow-automotive">
       <h2 className="text-lg font-bold text-ink">Catálogo de capacidades</h2>
       <p className="mt-2 text-sm text-muted">Las capacidades en desarrollo se habilitarán cuando sus funciones estén conectadas y verificadas.</p>

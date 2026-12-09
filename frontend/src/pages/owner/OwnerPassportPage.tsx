@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ContextualAgentPanel } from '../../components/ai/ContextualAgentPanel';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -478,6 +479,7 @@ export const OwnerPassportPage: React.FC = () => {
           </Card>
         </div>
       </div>
+      {selectedVehicleId && <ContextualAgentPanel module="passport" vehicleId={selectedVehicleId} />}
       {selectedVehicleId && <HistoryCoveragePanel vehicleId={selectedVehicleId} allowManage={!isDemo} isDemo={isDemo} />}
     </div>
   );
