@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { Dropdown } from '../ui/Dropdown';
@@ -11,6 +12,8 @@ export interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, type }) => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const accountPath = type === 'workshop' ? '/workshop/account' : '/owner/account';
 
   return (
     <header className="app-topbar h-[72px] border-b sticky top-0 z-20 px-4 sm:px-6 flex items-center justify-between backdrop-blur-xl">
@@ -41,6 +44,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu, type }) => {
             </button>
           }
           items={[
+            { label: 'Mi cuenta', onClick: () => navigate(accountPath) },
+            { label: 'Privacidad y datos', onClick: () => navigate(`${accountPath}/privacy`) },
             { label: 'Cerrar sesión', onClick: logout, danger: true },
           ]}
         />

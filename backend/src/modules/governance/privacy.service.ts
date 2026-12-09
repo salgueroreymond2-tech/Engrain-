@@ -19,6 +19,7 @@ const requireAdmin = (actor: Actor) => {
 };
 
 const publicDocumentSelect = { id: true, type: true, version: true, title: true, content: true, contentSha256: true, effectiveAt: true, publishedAt: true } as const;
+const publicRequestSelect = { id: true, type: true, status: true, scope: true, description: true, requestedCorrection: true, identityVerifiedAt: true, createdAt: true, updatedAt: true } as const;
 
 export class PrivacyGovernanceService {
   async publishedDocuments() {
@@ -113,9 +114,17 @@ export class PrivacyGovernanceService {
       throw new AppError(401, "REAUTHENTICATION_FAILED", "Confirm your current password to verify this privacy request.");
     }
     const created = await prisma.$transaction(async (transaction) => {
+      if (input.type === "DELETION" && input.scope === "ACCOUNT") {
+        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`privacy-account-deletion:${userId}`}))::text`;
+        const pending = await transaction.privacyRequest.findFirst({
+          where: { subjectUserId: userId, type: "DELETION", scope: "ACCOUNT", identityVerifiedAt: { not: null }, status: { in: ["UNDER_REVIEW", "APPROVED", "PROCESSING"] } },
+          select: publicRequestSelect, orderBy: { createdAt: "desc" }
+        });
+        if (pending) return pending;
+      }
       const request = await transaction.privacyRequest.create({
         data: { subjectUserId: userId, type: input.type, status: "UNDER_REVIEW", scope: input.scope, description: input.description, requestedCorrection: input.requestedCorrection, identityVerifiedAt: new Date(), actions: { create: { actorUserId: userId, action: "REQUEST_RECEIVED", category: input.scope, outcome: "Reauthentication succeeded; request recorded for review." } } },
-        select: { id: true, type: true, status: true, scope: true, description: true, requestedCorrection: true, identityVerifiedAt: true, createdAt: true, updatedAt: true }
+        select: publicRequestSelect
       });
       if (request.type === "DELETION") {
         await transaction.n8nWorkflowEvent.create({

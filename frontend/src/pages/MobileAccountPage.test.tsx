@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { auth, list, markRead } = vi.hoisted(() => ({
@@ -13,7 +13,7 @@ vi.mock('../services/notificationService', () => ({ notificationService: { list,
 
 import { MobileAccountPage } from './MobileAccountPage';
 
-const renderPage = () => render(<MemoryRouter><MobileAccountPage /></MemoryRouter>);
+const renderPage = (path = '/owner/account') => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/:portal/account" element={<MobileAccountPage />} /></Routes></MemoryRouter>);
 
 describe('MobileAccountPage notifications', () => {
   beforeEach(() => {
@@ -21,6 +21,11 @@ describe('MobileAccountPage notifications', () => {
     auth.isDemo = false;
     list.mockResolvedValue([{ id: 'notice-1', type: 'SYSTEM', title: 'Mantenimiento registrado', body: 'El taller guardó el servicio.', createdAt: '2026-12-04T10:00:00.000Z', readAt: null }]);
     markRead.mockResolvedValue({ id: 'notice-1', read: true });
+  });
+
+  it.each(['owner', 'workshop'])('links directly to the account deletion request in the %s portal', (portal) => {
+    renderPage(`/${portal}/account`);
+    expect(screen.getByRole('link', { name: 'Solicitar eliminación de mi cuenta' })).toHaveAttribute('href', `/${portal}/account/privacy?request=deletion#privacy-request-form`);
   });
 
   it('loads account notifications from the API and persists the read action', async () => {

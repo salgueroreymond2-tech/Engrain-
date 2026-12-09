@@ -11,7 +11,7 @@ vi.mock('../services/privacyService', () => ({ privacyService: services }));
 import { ToastProvider } from '../context/ToastContext';
 import { PrivacyCenterPage } from './PrivacyCenterPage';
 
-const renderPage = () => render(<MemoryRouter><ToastProvider><PrivacyCenterPage /></ToastProvider></MemoryRouter>);
+const renderPage = (path = '/') => render(<MemoryRouter initialEntries={[path]}><ToastProvider><PrivacyCenterPage /></ToastProvider></MemoryRouter>);
 
 describe('PrivacyCenterPage', () => {
   beforeEach(() => {
@@ -37,8 +37,44 @@ describe('PrivacyCenterPage', () => {
     await user.type(screen.getByLabelText('Escribe SOLICITAR ELIMINACIÓN'), 'SOLICITAR ELIMINACIÓN');
     await user.type(screen.getByLabelText('Contraseña actual para verificar identidad'), 'not-a-real-password');
     await user.click(screen.getByRole('button', { name: 'Registrar solicitud' }));
-    await waitFor(() => expect(services.createRequest).toHaveBeenCalledWith(expect.objectContaining({ type: 'DELETION', confirmation: 'SOLICITAR ELIMINACIÓN', password: 'not-a-real-password' })));
+    await waitFor(() => expect(services.createRequest).toHaveBeenCalledWith(expect.objectContaining({ type: 'DELETION', scope: 'ACCOUNT', confirmation: 'SOLICITAR ELIMINACIÓN', password: 'not-a-real-password' })));
     expect(await screen.findByText(/El sistema no ejecutó una eliminación/)).toBeInTheDocument();
+  });
+
+  it('opens the account deletion form directly and requires explicit confirmation', async () => {
+    const user = userEvent.setup();
+    renderPage('/owner/account/privacy?request=deletion');
+    expect(screen.getByLabelText('Tipo de solicitud')).toHaveValue('DELETION');
+    expect(screen.queryByLabelText('Categoría')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar solicitud' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Contraseña actual para verificar identidad'), 'synthetic-password');
+    expect(screen.getByRole('button', { name: 'Registrar solicitud' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Escribe SOLICITAR ELIMINACIÓN'), 'SOLICITAR ELIMINACIÓN');
+    await user.click(screen.getByRole('button', { name: 'Registrar solicitud' }));
+    await waitFor(() => expect(services.createRequest).toHaveBeenCalledWith(expect.objectContaining({ type: 'DELETION', scope: 'ACCOUNT' })));
+    expect(screen.getByText(/Ya tenés una solicitud de eliminación en curso/)).toBeVisible();
+    expect(screen.getByLabelText('Contraseña actual para verificar identidad')).toHaveValue('');
+  });
+
+  it('shows pending requests after loading and prevents submitting another deletion request', async () => {
+    services.requests.mockResolvedValue({ requests: [{ id: 'existing-request', type: 'DELETION', scope: 'ACCOUNT', status: 'UNDER_REVIEW', createdAt: new Date().toISOString() }] });
+    renderPage('/owner/account/privacy?request=deletion');
+    expect(await screen.findByText(/Ya tenés una solicitud de eliminación en curso/)).toBeVisible();
+    expect(screen.getByText('En revisión')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Registrar solicitud' })).toBeDisabled();
+    expect(services.createRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not show success on a failed password check and clears the password', async () => {
+    const user = userEvent.setup();
+    services.createRequest.mockRejectedValueOnce({ code: 'REAUTHENTICATION_FAILED' });
+    renderPage('/owner/account/privacy?request=deletion');
+    await user.type(screen.getByLabelText('Contraseña actual para verificar identidad'), 'incorrect-password');
+    await user.type(screen.getByLabelText('Escribe SOLICITAR ELIMINACIÓN'), 'SOLICITAR ELIMINACIÓN');
+    await user.click(screen.getByRole('button', { name: 'Registrar solicitud' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña actual no es correcta');
+    expect(screen.getByLabelText('Contraseña actual para verificar identidad')).toHaveValue('');
+    expect(screen.getByText('No tienes solicitudes registradas.')).toBeVisible();
   });
 
   it('downloads approved access data and acknowledges the delivery', async () => {

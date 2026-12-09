@@ -1,4 +1,4 @@
-import { Bell, Check, LogOut, Settings, ShieldCheck, UserRound } from 'lucide-react';
+import { Bell, Check, LogOut, Settings, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -70,6 +70,11 @@ export function MobileAccountPage() {
       </>}
     </section>
     <Link to="privacy" className="flex items-center gap-3 rounded-3xl border border-line bg-white p-5 font-semibold text-ink hover:border-brand"><ShieldCheck size={19} className="text-brand"/> Privacidad y datos</Link>
+    {!isDemo && <section className="rounded-3xl border border-line bg-white p-5" aria-labelledby="account-deletion-title">
+      <h2 id="account-deletion-title" className="flex items-center gap-2 font-bold text-ink"><Trash2 size={19}/> Eliminación de mi cuenta</h2>
+      <p className="mt-2 text-sm leading-6 text-muted">Podés solicitar el cierre de tu cuenta y revisar el estado de la solicitud. Te pediremos tu contraseña actual para confirmar tu identidad. Los datos vinculados a otras personas requieren revisión administrativa.</p>
+      <Link to="privacy?request=deletion#privacy-request-form" className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-accentError px-4 py-2 text-sm font-semibold text-accentError hover:bg-red-50">Solicitar eliminación de mi cuenta</Link>
+    </section>}
     <section className="rounded-3xl border border-line bg-white p-5"><h2 className="flex items-center gap-2 font-bold"><Settings size={19}/> Configuración</h2><p className="mt-2 text-sm leading-6 text-muted">Las preferencias de accesibilidad están disponibles desde el botón de accesibilidad.</p><Button type="button" variant="outline" className="mt-4" onClick={() => void logout()} leftIcon={<LogOut size={16}/>}>Cerrar sesión</Button></section>
   </div>;
 }
