@@ -2,12 +2,24 @@
   "name": "ENGRAIN | WF-03 Seguimiento de solicitud de eliminación",
   "nodes": [
     {
-      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] } },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
       "id": "9f4b39e1-386c-4cf0-886a-0f0300000001",
       "name": "Revisar solicitudes cada hora",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [240, 300]
+      "position": [
+        240,
+        300
+      ]
     },
     {
       "parameters": {
@@ -18,7 +30,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={}",
-        "options": { "timeout": 30000 }
+        "options": {
+          "timeout": 30000
+        }
       },
       "id": "9f4b39e1-386c-4cf0-886a-0f0300000002",
       "name": "Notificar seguimiento sin borrar cuentas",
@@ -27,7 +41,10 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
-      "position": [500, 300]
+      "position": [
+        500,
+        300
+      ]
     },
     {
       "parameters": {
@@ -37,13 +54,31 @@
       "name": "Validar respuesta y ausencia de borrados",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [760, 300]
+      "position": [
+        760,
+        300
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
-          "conditions": [{ "id": "9f4b39e1-386c-4cf0-886a-0f0300000004", "leftValue": "={{ $json.outcome }}", "rightValue": "REVIEW_REQUIRED", "operator": { "type": "string", "operation": "equals" } }],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9f4b39e1-386c-4cf0-886a-0f0300000004",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "REVIEW_REQUIRED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
           "combinator": "and"
         },
         "options": {}
@@ -52,34 +87,150 @@
       "name": "¿Requiere revisión?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1000, 300]
+      "position": [
+        1000,
+        300
+      ]
     },
     {
-      "parameters": { "jsCode": "if ($json.outcome !== 'COMPLETED' || $json.destructiveActions !== 0) throw new Error('Unexpected WF-03 success branch or destructive action');\nreturn [{ json: { ...$json, executionState: 'SUCCESS', message: 'El seguimiento se procesó; el workflow no elimina cuentas.' } }];" },
+      "parameters": {
+        "jsCode": "if ($json.outcome !== 'COMPLETED' || $json.destructiveActions !== 0) throw new Error('Unexpected WF-03 success branch or destructive action');\nreturn [{ json: { ...$json, executionState: 'SUCCESS', message: 'El seguimiento se procesó; el workflow no elimina cuentas.' } }];"
+      },
       "id": "9f4b39e1-386c-4cf0-886a-0f0300000005",
       "name": "Cerrar ejecución correcta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1260, 180]
+      "position": [
+        1260,
+        180
+      ]
     },
     {
-      "parameters": { "jsCode": "if ($json.outcome !== 'REVIEW_REQUIRED' || $json.destructiveActions !== 0) throw new Error('Unexpected WF-03 review branch or destructive action');\nreturn [{ json: { ...$json, executionState: 'REQUIRES_REVIEW', message: 'Hay errores o el lote alcanzó su límite; el workflow no elimina cuentas. Revisa la bitácora sanitizada del backend.' } }];" },
+      "parameters": {
+        "jsCode": "if ($json.outcome !== 'REVIEW_REQUIRED' || $json.destructiveActions !== 0) throw new Error('Unexpected WF-03 review branch or destructive action');\nreturn [{ json: { ...$json, executionState: 'REQUIRES_REVIEW', message: 'Hay errores o el lote alcanzó su límite; el workflow no elimina cuentas. Revisa la bitácora sanitizada del backend.' } }];"
+      },
       "id": "9f4b39e1-386c-4cf0-886a-0f0100000006",
       "name": "Separar ejecución para revisión",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1260, 420]
+      "position": [
+        1260,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $input.first()?.json;\nif (!s) return [];\nif (s.outcome === 'COMPLETED' && s.notificationsCreated === 0 && s.errors === 0 && !s.truncated) return [];\nreturn [{ json: {\n  subject: \"[ENGRAIN] Seguimiento de solicitudes de privacidad\",\n  message: ['Ejecuci?n del workflow WF-03: seguimiento de solicitudes de eliminaci?n.', 'Resultado: ' + s.outcome, 'Eventos revisados: ' + s.scanned, 'Recordatorios administrativos pendientes: ' + s.remindersScanned, 'Avisos creados en ENGRAIN: ' + s.notificationsCreated, 'Omitidos: ' + s.skipped, 'Errores: ' + s.errors, 'Lote truncado: ' + (s.truncated ? 'S?; requiere revisi?n' : 'No'), 'Acciones destructivas ejecutadas: ' + s.destructiveActions, 'Este resumen agregado no contiene datos personales. La revisi?n y cualquier decisi?n permanecen en ENGRAIN; n8n no elimina cuentas.'].join(String.fromCharCode(10))\n} }];"
+      },
+      "id": "f00d0000-0000-4000-8000-000000000003",
+      "name": "Preparar resumen agregado WF-03",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "REPLACE_WITH_ADMIN_EMAIL",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}"
+      },
+      "id": "f00d0000-0000-4000-8000-000000000013",
+      "name": "Enviar resumen Gmail WF-03",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1260,
+        560
+      ]
     }
   ],
   "connections": {
-    "Revisar solicitudes cada hora": { "main": [[{ "node": "Notificar seguimiento sin borrar cuentas", "type": "main", "index": 0 }]] },
-    "Notificar seguimiento sin borrar cuentas": { "main": [[{ "node": "Validar respuesta y ausencia de borrados", "type": "main", "index": 0 }]] },
-    "Validar respuesta y ausencia de borrados": { "main": [[{ "node": "¿Requiere revisión?", "type": "main", "index": 0 }]] },
-    "¿Requiere revisión?": { "main": [[{ "node": "Separar ejecución para revisión", "type": "main", "index": 0 }], [{ "node": "Cerrar ejecución correcta", "type": "main", "index": 0 }]] }
+    "Revisar solicitudes cada hora": {
+      "main": [
+        [
+          {
+            "node": "Notificar seguimiento sin borrar cuentas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar seguimiento sin borrar cuentas": {
+      "main": [
+        [
+          {
+            "node": "Validar respuesta y ausencia de borrados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar respuesta y ausencia de borrados": {
+      "main": [
+        [
+          {
+            "node": "¿Requiere revisión?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Preparar resumen agregado WF-03",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Requiere revisión?": {
+      "main": [
+        [
+          {
+            "node": "Separar ejecución para revisión",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cerrar ejecución correcta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar resumen agregado WF-03": {
+      "main": [
+        [
+          {
+            "node": "Enviar resumen Gmail WF-03",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
-  "settings": { "executionOrder": "v1", "timezone": "America/Costa_Rica" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Costa_Rica"
+  },
   "versionId": "9f4b39e1-386c-4cf0-886a-0f0300000000",
-  "meta": { "templateCredsSetupCompleted": false },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
   "tags": []
 }
