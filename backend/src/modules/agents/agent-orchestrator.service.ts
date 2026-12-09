@@ -208,7 +208,10 @@ export class AgentOrchestratorService {
     let provider: AIProviderKind = "LOCAL_EVIDENCE";
     let fallbackReason: "NO_CREDENTIALS" | "PROVIDER_ERROR" | "PROMPT_INJECTION" | "INVALID_MODEL_OUTPUT" = "NO_CREDENTIALS";
     let providerErrorCode: string | undefined;
-    const tier = chooseModelTier(input.question, agentId);
+    // Server-owned contextual instructions must not trigger premium routing merely
+    // because they mention several domains. Explicit conversational analysis keeps
+    // the existing tier selection; both paths still require exact model approval.
+    const tier = contextualTaskId ? "STANDARD" : chooseModelTier(input.question, agentId);
     const selectedModel = this.provider.modelFor(tier);
 
     const addSources = (newSources: RetrievedSource[]) => {

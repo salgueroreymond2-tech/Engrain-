@@ -56,14 +56,14 @@ const createHarness = (profileId: string, complete: ReturnType<typeof vi.fn>) =>
   const toolName = definition.toolNames[0];
   const provider = {
     isConfigured: () => true,
-    modelFor: () => "deepseek-flash",
+    modelFor: vi.fn((_tier: "STANDARD" | "ADVANCED") => "deepseek-flash"),
     complete
   };
   const tools = {
     definitionsFor: () => [{ type: "function" as const, function: { name: toolName, description: "authorized read-only test tool", parameters: { type: "object", properties: {}, additionalProperties: false } } }],
     execute: vi.fn(async () => ({ result: { summary: "technical context only" }, sources: [source] }))
   };
-  return { service: new AgentOrchestratorService(provider, tools), tools, toolName };
+  return { service: new AgentOrchestratorService(provider, tools), tools, toolName, provider };
 };
 
 const toolCall = (name: string) => ({ id: "call-1", type: "function" as const, function: { name, arguments: "{}" } });
@@ -77,6 +77,31 @@ describe("generative catalog profiles", () => {
     mocks.prisma.aIConversation.create.mockResolvedValue({ id: "conversation-1", vehicleId: "vehicle-12345", organizationId: null, title: "technical question" });
     mocks.vehicleAccess.mockResolvedValue("OWNER");
     mocks.governance.mockResolvedValue(undefined);
+  });
+
+  it("uses the approved standard model for a contextual history task despite multi-domain instructions", async () => {
+    const complete = vi.fn();
+    const harness = createHarness("vehicle-history", complete);
+    harness.provider.modelFor.mockImplementation((tier) => tier === "STANDARD" ? "deepseek-flash" : "deepseek-v4-pro");
+    mocks.prisma.aIModelRegistry.findFirst.mockImplementation(async ({ where }) => where.modelIdentifier === "deepseek-flash" ? { id: "approved-flash" } : null);
+    complete.mockResolvedValueOnce({ content: null, toolCalls: [toolCall(harness.toolName)], finishReason: "tool_calls", model: "deepseek-flash", modelVersion: "test-version", usage: { totalTokens: 20 } })
+      .mockResolvedValueOnce({ content: successfulFinal, toolCalls: [], finishReason: "stop", model: "deepseek-flash", modelVersion: "test-version", usage: { totalTokens: 30 } });
+    const result = await harness.service.chat({ agentId: "vehicle-history", question: "Analiza el historial y el mantenimiento registrado", vehicleId: "vehicle-12345", stream: false }, { id: "owner-1", role: "VEHICLE_OWNER" }, "request", "ctx_server_task");
+    expect(harness.provider.modelFor).toHaveBeenCalledWith("STANDARD");
+    expect(mocks.prisma.aIModelRegistry.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ modelIdentifier: "deepseek-flash", status: "ACTIVE" }) }));
+    expect(result.execution.provider).toBe("DEEPSEEK");
+    expect(complete).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([undefined, "ctx_server_task"])("keeps exact model approval checks with contextual task %s", async (contextualTaskId) => {
+    const complete = vi.fn();
+    const harness = createHarness("vehicle-history", complete);
+    harness.provider.modelFor.mockImplementation((tier) => tier === "STANDARD" ? "deepseek-flash" : "deepseek-v4-pro");
+    mocks.prisma.aIModelRegistry.findFirst.mockResolvedValue(null);
+    const result = await harness.service.chat({ agentId: "vehicle-history", question: "Analiza el historial y el mantenimiento registrado", vehicleId: "vehicle-12345", stream: false }, { id: "owner-1", role: "VEHICLE_OWNER" }, undefined, contextualTaskId);
+    expect(harness.provider.modelFor).toHaveBeenCalledWith(contextualTaskId ? "STANDARD" : "ADVANCED");
+    expect(complete).not.toHaveBeenCalled();
+    expect(result.execution.providerErrorCode).toBe("AI_MODEL_NOT_APPROVED");
   });
 
   it.each(generativeAgents)('$catalogId $name uses the approved generative profile, cites data and persists the execution', async (profile) => {
