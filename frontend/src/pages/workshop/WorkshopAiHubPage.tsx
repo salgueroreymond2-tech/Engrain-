@@ -5,6 +5,7 @@ import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { vehicleService } from '../../services/vehicleService';
 import type { Vehicle } from '../../types/vehicle';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { AgentActivity } from '../../components/ai/AgentActivity';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -76,7 +77,8 @@ export const WorkshopAiHubPage: React.FC = () => {
   };
 
   return <div className="space-y-6">
-    <PageHeader title="ENGRAIN AI HUB" description="Herramientas de apoyo para el trabajo del taller, con revisión humana." />
+    <PageHeader title="Actividad de inteligencia artificial" description="Análisis contextuales y herramientas de apoyo para el taller, con revisión humana." />
+    <AgentActivity />
     <section className="max-w-3xl rounded-2xl border border-line bg-white p-6 shadow-automotive">
       <p className="text-xs font-bold uppercase tracking-wider text-primary-700">AG-13 · Recepción asistida</p>
       <h2 className="mt-2 text-xl font-bold text-ink">Preparar una orden para revisión</h2>

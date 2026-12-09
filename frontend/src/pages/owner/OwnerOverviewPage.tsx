@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ContextualAgentPanel } from '../../components/ai/ContextualAgentPanel';
 import { Link } from 'react-router-dom';
 import { Car, ClipboardList, Gauge, Plus, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -38,9 +39,10 @@ export const OwnerOverviewPage: React.FC = () => {
 
   return (
     <>
+    <div className="mb-6 hidden md:block"><PageHeader title="Mi espacio ENGRAIN" description="Una vista clara de lo que tenés registrado y lo que podés gestionar." actions={<Link to="/owner/garage"><Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>Agregar vehículo</Button></Link>} /></div>
     {!loading && !loadError && <MobileHome type="owner" vehicles={vehicles} />}
+    {!loading && !loadError && primaryVehicle && <div className="my-6"><ContextualAgentPanel module="garage" vehicleId={primaryVehicle.id} onMileageRecorded={async () => { setVehicles(await vehicleService.getVehicles()); }} /></div>}
     <div className="hidden space-y-6 md:block">
-      <PageHeader title="Mi espacio ENGRAIN" description="Una vista clara de lo que tenés registrado y lo que podés gestionar." actions={<Link to="/owner/garage"><Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>Agregar vehículo</Button></Link>} />
       {loading && <PageLoading message="Consultando tus vehículos…" />}
       {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</p>}
       {!loading && !loadError && !primaryVehicle && <Card className="py-10 text-center"><Car className="mx-auto h-9 w-9 text-primary-600" /><CardTitle className="mt-4">Tu garaje empieza aquí</CardTitle><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-graphite-400">Registrá el primer vehículo para organizar su información, sus servicios y las secciones que querás compartir.</p><Link to="/owner/garage" className="mt-6 inline-flex"><Button>Registrar vehículo</Button></Link></Card>}
@@ -69,7 +71,7 @@ export const OwnerOverviewPage: React.FC = () => {
         </section>
 
         <section className="grid gap-6 lg:grid-cols-2">
-          <Card><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-carbon-800 text-primary-600"><Wrench className="h-5 w-5" /></span><div><CardTitle>Próximos mantenimientos</CardTitle><p className="mt-1 text-xs text-graphite-400">Según los registros disponibles.</p></div></div><div className="mt-6 rounded-xl border border-dashed border-graphite-600 bg-carbon-800 p-4 text-sm leading-6 text-graphite-400">Todavía no hay un próximo servicio calculado para este vehículo. Agregá o revisá mantenimientos para mantener el historial actualizado.</div><Link to="/owner/maintenance" className="mt-4 inline-flex text-sm font-bold text-primary-700 hover:underline">Ir a mantenimientos</Link></Card>
+          <Card><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-carbon-800 text-primary-600"><Wrench className="h-5 w-5" /></span><div><CardTitle>Próximos mantenimientos</CardTitle><p className="mt-1 text-xs text-graphite-400">Según los registros disponibles.</p></div></div><div className="mt-6 rounded-xl border border-dashed border-graphite-600 bg-carbon-800 p-4 text-sm leading-6 text-graphite-400">Configurá los intervalos y sus fuentes para calcular próximos servicios. Las alertas disponibles aparecen en la asistencia preventiva de esta página.</div><Link to="/owner/maintenance" className="mt-4 inline-flex text-sm font-bold text-primary-700 hover:underline">Ir a mantenimientos</Link></Card>
           <Card><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-carbon-800 text-primary-600"><Sparkles className="h-5 w-5" /></span><div><CardTitle>Asistente ENGRAIN</CardTitle><p className="mt-1 text-xs text-graphite-400">Contexto para una revisión humana.</p></div></div><p className="mt-6 text-sm leading-6 text-graphite-400">Consultá los diagnósticos disponibles y sus alertas. El resultado es orientativo y no sustituye una evaluación profesional.</p><Link to="/owner/diagnostics" className="mt-4 inline-flex text-sm font-bold text-primary-700 hover:underline">Abrir ENGRAIN Scanner y diagnósticos</Link></Card>
         </section>
         <HistoryCoveragePanel vehicleId={primaryVehicle.id} allowManage={!isDemo} isDemo={isDemo} />

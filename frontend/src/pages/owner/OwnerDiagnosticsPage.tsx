@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Car, Cpu, Info, Radio } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { ContextualAgentPanel } from '../../components/ai/ContextualAgentPanel';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Select } from '../../components/ui/Select';
@@ -59,6 +60,7 @@ export const OwnerDiagnosticsPage: React.FC = () => {
       <PageHeader title="Diagnósticos del vehículo" description="Consulta lecturas electrónicas y códigos registrados. La ausencia de datos no confirma que el vehículo esté libre de fallas." actions={<Badge variant="outline" size="sm"><Radio className="mr-1.5 h-3.5 w-3.5" /> Sin adaptador físico</Badge>} />
       {isDemo && <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning"><Info className="mt-0.5 h-4 w-4 shrink-0" /><p>Modo demostración: los diagnósticos de ejemplo son simulados y no son lecturas de un vehículo conectado.</p></div>}
       {pageError && <div role="alert" className="rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">{pageError}</div>}
+      {selectedVehicleId && <ContextualAgentPanel module="diagnostics" vehicleId={selectedVehicleId} revisionKey={diagnostics.map((item) => item.id).join(',')} />}
 
       <nav aria-label="Secciones del Scanner" className="flex gap-2 overflow-x-auto pb-1 text-xs font-bold md:hidden">
         <a className="shrink-0 rounded-full border border-line bg-white px-4 py-3 text-primary-700" href="#scanner-conexion">Conexión y sensores</a>

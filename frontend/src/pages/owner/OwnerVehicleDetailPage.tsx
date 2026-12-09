@@ -25,6 +25,7 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { MOCK_PASSPORT } from '../../services/mockAdapters';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { HistoryCoveragePanel } from '../../components/history-coverage/HistoryCoveragePanel';
+import { ContextualAgentPanel, ContextualAgentOption } from '../../components/ai/ContextualAgentPanel';
 import { VehicleInstitutionalStudyPanel } from '../../components/vehicle-study/VehicleInstitutionalStudyPanel';
 import { vehicleVerificationService } from '../../services/vehicleVerificationService';
 import { getAuthToken } from '../../lib/api-client';
@@ -163,6 +164,9 @@ export const OwnerVehicleDetailPage: React.FC = () => {
 
         {/* Tab 1: Timeline */}
         <TabsContent value="timeline" className="space-y-4 pt-2">
+          <ContextualAgentPanel module="history" vehicleId={vehicle.id} />
+          <ContextualAgentOption title="Revisar documentación disponible" module="evidence" vehicleId={vehicle.id} />
+          <ContextualAgentOption title="Preparar comprobaciones para una compra" module="purchase" vehicleId={vehicle.id} />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <Card className="md:col-span-2 space-y-4">
               <CardHeader>
@@ -269,6 +273,7 @@ export const OwnerVehicleDetailPage: React.FC = () => {
 
         {/* Tab 2: Diagnostics */}
         <TabsContent value="diagnostics" className="space-y-4 pt-2">
+          <ContextualAgentPanel module="diagnostics" vehicleId={vehicle.id} />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Escaneo Electrónico y Sensor CAN</CardTitle>
@@ -288,6 +293,8 @@ export const OwnerVehicleDetailPage: React.FC = () => {
 
         {/* Tab 3: Specs */}
         <TabsContent value="specs" className="space-y-4 pt-2">
+          <ContextualAgentPanel module="research" vehicleId={vehicle.id} />
+          <ContextualAgentOption title="Consultar conocimiento técnico documentado" module="knowledge" vehicleId={vehicle.id} />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Ficha Técnica Oficial</CardTitle>

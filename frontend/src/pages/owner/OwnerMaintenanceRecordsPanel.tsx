@@ -1,6 +1,7 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Car, Check, ClipboardList, ExternalLink, FileText, Plus, Wrench, X } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { ContextualAgentPanel } from '../../components/ai/ContextualAgentPanel';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -233,6 +234,7 @@ export const OwnerMaintenanceRecordsPanel: React.FC = () => {
 
   return <div className="space-y-6">
     <PageHeader title="Historial de mantenimiento" description="Registra servicios declarados, adjunta comprobantes y conserva las correcciones sin borrar el historial." actions={<Button onClick={openNew} disabled={!vehicles.length} leftIcon={<Plus className="h-4 w-4" />}>Agregar mantenimiento</Button>} />
+    {selectedVehicleId && <ContextualAgentPanel module="maintenance" vehicleId={selectedVehicleId} revisionKey={records.map((item) => `${item.id}:${item.updatedAt}`).join(',')} onMileageRecorded={async () => { setVehicles(await vehicleService.getVehicles()); }} />}
     {demo && <Badge variant="warning">Modo demostración: no se guardan registros reales ni documentos privados</Badge>}
     {pageError && <div role="alert" className="rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-error">{pageError}</div>}
     {successMessage && <div role="status" className="rounded-xl border border-trust/30 bg-trust/5 p-4 text-sm text-trust-800">{successMessage}</div>}

@@ -5,6 +5,7 @@ import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { AdminError, AdminLoading, AdminPageHeader } from '../components/AdminStates';
 import type { AdminOverview } from '../types';
+import { AgentActivity } from '../../../components/ai/AgentActivity';
 
 const dateTime = (value: string) => new Date(value).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -14,6 +15,7 @@ export const AdminDashboardPage: React.FC = () => {
   useEffect(() => { apiClient<AdminOverview>('/admin/overview').then(setData).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'No se pudo consultar el resumen administrativo.')); }, []);
   return <>
     <AdminPageHeader title="Centro de control" description="Resumen agregado del sistema. Los datos se consultan desde ENGRAIN y los estados operativos se muestran sólo cuando existe evidencia disponible." />
+    <div className="mb-5"><AgentActivity /></div>
     {error ? <AdminError message={error} /> : !data ? <AdminLoading /> : <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><Badge variant="outline">Datos consultados · {dateTime(data.generatedAt)}</Badge><p className="text-xs text-muted">Vehículos simulados se contabilizan por separado.</p></div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

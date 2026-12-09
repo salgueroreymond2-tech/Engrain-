@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ContextualAgentPanel } from '../../components/ai/ContextualAgentPanel';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
@@ -279,6 +280,7 @@ export const OwnerGaragePage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader title="Mi garaje" description="Tus vehículos y su información documentada, en un solo lugar." actions={<Button size="sm" variant="primary" leftIcon={<MaterialSymbol name="add" />} onClick={openForm}>Registrar vehículo</Button>} />
+      {!isLoading && vehicles[0] && <ContextualAgentPanel module="garage" vehicleId={vehicles[0].id} revisionKey={vehicles[0].updatedAt} onMileageRecorded={refreshVehicles} />}
       {isDemo && <p className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning">Modo demostración: los registros de esta sesión se guardan en este navegador.</p>}
       {loadError && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/30 bg-error/10 px-4 py-3 text-sm text-error"><span>{loadError}</span><Button size="sm" variant="outline" onClick={() => { setIsLoading(true); void refreshVehicles(); }}>Reintentar</Button></div>}
 

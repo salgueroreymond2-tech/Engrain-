@@ -35,6 +35,7 @@ import { WorkOrder, WorkOrderStatus } from '../../types/workshop';
 import { Vehicle } from '../../types/vehicle';
 
 import { PageLoading } from '../../components/ui/Loading';
+import { WorkshopContextualPanel } from '../../components/ai/ContextualAgentPanel';
 import { isExplicitDemoMode } from '../../lib/demo-mode';
 import { MobileHome } from '../../components/mobile/MobileHome';
 
@@ -369,6 +370,7 @@ export const WorkshopOverviewPage: React.FC = () => {
         </div>
       </div>
     </div>
+    {!isLoading && <div className="mt-6"><WorkshopContextualPanel revisionKey={orders.map((order) => `${order.id}:${order.status}`).join(',')} /></div>}
     </>
   );
 };
