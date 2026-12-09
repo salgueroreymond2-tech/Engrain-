@@ -23,6 +23,7 @@ RUN addgroup -S engrain && adduser -S engrain -G engrain
 COPY --from=api-build /app/package.json /app/package-lock.json ./
 COPY --from=api-build /app/node_modules ./node_modules
 COPY --from=api-build /app/prisma ./prisma
+COPY backend/prisma.config.ts ./prisma.config.ts
 COPY --from=api-build /app/dist ./dist
 COPY --from=api-build /app/src/modules/vehicle-verifications/assets/engrain-logo.jpg ./dist/modules/vehicle-verifications/assets/engrain-logo.jpg
 COPY --from=web-build /web/dist ./public-web
