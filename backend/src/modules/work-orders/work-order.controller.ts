@@ -1,3 +1,4 @@
+import { enqueueDomainAgents } from "../agents/contextual.queue";
 import { createHash, randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { Prisma, WorkOrderStatus } from "../../generated/prisma/client";
@@ -507,6 +508,8 @@ export const updateWorkOrder: RequestHandler = asyncHandler(async (request, resp
         }
       });
     }
+    if (current.status === "COMPLETED") await enqueueDomainAgents(transaction, { type: "WORK_ORDER_COMPLETED", actor, vehicleId: current.vehicleId,
+      organizationId: current.organizationId, eventId: workOrderAudit.id });
     return current;
   });
 

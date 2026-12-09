@@ -39,7 +39,7 @@ export const agentCatalog: AgentDefinition[] = [
     name: "Maintenance Agent",
     description: "Consulta mantenimientos e intervalos disponibles y señala revisiones pendientes.",
     capabilities: ["Historial de mantenimiento", "Reparaciones registradas", "Intervalos de servicio"],
-    toolNames: ["getVehicleInformation", "getMaintenanceRecords", "getVehicleMileage", "getVehicleHistoryCoverage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
+    toolNames: ["getVehicleInformation", "getPreventiveMaintenance", "getMaintenanceRecords", "getVehicleMileage", "getVehicleHistoryCoverage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"]
   },
   {
     id: "vehicle-history",

@@ -1,4 +1,6 @@
 import type { RequestHandler, Response } from "express";
+import { env } from "../../config/env";
+import { initializePreventiveSchedule } from "../agents/contextual.preventive";
 import type { MaintenanceScheduleStatus, MaintenanceStatus, Prisma, RecordSource } from "../../generated/prisma/client";
 
 import { servicePrisma } from "../../lib/prisma";
@@ -375,7 +377,7 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
       throw new AppError(403, "OWNER_CONSENT_REQUIRED", "Only the vehicle owner may enable reminder notifications.");
     }
     const schedule = await servicePrisma.$transaction(async (transaction) => {
-      const created = await transaction.maintenanceSchedule.create({
+      let created = await transaction.maintenanceSchedule.create({
         data: {
           vehicleId: input.vehicleId,
           createdByUserId: actor.id,
@@ -391,6 +393,7 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
           sourceReference: input.sourceReference
         }
       });
+      if (env.AI_CONTEXTUAL_ENABLED) created = await initializePreventiveSchedule(transaction, created);
       await transaction.auditLog.create({
         data: {
           actorUserId: actor.id,
@@ -430,7 +433,7 @@ export const createMaintenance: RequestHandler = asyncHandler(async (request, re
   const saved = status === "COMPLETED"
     ? await trustService.finalizeMaintenance(record.id, actor, response.locals.requestId as string | undefined)
     : record;
-  if (saved.status === "COMPLETED") {
+  if (saved.status === "COMPLETED" && !env.AI_CONTEXTUAL_ENABLED) {
     await recalculateSchedulesForCompletedService({
       vehicleId: saved.vehicleId, title: saved.title, performedAt: saved.performedAt, mileageKm: saved.mileageKm,
       actorUserId: actor.id, requestId: response.locals.requestId as string | undefined

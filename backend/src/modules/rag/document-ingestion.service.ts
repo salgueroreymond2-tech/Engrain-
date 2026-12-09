@@ -1,3 +1,5 @@
+import { env } from "../../config/env";
+import { enqueueContextualTask } from "../agents/contextual.queue";
 import { createHash } from "node:crypto";
 import type { UserRole } from "../../generated/prisma/client";
 
@@ -92,6 +94,9 @@ export class DocumentIngestionService {
         requestId,
         metadata: { scope: input.scope, sourceType: input.sourceType, chunks: chunks.length, injectionRisk: extracted.injectionSignals.length > 0 }
       }, transaction);
+      if (input.vehicleId && env.AI_CONTEXTUAL_ENABLED) await enqueueContextualTask(transaction, {
+        actor, vehicleId: input.vehicleId, module: "knowledge", revision: `KNOWLEDGE_INDEXED:${document.id}:${ready.updatedAt.toISOString()}`, trigger: "KNOWLEDGE_INDEXED"
+      });
       return { ...ready, chunkCount: chunks.length };
     });
   }

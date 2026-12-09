@@ -1,3 +1,4 @@
+import { enqueueDomainAgents } from "../agents/contextual.queue";
 import type { Prisma, UserRole } from "../../generated/prisma/client";
 
 import { prisma } from "../../lib/prisma";
@@ -157,6 +158,7 @@ export class DiagnosticService {
         requestId,
         metadata: { providerKey: reading.providerKey, isSimulated: reading.isSimulated, physicalConnectionVerified: reading.physicalConnectionVerified }
       }, transaction);
+      await enqueueDomainAgents(transaction, { type: "OBD_SCAN_RECORDED", actor, vehicleId, eventId: created.id });
       return created;
     });
 

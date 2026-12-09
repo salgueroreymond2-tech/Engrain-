@@ -77,7 +77,7 @@ const roleCanUseWorkshop = (role: UserRole): boolean => ["SUPER_ADMIN", "WORKSHO
 
 const fallbackToolNames: Record<AgentId, string[]> = {
   "vehicle-diagnostic": ["getDiagnosticScans", "getDiagnosticCodes", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
-  maintenance: ["getMaintenanceRecords", "getVehicleMileage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
+  maintenance: ["getPreventiveMaintenance", "getMaintenanceRecords", "getVehicleMileage", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
   "vehicle-history": ["getVehicleHistory", "getVehicleMileage", "getVehicleDocuments", "getVehicleTriageEvaluations", "retrieveAutomotiveKnowledge"],
   "vehicle-research": ["getOfficialVehicleStudy", "retrieveAutomotiveKnowledge"],
   "workshop-assistant": ["getWorkshopOrders", "getVehicleTriageEvaluations"],
@@ -190,7 +190,7 @@ export class AgentOrchestratorService {
     return results;
   }
 
-  async chat(input: AgentChatInput, actor: AgentActor, requestId?: string) {
+  async chat(input: AgentChatInput, actor: AgentActor, requestId?: string, contextualTaskId?: string) {
     const startedAt = Date.now();
     const agentId = input.agentId ?? selectAgent(input.question, actor.role, Boolean(input.vehicleId));
     await this.validateContext(input, actor, agentId);
@@ -239,10 +239,11 @@ export class AgentOrchestratorService {
     const providerConfigured = this.provider.isConfigured();
     const externalTextMinimizationApproved = env.DEEPSEEK_EXTERNAL_DATA_MINIMIZATION_APPROVED;
     const modelApproved = providerConfigured && externalTextMinimizationApproved ? await this.isModelApproved(selectedModel) : false;
-    if (injectionSignals.length || !providerConfigured || !externalTextMinimizationApproved || !modelApproved) {
+    const missingRagSources = agentId === "vehicle-knowledge-assistant" && sources.length === 0;
+    if (injectionSignals.length || !providerConfigured || !externalTextMinimizationApproved || !modelApproved || missingRagSources) {
       fallbackReason = injectionSignals.length ? "PROMPT_INJECTION" : providerConfigured ? "PROVIDER_ERROR" : "NO_CREDENTIALS";
       if (!injectionSignals.length && providerConfigured) {
-        providerErrorCode = !externalTextMinimizationApproved ? "AI_PRIVACY_GUARD" : "AI_MODEL_NOT_APPROVED";
+        providerErrorCode = !externalTextMinimizationApproved ? "AI_PRIVACY_GUARD" : !modelApproved ? "AI_MODEL_NOT_APPROVED" : missingRagSources ? "AI_RAG_NO_AUTHORIZED_SOURCES" : undefined;
       }
       await this.collectLocalTools(agentId, context, (name, result) => {
         toolsExecuted.push({ name, status: "COMPLETED", sourceCount: addSources(result.sources).length });
@@ -387,6 +388,7 @@ export class AgentOrchestratorService {
     const storedQuestion = redactProviderText(input.question);
     const metadata = {
       agentId,
+      ...(contextualTaskId ? { contextualTaskId } : {}),
       modelTier: tier,
       modelVersion,
       attemptedModel,

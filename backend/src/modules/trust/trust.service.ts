@@ -1,3 +1,6 @@
+import { env } from "../../config/env";
+import { enqueueDomainAgents } from "../agents/contextual.queue";
+import { advancePreventiveSchedules } from "../agents/contextual.preventive";
 import type { MaintenanceStatus, Prisma, RecordSource, UserRole } from "../../generated/prisma/client";
 
 import { servicePrisma as prisma } from "../../lib/prisma";
@@ -160,6 +163,7 @@ export const trustService = {
       }
       await appendTrustAudit(transaction, { vehicleId, actorUserId: actor.id, organizationId: input.organizationId, action: "MILEAGE_RECORDED", entityType: "VehicleMileageLog", entityId: log.id, snapshotHash: hashRecord({ vehicleId, mileageKm: input.mileageKm, recordedAt, source: input.recordSource, inconsistency: inconsistency.detected }) });
       await writeTransactionalAudit({ actorUserId: actor.id, organizationId: input.organizationId, vehicleId, action: "CREATE", entityType: "VehicleMileageLog", entityId: log.id, requestId, metadata: { inconsistencyDetected: inconsistency.detected } }, transaction);
+      await enqueueDomainAgents(transaction, { type: "VEHICLE_ODOMETER_UPDATED", actor, vehicleId, organizationId: input.organizationId, eventId: log.id });
       return { log, inconsistency };
     });
     if (result.inconsistency.detected) await FraudSignalService.record({ vehicleId, type: "MILEAGE_INCONSISTENCY", entityType: "VehicleMileageLog", entityId: result.log.id, details: { reasons: result.inconsistency.reasons } });
@@ -278,6 +282,10 @@ export const trustService = {
     });
     await appendTrustAudit(transaction, { vehicleId: input.vehicleId, actorUserId: input.actor.id, organizationId: input.organizationId, action: "MAINTENANCE_FINALIZED", entityType: "MaintenanceRecord", entityId: record.id, snapshotHash: hashRecord({ id: record.id, workOrderId: input.workOrderId, contentHash, finalizedHash, version: record.version, finalizedAt }) });
     await writeTransactionalAudit({ actorUserId: input.actor.id, organizationId: input.organizationId, vehicleId: input.vehicleId, action: "CREATE", entityType: "MaintenanceRecord", entityId: record.id, requestId: input.requestId, metadata: { workOrderId: input.workOrderId, source: "WORKSHOP_RECORDED", evidenceCount: evidences.length, procedureCount: procedures.length, usedPartCount: usedParts.length, integrityStatus: "FINALIZED" } }, transaction);
+    if (env.AI_CONTEXTUAL_ENABLED) await advancePreventiveSchedules(transaction, { id: finalized.id, vehicleId: input.vehicleId,
+      titles: procedures.map((item) => item.description), performedAt: input.performedAt, mileageKm: input.mileageKm ?? null,
+      isSimulated: finalized.isSimulated, actorId: input.actor.id });
+    await enqueueDomainAgents(transaction, { type: "MAINTENANCE_RECORDED", actor: input.actor, vehicleId: input.vehicleId, organizationId: input.organizationId, eventId: finalized.id });
     return { maintenance: finalized, created: true };
   },
 
@@ -304,6 +312,9 @@ export const trustService = {
       });
       await appendTrustAudit(transaction, { vehicleId: record.vehicleId, actorUserId: actor.id, organizationId: record.organizationId ?? undefined, action: "MAINTENANCE_FINALIZED", entityType: "MaintenanceRecord", entityId: record.id, snapshotHash: hashRecord({ id: record.id, contentHash, finalizedHash, version: record.version, finalizedAt }) });
       await writeTransactionalAudit({ actorUserId: actor.id, organizationId: record.organizationId ?? undefined, vehicleId: record.vehicleId, action: "UPDATE", entityType: "MaintenanceRecord", entityId: record.id, requestId, metadata: { integrityStatus: "FINALIZED", finalizedHash } }, transaction);
+      if (env.AI_CONTEXTUAL_ENABLED) await advancePreventiveSchedules(transaction, { id: finalized.id, vehicleId: record.vehicleId,
+        titles: [record.title], performedAt: record.performedAt, mileageKm: record.mileageKm, isSimulated: record.isSimulated, actorId: actor.id });
+      await enqueueDomainAgents(transaction, { type: "MAINTENANCE_RECORDED", actor, vehicleId: record.vehicleId, organizationId: record.organizationId ?? undefined, eventId: finalized.id });
       return finalized;
     });
   },

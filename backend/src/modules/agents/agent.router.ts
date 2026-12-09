@@ -8,6 +8,10 @@ import { agentConversationIdSchema, agentConversationListSchema, agentChatSchema
 import { consumeAgentRateLimit } from "./agent-rate-limit";
 import { chatWithAgent, executeRegisteredAgent, getConversation, getConversationMessages, listAgents, listConversations, listWorkflows } from "./agent.controller";
 import { getJevExecutionStatus } from "../vehicle-triage/vehicle-triage.controller";
+import { z } from "zod";
+import { asyncHandler } from "../../shared/utils/async-handler";
+import { contextualInspectSchema } from "./contextual.queue";
+import { contextualAgentService } from "./contextual.service";
 
 export const agentRouter = Router();
 const agentRateLimit: RequestHandler = (request, response, next) => {
@@ -20,6 +24,15 @@ const agentRateLimit: RequestHandler = (request, response, next) => {
 };
 
 agentRouter.use(authenticate);
+agentRouter.post("/contextual/inspect", agentRateLimit, validate(contextualInspectSchema), asyncHandler(async (request, response) => {
+  response.json({ success: true, data: await contextualAgentService.inspect(contextualInspectSchema.parse(request.body), response.locals.auth!) });
+}));
+agentRouter.get("/contextual/activity", asyncHandler(async (_request, response) => {
+  response.json({ success: true, data: await contextualAgentService.activity(response.locals.auth!) });
+}));
+agentRouter.get("/contextual/tasks/:id", validate(z.object({ id: z.string().regex(/^ctx_[a-f0-9]{64}$/) }), "params"), asyncHandler(async (request, response) => {
+  response.json({ success: true, data: await contextualAgentService.getTask(String(request.params.id), response.locals.auth!) });
+}));
 agentRouter.get("/agents", listAgents);
 agentRouter.post("/agents/:id/execute", agentRateLimit, validate(agentExecutionParamsSchema, "params"), validate(agentExecutionSchema), executeRegisteredAgent);
 agentRouter.get("/workflows", authorize("SUPER_ADMIN", "WORKSHOP_ADMIN"), listWorkflows);
