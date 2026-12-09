@@ -50,7 +50,7 @@ No hay evidencia de ocho ejecuciones reales completas para esta entrega. Las cap
 | Expediente → Ficha técnica | AG-08: resume estudios guardados, sin nuevas consultas facturables al proveedor. AG-02 se activa con «Consultar conocimiento técnico documentado». |
 | Pasaporte | AG-12: resumen interno; no crea enlaces ni cambia visibilidad. |
 | Inicio del taller y órdenes | AG-07: contexto de organización seleccionada y membresía comprobada. Un cierre también activa revisión de historial y metadatos de evidencia. |
-| Actividad IA del propietario/taller | Últimas tareas, estados, errores y tokens. El chat existente queda como herramienta opcional, sin crear asistentes duplicados. |
+| Actividad IA del propietario/taller | Últimas tareas, estados, errores y tokens. Se retira el chat de estas pantallas y se agrupan las herramientas anteriores en «Revisión manual de registros». |
 | Administración, resumen y agentes | Metadatos de tareas del sistema, sin respuestas/preguntas de terceros; cada consulta se audita. |
 
 ### Activadores reales
@@ -72,6 +72,8 @@ Los hooks escriben tareas **dentro de la transacción de dominio**, después de 
 `contextual.queue.ts`, `contextual.service.ts` y `contextual.runtime.ts` reutilizan `AIQueryLog`. Las tareas se distinguen con `metadata.kind=CONTEXTUAL_AGENT_TASK`, **sin inventar un modelo de IA ni contabilizarlas como respuestas generativas**. Los mensajes/citas reales conservan sus tablas y bitácoras actuales. No cambia Prisma ni se necesita una migración.
 
 La clave determinista reúne solicitante, agente, recurso y revisión. La revisión considera eventos, documentos, evidencias, diagnósticos, estudios, planes, permisos y estado de los modelos. Cada tarea tiene intentos, próximo intento y lease con token. El claim y el presupuesto se serializan con un advisory lock transaccional por solicitante; la llamada externa se realiza fuera de esa transacción. Hay hasta tres intentos, con espera de uno a tres minutos. Una lease vencida puede recuperarse por otra instancia; si ya existe una respuesta comprometida del orquestador se reutiliza sin repetirla.
+
+El motor no espera preguntas ni mensajes del usuario. Detecta condiciones mediante código de negocio y ejecuta tareas persistentes con instrucciones técnicas controladas por el servidor. Reutiliza el acceso al modelo y la persistencia del orquestador existente; el nombre interno de su método `chat` no implica dependencia de una interfaz conversacional. El endpoint anterior se conserva por compatibilidad, sin mostrarse en el centro de actividad.
 
 Los metadatos se firman con HMAC mediante una clave derivada, con propósito separado, del secreto JWT de servidor existente. Se rechazan trabajos sin firma o con actor/recurso/resultado alterados; no se comparte la firma con el navegador. Esto no sustituye corregir y verificar los permisos/RLS de Supabase. Rotar ese secreto invalida las firmas anteriores y requiere revisar las tareas afectadas.
 

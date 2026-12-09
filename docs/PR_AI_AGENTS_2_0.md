@@ -2,7 +2,7 @@ Los perfiles existentes dependían del AI Hub y de preguntas manuales. Este camb
 
 AG-04 calcula vencimientos desde intervalos con fuente o configurados por el propietario, inicializa planes desde mantenimientos finalizados y resuelve alertas al registrar el servicio. Los cálculos permanecen disponibles sin DeepSeek. Las explicaciones generativas usan el orquestador, minimización y aprobación de modelos existentes.
 
-Las tareas tienen claves deterministas, firma HMAC, revalidación de usuario/recurso/documentos, leases recuperables, tres intentos y presupuesto diario por solicitante. Los resultados aparecen dentro del módulo; el AI Hub se convierte en actividad y conserva el chat como consulta opcional. Administración consulta metadatos, errores y tokens, sin respuestas de terceros.
+Las tareas tienen claves deterministas, firma HMAC, revalidación de usuario/recurso/documentos, leases recuperables, tres intentos y presupuesto diario por solicitante. Los resultados aparecen dentro del módulo; el AI Hub se convierte en actividad, sin mostrar un chat. Las herramientas anteriores se agrupan como revisión manual secundaria. Administración consulta metadatos, errores y tokens, sin respuestas de terceros. El motor no necesita preguntas del usuario y conserva el orquestador anterior como integración de backend.
 
 Se conserva el catálogo AG-01 a AG-28, PostgreSQL/Supabase y la identidad visual. No se agregan agentes, proveedores, tablas, migraciones ni infraestructura. AG-06 conserva el alcance de metadatos; no se presenta como OCR.
 

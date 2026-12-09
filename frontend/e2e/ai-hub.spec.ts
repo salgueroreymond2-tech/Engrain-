@@ -13,6 +13,7 @@ test('el propietario consulta AG-05 y ve las limitaciones sin datos simulados', 
   });
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto('/owner/ai-hub');
+  await page.getByText('Revisión manual de registros', { exact: true }).click();
   await page.getByLabel('Vehículo para analizar').selectOption('vehicle-test');
   await page.getByRole('button', { name: 'Analizar historial' }).click();
   await expect(page.getByText('Historial desconocido')).toBeVisible();
@@ -35,6 +36,7 @@ test('planifica mantenimiento sólo después de confirmar', async ({ page }) => 
   });
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto('/owner/ai-hub');
+  await page.getByText('Revisión manual de registros', { exact: true }).click();
   await page.getByLabel('Vehículo para mantenimiento').selectOption('vehicle-test');
   await page.getByLabel('Servicio a planificar').fill('Cambio de aceite');
   await page.getByLabel('Kilometraje objetivo (opcional)').fill('50000');

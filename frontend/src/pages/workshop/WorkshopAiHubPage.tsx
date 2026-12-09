@@ -16,7 +16,6 @@ import { MaintenancePlanningAgent } from '../../components/ai/MaintenancePlannin
 import { VehicleResearchAgent } from '../../components/ai/VehicleResearchAgent';
 import { RegisteredReadOnlyAgent } from '../../components/ai/RegisteredReadOnlyAgent';
 import { WorkshopOperationsAgent } from '../../components/ai/WorkshopOperationsAgent';
-import { GenerativeAgentChat } from '../../components/ai/GenerativeAgentChat';
 
 type Preview = {
   executionId: string;
@@ -77,7 +76,7 @@ export const WorkshopAiHubPage: React.FC = () => {
   };
 
   return <div className="space-y-6">
-    <PageHeader title="Actividad de inteligencia artificial" description="Análisis contextuales y herramientas de apoyo para el taller, con revisión humana." />
+    <PageHeader title="Actividad de inteligencia artificial" description="Supervisá los análisis automáticos del taller y revisá los resultados." />
     <AgentActivity />
     <section className="max-w-3xl rounded-2xl border border-line bg-white p-6 shadow-automotive">
       <p className="text-xs font-bold uppercase tracking-wider text-primary-700">AG-13 · Recepción asistida</p>
@@ -106,7 +105,7 @@ export const WorkshopAiHubPage: React.FC = () => {
         </div>}
       </>}
     </section>
-    <GenerativeAgentChat context="workshop" vehicles={vehicles} demo={demo} />
+    <details className="rounded-xl border border-line bg-surface p-4"><summary className="cursor-pointer font-semibold">Revisión manual de registros</summary><div className="mt-4 space-y-6">
     <HistoryConsistencyAgent vehicles={vehicles} demo={demo} />
     <RegisteredReadOnlyAgent agentId="AG-02" vehicles={vehicles} demo={demo} />
     <DiagnosticAgent vehicles={vehicles} demo={demo} />
@@ -116,6 +115,7 @@ export const WorkshopAiHubPage: React.FC = () => {
     <RegisteredReadOnlyAgent agentId="AG-12" vehicles={vehicles} demo={demo} />
     <MaintenancePlanningAgent vehicles={vehicles} demo={demo} />
     <VehicleResearchAgent vehicles={vehicles} demo={demo} />
+    </div></details>
     {!demo && <section className="max-w-3xl rounded-2xl border border-line bg-white p-6 shadow-automotive">
       <h2 className="text-lg font-bold text-ink">Catálogo de capacidades</h2>
       <p className="mt-2 text-sm text-muted">Las capacidades en desarrollo se habilitarán cuando sus funciones estén conectadas y verificadas.</p>
